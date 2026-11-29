@@ -60,7 +60,20 @@ type Channel struct {
 	Crypto         bccsp.BCCSP
 	Validate       func(channelconfig.Resources) error
 	Publish        func(*channelconfig.Bundle) error
-	publication    func(*channelconfig.Bundle) (func(), error)
+	// PreReplayTransport is limited to authenticated orderer recovery. It runs
+	// under the store lock and must not re-enter activation, open admission or
+	// publish ordinary channel resources.
+	PreReplayTransport func(*channelconfig.Bundle) error
+	// StartOrdererRecoveryTransport may start a nonblocking admission barrier
+	// for an authenticated live recovery. Its returned handoff must enqueue
+	// work after the store lock is released; nil means use PreReplayTransport.
+	StartOrdererRecoveryTransport func(*channelconfig.Bundle) (func() error, error)
+	// StartOrdererTransport closes shared admission without waiting, after the
+	// ordered transition has been authorized but before its commit. Its
+	// completion must only enqueue work and runs after the store lock is
+	// released and the checkpoint is durable. On failure it retains its fence.
+	StartOrdererTransport func(*channelconfig.Bundle) (func() error, error)
+	publication           func(*channelconfig.Bundle) (func(), error)
 }
 
 // InstallPublisher binds a publication callback before channel recovery. The
@@ -107,22 +120,29 @@ func (c *Channel) InstallPublisherWithBarrier(publish func(*channelconfig.Bundle
 }
 
 func (c *Channel) publishBundle(bundle *channelconfig.Bundle) (func(), error) {
+	endPublication, err := c.Store.beginPublication()
+	if err != nil {
+		return nil, err
+	}
 	if c.publication != nil {
 		release, err := c.publication(bundle)
 		if err != nil {
+			endPublication()
 			return nil, err
 		}
 		if release == nil {
+			endPublication()
 			return nil, errors.New("protected publication returned no barrier release")
 		}
-		return sync.OnceFunc(release), nil
+		return sync.OnceFunc(func() { release(); endPublication() }), nil
 	}
 	if c.Publish != nil {
 		if err := c.Publish(bundle); err != nil {
+			endPublication()
 			return nil, err
 		}
 	}
-	return func() {}, nil
+	return endPublication, nil
 }
 
 type configuration struct {
@@ -313,6 +333,14 @@ func (c *Channel) ApplyPeerConfig(block *cb.Block, commit func() error) error {
 }
 
 func (c *Channel) apply(block *cb.Block, auth Authorization, commit func() error, orderer, stagedPeer bool) (err error) {
+	var handoff func() error
+	defer func() {
+		if err == nil && handoff != nil {
+			if handoffErr := handoff(); handoffErr != nil {
+				err = errors.Join(ErrNativeRecovery, fmt.Errorf("handoff committed orderer transport: %w", handoffErr))
+			}
+		}
+	}()
 	s := c.Store
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -400,6 +428,15 @@ func (c *Channel) apply(block *cb.Block, auth Authorization, commit func() error
 	if err := c.verifyOperator(previous, next, record); err != nil {
 		return c.quarantine(err)
 	}
+	if orderer && c.StartOrdererTransport != nil {
+		handoff, err = c.StartOrdererTransport(next.bundle)
+		if err != nil {
+			return errors.Join(ErrNativeRecovery, fmt.Errorf("start orderer transport handoff: %w", err))
+		}
+		if handoff == nil {
+			return errors.Join(ErrNativeRecovery, errors.New("orderer transport handoff is missing"))
+		}
+	}
 	s.probe("before-prepare")
 	if err := s.write("journal", record); err != nil {
 		c.Gate.close()
@@ -465,7 +502,9 @@ func (c *Channel) finish(record journal, committed configuration, current checkp
 		return err
 	}
 	if publish {
-		c.Gate.publish(committed.bundle)
+		if !c.Gate.publish(committed.bundle) {
+			return errors.Join(errors.New("protected transport admission is fenced"), ErrTransportRecoveryPending)
+		}
 	}
 	s.probe("active")
 	return nil
@@ -485,17 +524,44 @@ func (c *Channel) RecoverPeer() error {
 }
 
 func (c *Channel) recover(replaySettled, orderer, requirePublisher bool) error {
+	return c.recoverAtTransportEpoch(replaySettled, orderer, requirePublisher, nil, nil, false)
+}
+
+// ErrTransportRecoveryPending is retryable: a shared transport fence has
+// invalidated the quorum read, so the Raft owner must obtain another one.
+var ErrTransportRecoveryPending = errors.New("protected transport requires a fresh quorum read")
+
+func (c *Channel) recoverAtTransportEpoch(replaySettled, orderer, requirePublisher bool, epoch *uint64, preReplay func(*channelconfig.Bundle) error, requireClosed bool) (resultErr error) {
+	var recoveryHandoff func() error
+	defer func() {
+		if resultErr == nil && recoveryHandoff != nil {
+			if err := recoveryHandoff(); err != nil {
+				resultErr = fmt.Errorf("handoff authenticated pre-replay transport: %w", err)
+			}
+		}
+	}()
 	if c.BootstrapError != nil {
 		return c.BootstrapError
 	}
 	s := c.Store
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if epoch != nil && (s.transportFenced || s.transportBarriers.Load() != 0 || s.transportEpoch.Load() != *epoch) {
+		return ErrTransportRecoveryPending
+	}
+	if requireClosed && (c.Gate.isOpen() || (s.gates[c.ID] != nil && s.gates[c.ID] != c.Gate)) {
+		return errors.New("transport staging requires closed channel admission")
+	}
 	if old := s.gates[c.ID]; old != nil && old != c.Gate {
 		old.close()
+		s.transportGates.Delete(old)
 	}
 	s.gates[c.ID] = c.Gate
+	s.registerGate(c.Gate)
 	c.Gate.close()
+	if replaySettled && (s.transportFenced || s.transportBarriers.Load() != 0) {
+		return errors.New("protected transport admission is fenced")
+	}
 	if requirePublisher && c.Publish == nil && c.publication == nil {
 		return errors.New("protected peer publisher is not installed")
 	}
@@ -599,13 +665,49 @@ func (c *Channel) recover(replaySettled, orderer, requirePublisher bool) error {
 		}
 	}
 	if !replaySettled {
+		standardPreReplay := preReplay == nil
+		if orderer && standardPreReplay && c.StartOrdererRecoveryTransport != nil {
+			recoveryHandoff, err = c.StartOrdererRecoveryTransport(committed.bundle)
+			if err != nil {
+				return fmt.Errorf("start authenticated pre-replay transport: %w", err)
+			}
+			if recoveryHandoff != nil {
+				return nil
+			}
+		}
+		if preReplay == nil {
+			preReplay = c.PreReplayTransport
+		}
+		if orderer && preReplay != nil {
+			var endPublication func()
+			if standardPreReplay {
+				endPublication, err = s.beginPublication()
+				if err != nil {
+					return err
+				}
+				defer endPublication()
+			}
+			if err := preReplay(committed.bundle); err != nil {
+				return fmt.Errorf("publish pre-replay transport: %w", err)
+			}
+		}
 		return nil
 	}
-	release, err := c.publishBundle(committed.bundle)
+	return c.publishRecovered(committed.bundle)
+}
+
+// publishRecovered is called with the store lock held after recovery checks.
+func (c *Channel) publishRecovered(bundle *channelconfig.Bundle) error {
+	if c.Store.transportFenced || c.Store.transportBarriers.Load() != 0 {
+		return errors.Join(errors.New("protected transport admission is fenced"), ErrTransportRecoveryPending)
+	}
+	release, err := c.publishBundle(bundle)
 	if err != nil {
 		return err
 	}
 	defer release()
-	c.Gate.publish(committed.bundle)
+	if !c.Gate.publish(bundle) {
+		return errors.Join(errors.New("protected transport admission is fenced"), ErrTransportRecoveryPending)
+	}
 	return nil
 }

@@ -22,27 +22,41 @@ import (
 )
 
 type replayProgress struct {
-	commit uint64
-	read   uint64
-	last   uint64
+	commit         uint64
+	read           uint64
+	last           uint64
+	transportEpoch uint64
 }
 
 type replayBarrier struct {
-	term      uint64
-	leader    uint64
-	commit    uint64
-	index     uint64
-	requestID []byte
-	ticks     int
+	term           uint64
+	leader         uint64
+	commit         uint64
+	index          uint64
+	requestID      []byte
+	ticks          int
+	transportEpoch uint64
+}
+
+// invalidate discards a quorum observation obtained before an applied
+// configuration or snapshot. It does not retire connections or alter Raft
+// membership; normal ReadIndex processing establishes a new barrier.
+func (b *replayBarrier) invalidate() {
+	b.index, b.requestID, b.ticks = 0, nil, 0
 }
 
 func (b *replayBarrier) changeEpoch(status raft.Status, channel *activation.Channel) {
-	if b.term == status.GetTerm() && b.leader == status.Lead {
+	epoch := channel.TransportEpoch()
+	leadershipChanged := b.term != status.GetTerm() || b.leader != status.Lead
+	if !leadershipChanged && b.transportEpoch == epoch {
 		return
 	}
 	b.term, b.leader = status.GetTerm(), status.Lead
+	b.transportEpoch = epoch
 	b.index, b.requestID, b.ticks = 0, nil, 0
-	channel.Suspend()
+	if leadershipChanged {
+		channel.Suspend()
+	}
 }
 
 func (b *replayBarrier) request(node raft.Node, status raft.Status, channel *activation.Channel) {
@@ -108,7 +122,10 @@ func (c *Chain) reconcileReplay(progress *replayProgress) error {
 	if err := c.activation.Ledger.Sync(); err != nil {
 		return err
 	}
-	if err := c.activation.CompleteOrdererReplay(); err != nil {
+	if err := c.activation.CompleteOrdererReplayAtTransportEpoch(progress.transportEpoch); err != nil {
+		if errors.Is(err, activation.ErrTransportRecoveryPending) {
+			return nil
+		}
 		return err
 	}
 	c.statusReportMutex.Lock()

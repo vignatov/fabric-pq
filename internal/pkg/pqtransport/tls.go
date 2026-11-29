@@ -55,13 +55,16 @@ func ServerTLSConfig(base *tls.Config, policy *Policy) (*tls.Config, error) {
 	if base == nil {
 		return nil, errors.New("missing server TLS configuration")
 	}
+	if base.Time != nil {
+		return nil, errors.New("strict TLS does not allow certificate verification time overrides")
+	}
 	if base.GetConfigForClient != nil {
 		return nil, errors.New("strict TLS does not support alternate server configurations")
 	}
 	if base.ClientAuth == tls.RequireAnyClientCert {
 		return nil, errors.New("strict TLS requires verification of required client certificates")
 	}
-	if (base.ClientAuth == tls.RequireAndVerifyClientCert || base.ClientAuth == tls.VerifyClientCertIfGiven) && base.ClientCAs == nil {
+	if (base.ClientAuth == tls.RequireAndVerifyClientCert || base.ClientAuth == tls.VerifyClientCertIfGiven) && (base.ClientCAs == nil || len(base.ClientCAs.Subjects()) == 0) {
 		return nil, errors.New("missing TLS client trust anchors")
 	}
 	if base.GetCertificate == nil && len(base.Certificates) == 0 {
@@ -114,8 +117,11 @@ func ClientTLSConfig(base *tls.Config, policy *Policy) (*tls.Config, error) {
 	if err := policy.Check(); err != nil {
 		return nil, err
 	}
-	if base == nil || base.InsecureSkipVerify || base.RootCAs == nil {
+	if base == nil || base.InsecureSkipVerify || base.RootCAs == nil || len(base.RootCAs.Subjects()) == 0 {
 		return nil, errors.New("strict TLS requires server verification and trust anchors")
+	}
+	if base.Time != nil {
+		return nil, errors.New("strict TLS does not allow certificate verification time overrides")
 	}
 	if base.GetClientCertificate != nil {
 		return nil, errors.New("strict TLS does not support dynamic client certificates")

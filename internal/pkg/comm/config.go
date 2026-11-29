@@ -7,9 +7,11 @@ SPDX-License-Identifier: Apache-2.0
 package comm
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"slices"
 	"time"
 
 	"github.com/hyperledger/fabric-lib-go/common/flogging"
@@ -181,10 +183,27 @@ func (cc ClientConfig) Dial(address string) (*grpc.ClientConn, error) {
 	return conn, nil
 }
 
-// Clone clones this ClientConfig
+// Clone copies the mutable TLS material while retaining the authenticated
+// policy and verification callback.
 func (cc ClientConfig) Clone() ClientConfig {
-	shallowClone := cc
-	return shallowClone
+	clone := cc
+	clone.SecOpts.Certificate = bytes.Clone(cc.SecOpts.Certificate)
+	clone.SecOpts.Key = bytes.Clone(cc.SecOpts.Key)
+	clone.SecOpts.ServerRootCAs = cloneCertificates(cc.SecOpts.ServerRootCAs)
+	clone.SecOpts.ClientRootCAs = cloneCertificates(cc.SecOpts.ClientRootCAs)
+	clone.SecOpts.CipherSuites = slices.Clone(cc.SecOpts.CipherSuites)
+	return clone
+}
+
+func cloneCertificates(certificates [][]byte) [][]byte {
+	if certificates == nil {
+		return nil
+	}
+	clone := make([][]byte, len(certificates))
+	for i, certificate := range certificates {
+		clone[i] = bytes.Clone(certificate)
+	}
+	return clone
 }
 
 // SecureOptions defines the TLS security parameters for a GRPCServer or
@@ -221,6 +240,9 @@ type SecureOptions struct {
 }
 
 func (so SecureOptions) TLSConfig() (*tls.Config, error) {
+	if so.TransportPolicy != nil && so.TimeShift != 0 {
+		return nil, errors.New("strict TLS does not allow certificate verification time shifts")
+	}
 	// if TLS is not enabled, return
 	if !so.UseTLS {
 		if so.TransportPolicy != nil {

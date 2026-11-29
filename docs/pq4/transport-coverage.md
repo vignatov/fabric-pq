@@ -1,5 +1,29 @@
 # PQ4.0 transport inventory
 
+## PQ4.0B.2 current audit
+
+The table in the next section is a historical baseline inventory. Managed
+startup now propagates an authenticated transport policy to several native
+constructors; it is not evidence that all protected traffic is covered.
+The following classifications are source-audit status, not network acceptance.
+
+| Path | Current status | Remaining evidence or implementation |
+| --- | --- | --- |
+| Shared peer listener: endorsement, Gateway, discovery, delivery, events and gossip | Implemented but not fully demonstrated | Prove each service and weak-handshake rejection on real managed processes and mixed channels. |
+| Peer gossip outbound | Implemented but not fully demonstrated | Prove bidirectional traffic and fence shared connections across trust publication. |
+| Peer-to-orderer delivery | Implemented but not fully demonstrated | Prove real delivery, dynamic trust and connection retirement. |
+| Gateway remote endorsers and orderers | Implemented but not fully demonstrated | Prove application traffic and acquisition/retirement across trust publication. |
+| General orderer listener: broadcast and deliver | Implemented but not fully demonstrated | Prove application requests and negative handshakes on managed orderers. |
+| Raft, shared and separate cluster listeners | Implemented but not fully demonstrated | Fence retained connections across trust changes and prove three-orderer communication, reconnection and readiness. |
+| Participating discovery and event clients | Not fully inventoried or demonstrated | Trace actual client constructors and demonstrate the protected paths. |
+| CCAAS and orderer administration certification | Explicitly deferred | Remain subsequent-milestone work; retain existing protections. |
+
+The approved connection lifecycle direction and known publication gap are in
+the [PQ4.0B.2 review record](pq4.0b2-transport-review.md). PQ4.0B and
+PQ4.0B.2 remain **INCOMPLETE**.
+
+## Historical baseline inventory
+
 Status: **baseline audit, not a PQ4 security claim**. The baseline is
 `b10ce3a47dc62c6aee4d2de92e7bf70d7ba86012`; the existing network uses
 ECDSA TLS certificates, and no PQ4 transport policy exists. Go's defaults

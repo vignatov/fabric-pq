@@ -161,21 +161,61 @@ func (ss StringSet) subtract(set StringSet) {
 // that are only established if the given predicate
 // is fulfilled
 type PredicateDialer struct {
-	lock   sync.RWMutex
-	Config comm.ClientConfig
+	lock                 sync.RWMutex
+	Config               comm.ClientConfig
+	transportRevision    atomic.Uint64
+	transportReservation sync.RWMutex
+}
+
+// SecureOptionsSnapshot returns an owned copy of the live dialer TLS inputs.
+// It does not authorize a trust update or prevent a later publication.
+func (dialer *PredicateDialer) SecureOptionsSnapshot() comm.SecureOptions {
+	options, _ := dialer.SecureOptionsSnapshotWithRevision()
+	return options
+}
+
+// SecureOptionsSnapshotWithRevision also returns a token for detecting root
+// updates after the observation. The token is not publication authority.
+func (dialer *PredicateDialer) SecureOptionsSnapshotWithRevision() (comm.SecureOptions, uint64) {
+	dialer.lock.RLock()
+	defer dialer.lock.RUnlock()
+	return dialer.Config.Clone().SecOpts, dialer.transportRevision.Load()
+}
+
+func (dialer *PredicateDialer) TransportRevision() uint64 {
+	return dialer.transportRevision.Load()
+}
+
+// TryReserveTransport prevents root updates without blocking dials. The
+// reservation attempt never waits; release must follow the config commit.
+func (dialer *PredicateDialer) TryReserveTransport() (func(), bool) {
+	if dialer == nil || !dialer.transportReservation.TryLock() {
+		return nil, false
+	}
+	return sync.OnceFunc(dialer.transportReservation.Unlock), true
 }
 
 func (dialer *PredicateDialer) UpdateRootCAs(serverRootCAs [][]byte) {
+	var roots [][]byte
+	if serverRootCAs != nil {
+		roots = make([][]byte, len(serverRootCAs))
+	}
+	for i, root := range serverRootCAs {
+		roots[i] = bytes.Clone(root)
+	}
+	dialer.transportReservation.RLock()
+	defer dialer.transportReservation.RUnlock()
 	dialer.lock.Lock()
 	defer dialer.lock.Unlock()
-	dialer.Config.SecOpts.ServerRootCAs = serverRootCAs
+	dialer.Config.SecOpts.ServerRootCAs = roots
+	dialer.transportRevision.Add(1)
 }
 
 // Dial creates a new gRPC connection that can only be established, if the remote node's
 // certificate chain satisfy verifyFunc
 func (dialer *PredicateDialer) Dial(address string, verifyFunc RemoteVerifier) (*grpc.ClientConn, error) {
 	dialer.lock.RLock()
-	clientConfigCopy := dialer.Config
+	clientConfigCopy := dialer.Config.Clone()
 	dialer.lock.RUnlock()
 
 	clientConfigCopy.SecOpts.VerifyCertificate = verifyFunc
@@ -201,6 +241,7 @@ type StandardDialer struct {
 func (dialer *StandardDialer) Dial(endpointCriteria EndpointCriteria) (*grpc.ClientConn, error) {
 	clientConfigCopy := dialer.Config
 	clientConfigCopy.SecOpts.ServerRootCAs = endpointCriteria.TLSRootCAs
+	clientConfigCopy = clientConfigCopy.Clone()
 
 	return clientConfigCopy.Dial(endpointCriteria.Endpoint)
 }

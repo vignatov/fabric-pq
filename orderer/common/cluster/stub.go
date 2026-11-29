@@ -44,7 +44,7 @@ func (stub *Stub) Deactivate() {
 	if !stub.isActive() {
 		return
 	}
-	stub.Abort()
+	stub.Retire()
 	stub.RemoteContext = nil
 }
 
@@ -52,17 +52,24 @@ func (stub *Stub) Deactivate() {
 // in an atomic manner - if two parallel invocations are invoked on this Stub,
 // only a single invocation of createRemoteStub takes place.
 func (stub *Stub) Activate(createRemoteContext func() (*RemoteContext, error)) error {
+	_, err := stub.getOrActivate(createRemoteContext)
+	return err
+}
+
+// getOrActivate returns the context while holding the same lock that protects
+// retirement. The caller must still treat the context as revocable.
+func (stub *Stub) getOrActivate(createRemoteContext func() (*RemoteContext, error)) (*RemoteContext, error) {
 	stub.lock.Lock()
 	defer stub.lock.Unlock()
 	// Check if the stub has already been activated while we were waiting for the lock
 	if stub.isActive() {
-		return nil
+		return stub.RemoteContext, nil
 	}
 	remoteStub, err := createRemoteContext()
 	if err != nil {
-		return errors.WithStack(err)
+		return nil, errors.WithStack(err)
 	}
 
 	stub.RemoteContext = remoteStub
-	return nil
+	return stub.RemoteContext, nil
 }

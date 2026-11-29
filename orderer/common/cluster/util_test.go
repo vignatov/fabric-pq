@@ -152,6 +152,17 @@ func TestPredicateDialerUpdateRootCAs(t *testing.T) {
 	require.Fail(t, "could not connect after 10 attempts despite changing TLS CAs")
 }
 
+func TestPredicateDialerCopiesPublishedRoots(t *testing.T) {
+	dialer := &cluster.PredicateDialer{}
+	roots := [][]byte{[]byte("first"), []byte("second")}
+	dialer.UpdateRootCAs(roots)
+	roots[0][0] = 'X'
+	roots[1] = []byte("replacement")
+	require.Equal(t, [][]byte{[]byte("first"), []byte("second")}, dialer.Config.SecOpts.ServerRootCAs)
+	dialer.UpdateRootCAs(nil)
+	require.Nil(t, dialer.Config.SecOpts.ServerRootCAs)
+}
+
 func TestDialerBadConfig(t *testing.T) {
 	emptyCertificate := []byte("-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----")
 	dialer := &cluster.PredicateDialer{

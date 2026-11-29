@@ -11,6 +11,7 @@ import (
 
 	"github.com/hyperledger/fabric-lib-go/bccsp"
 	cb "github.com/hyperledger/fabric-protos-go-apiv2/common"
+	"github.com/hyperledger/fabric/common/channelconfig"
 	"github.com/hyperledger/fabric/common/ledger/blockledger"
 	"github.com/hyperledger/fabric/internal/pkg/identity"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation"
@@ -24,7 +25,9 @@ import (
 
 // ChainSupport holds the resources for a particular channel.
 type ChainSupport struct {
-	activation *activation.Channel
+	activation              *activation.Channel
+	baselineConfigCommitted func(*cb.Block, *channelconfig.Bundle)
+	baselineConfigStarting  func(*cb.Block) (func() error, error)
 	*ledgerResources
 	msgprocessor.Processor
 	*BlockWriter
@@ -42,6 +45,23 @@ type ChainSupport struct {
 	// Therefore, we let each chain report its cluster relation and status through this interface. Non cluster
 	// type chains (solo) are assigned a static reporter.
 	consensus.StatusReporter
+}
+
+func (cs *ChainSupport) BeginConfigBlock(block *cb.Block) (func() error, error) {
+	if cs.activation != nil || cs.baselineConfigStarting == nil {
+		return nil, nil
+	}
+	return cs.baselineConfigStarting(block)
+}
+
+// ConfigBlockCommitted hands a baseline configuration to an installed
+// nonblocking observer after the ledger append and activation checks. A
+// protected block still needs authenticated checkpoint publication and must
+// never take this baseline path.
+func (cs *ChainSupport) ConfigBlockCommitted(block *cb.Block, bundle *channelconfig.Bundle) {
+	if cs.activation == nil && cs.baselineConfigCommitted != nil {
+		cs.baselineConfigCommitted(block, bundle)
+	}
 }
 
 func (cs *ChainSupport) OrdererActivation() *activation.Channel {
@@ -135,7 +155,11 @@ func newChainSupport(
 			ledgerResources,
 			blockcutterMetrics,
 		),
-		BCCSP: bccsp,
+		BCCSP:                   bccsp,
+		baselineConfigCommitted: registrar.baselineConfigCommitted,
+		baselineConfigStarting: func(block *cb.Block) (func() error, error) {
+			return registrar.beginBaselineConfig(ledgerResources, block)
+		},
 	}
 
 	// Set up the msgprocessor

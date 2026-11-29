@@ -55,6 +55,8 @@ type Comm struct {
 	Chan2Members                     MembersByChannel
 	Metrics                          *Metrics
 	CompareCertificate               CertificateComparator
+	// Odd generations fence remote-context acquisition during retirement.
+	transportGeneration atomic.Uint64
 }
 
 type requestContext struct {
@@ -116,6 +118,10 @@ func (c *Comm) requestContext(ctx context.Context, msg proto.Message) (*requestC
 // Remote obtains a RemoteContext linked to the destination node on the context
 // of a given channel
 func (c *Comm) Remote(channel string, id uint64) (*RemoteContext, error) {
+	generation := c.transportGeneration.Load()
+	if generation%2 != 0 {
+		return nil, errors.New("cluster connection acquisition fenced during trust publication")
+	}
 	c.Lock.RLock()
 	defer c.Lock.RUnlock()
 
@@ -132,15 +138,47 @@ func (c *Comm) Remote(channel string, id uint64) (*RemoteContext, error) {
 		return nil, errors.Errorf("node %d doesn't exist in channel %s's membership", id, channel)
 	}
 
-	if stub.Active() {
-		return stub.RemoteContext, nil
-	}
-
-	err := stub.Activate(c.createRemoteContext(stub, channel))
+	remote, err := stub.getOrActivate(c.createRemoteContext(stub, channel))
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	return stub.RemoteContext, nil
+	if c.transportGeneration.Load() != generation {
+		return nil, errors.New("cluster connection acquisition crossed trust generation")
+	}
+	return remote, nil
+}
+
+// FenceAndRetireConnections prevents new cluster connections and retires
+// cached connections and remote contexts across all channels sharing this
+// communicator. The caller must close affected protected admission before
+// fencing and publish validated trust before releasing the returned fence.
+// A failed transition must leave the fence in place until recovery.
+func (c *Comm) FenceAndRetireConnections() (func(), error) {
+	generation := c.transportGeneration.Load()
+	if generation%2 != 0 || !c.transportGeneration.CompareAndSwap(generation, generation+1) {
+		return nil, errors.New("cluster communicator is already fenced")
+	}
+	release, err := c.Connections.FenceAndRetire()
+	if err != nil {
+		// The state of the underlying fence is uncertain; keep remote-context
+		// acquisition closed rather than making an active stub usable again.
+		return nil, err
+	}
+	var stubs []*Stub
+	c.Lock.RLock()
+	for _, members := range c.Chan2Members {
+		members.Foreach(func(_ uint64, stub *Stub) {
+			stubs = append(stubs, stub)
+		})
+	}
+	c.Lock.RUnlock()
+	for _, stub := range stubs {
+		stub.Deactivate()
+	}
+	return sync.OnceFunc(func() {
+		release()
+		c.transportGeneration.Add(1)
+	}), nil
 }
 
 // Configure configures the channel with the given RemoteNodes

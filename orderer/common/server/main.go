@@ -10,8 +10,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/x509"
+	"errors"
 	"fmt"
-	"maps"
 	"net"
 	"net/http"
 	_ "net/http/pprof" // This is essentially the main package for the orderer
@@ -208,12 +208,7 @@ func Main() {
 
 	tlsCallback := func(bundle *channelconfig.Bundle) {
 		if registry != nil {
-			// Protected bindings publish through the activation owner below.
-			if !registry.RequiresProtection(bundle.ConfigtxValidator().ChannelID()) {
-				if err := caMgr.publishManagedTrust(bundle, clusterDialer, clusterClientConfig.SecOpts.ServerRootCAs, serversToUpdate); err != nil {
-					logger.Warningf("Failed publishing managed orderer TLS roots: %s", err)
-				}
-			}
+			// Managed trust is handed off after commit or authenticated recovery.
 			return
 		}
 		logger.Debug("Executing callback to update root CAs")
@@ -227,7 +222,8 @@ func Main() {
 		return caMgr.publishManagedTrust(bundle, clusterDialer, clusterClientConfig.SecOpts.ServerRootCAs, serversToUpdate)
 	}
 
-	manager := initializeMultichannelRegistrar(clusterDialer, clusterServerConfig, clusterGRPCServer, conf, signer, metricsProvider, lf, cryptoProvider, registry, protectedTLS, tlsCallback)
+	manager := initializeMultichannelRegistrarWithTransport(clusterDialer, clusterServerConfig, clusterGRPCServer, conf, signer, metricsProvider, lf, cryptoProvider, registry, protectedTLS,
+		&managedOrdererTransport{manager: caMgr, roots: clusterClientConfig.SecOpts.ServerRootCAs, listeners: serversToUpdate}, tlsCallback)
 
 	adminServer := newAdminServer(conf.Admin, transportPolicy)
 	adminServer.RegisterHandler(
@@ -678,6 +674,29 @@ func initializeMultichannelRegistrar(
 	protectedPublish func(*channelconfig.Bundle) error,
 	callbacks ...channelconfig.BundleActor,
 ) *multichannel.Registrar {
+	return initializeMultichannelRegistrarWithTransport(clusterDialer, srvConf, srv, conf, signer, metricsProvider, lf, bccsp, registry, protectedPublish, nil, callbacks...)
+}
+
+type managedOrdererTransport struct {
+	manager   *caManager
+	roots     [][]byte
+	listeners []*comm.GRPCServer
+}
+
+func initializeMultichannelRegistrarWithTransport(
+	clusterDialer *cluster.PredicateDialer,
+	srvConf comm.ServerConfig,
+	srv *comm.GRPCServer,
+	conf *localconfig.TopLevel,
+	signer identity.SignerSerializer,
+	metricsProvider metrics.Provider,
+	lf blockledger.Factory,
+	bccsp bccsp.BCCSP,
+	registry *enrollment.Registry,
+	protectedPublish func(*channelconfig.Bundle) error,
+	transport *managedOrdererTransport,
+	callbacks ...channelconfig.BundleActor,
+) *multichannel.Registrar {
 	dpmr := &DynamicPolicyManagerRegistry{}
 
 	policyManagerCallback := func(bundle *channelconfig.Bundle) {
@@ -697,7 +716,34 @@ func initializeMultichannelRegistrar(
 	// the orderer can start without channels at all and have an initialized cluster type consenter
 	etcdraftConsenter, clusterMetrics := etcdraft.New(clusterDialer, conf, srvConf, srv, registrar, metricsProvider, bccsp)
 	consenters["etcdraft"] = etcdraftConsenter
-	consenters["BFT"] = smartbft.New(dpmr.Registry(), signer, clusterDialer, conf, srvConf, srv, registrar, metricsProvider, clusterMetrics, bccsp)
+	bftConsenter := smartbft.New(dpmr.Registry(), signer, clusterDialer, conf, srvConf, srv, registrar, metricsProvider, clusterMetrics, bccsp)
+	consenters["BFT"] = bftConsenter
+
+	if registry != nil {
+		if transport == nil || protectedPublish == nil {
+			logger.Panic("managed orderer requires the shared transport coordinator")
+		}
+		raftComm, ok := etcdraftConsenter.Communication.(*cluster.Comm)
+		if !ok {
+			logger.Panic("managed orderer requires the shared Raft communicator")
+		}
+		worker, err := newManagedOrdererTransportWorker(registry, transport.manager, clusterDialer, transport.roots,
+			transport.listeners, raftComm, bftConsenter.Comm, func(channel string, err error) {
+				logger.Errorf("Shared transport transition for channel %s requires recovery: %s", channel, err)
+			})
+		if err != nil {
+			logger.Panicf("Failed to configure managed orderer transport coordinator: %s", err)
+		}
+		if err := registrar.SetBaselineStartupPublisher(protectedPublish); err != nil {
+			logger.Panicf("Failed to configure managed orderer startup trust: %s", err)
+		}
+		if err := registrar.SetBaselineConfigHandoff(worker.start); err != nil {
+			logger.Panicf("Failed to configure baseline transport handoff: %s", err)
+		}
+		if err := registrar.SetProtectedConfigHandoff(worker.startProtected); err != nil {
+			logger.Panicf("Failed to configure protected transport handoff: %s", err)
+		}
+	}
 
 	registrar.Initialize(consenters)
 	return registrar
@@ -751,9 +797,12 @@ func adminTLS(admin localconfig.Admin, policy *pqtransport.Policy) fabhttp.TLS {
 // caMgr manages certificate authorities scoped by channel
 type caManager struct {
 	sync.Mutex
+	transportReservation  sync.RWMutex
 	appRootCAsByChain     map[string][][]byte
 	ordererRootCAsByChain map[string][][]byte
 	clientRootCAs         [][]byte
+	channelSecurity       map[string][32]byte
+	revision              uint64
 }
 
 func channelTrustRoots(cm channelconfig.Resources) (appRootCAs, ordererRootCAs [][]byte, err error) {
@@ -822,6 +871,8 @@ func channelTrustRoots(cm channelconfig.Resources) (appRootCAs, ordererRootCAs [
 }
 
 func (mgr *caManager) updateTrustedRoots(cm channelconfig.Resources, servers ...*comm.GRPCServer) {
+	mgr.transportReservation.RLock()
+	defer mgr.transportReservation.RUnlock()
 	mgr.Lock()
 	defer mgr.Unlock()
 	cid := cm.ConfigtxValidator().ChannelID()
@@ -832,6 +883,7 @@ func (mgr *caManager) updateTrustedRoots(cm channelconfig.Resources, servers ...
 	}
 	mgr.appRootCAsByChain[cid] = appRootCAs
 	mgr.ordererRootCAsByChain[cid] = ordererRootCAs
+	mgr.revision++
 
 	// now iterate over all roots for all app and orderer chains
 	trustedRoots := [][]byte{}
@@ -858,28 +910,120 @@ func (mgr *caManager) updateTrustedRoots(cm channelconfig.Resources, servers ...
 	}
 }
 
-// publishManagedTrust validates every listener and dialer candidate before
-// mutating the shared trust maps. For protected channels it runs with
-// admission closed. Baseline updates in a managed process share this lock.
-func (mgr *caManager) publishManagedTrust(cm channelconfig.Resources, dialer *cluster.PredicateDialer, localClusterRoots [][]byte, servers []*comm.GRPCServer) error {
+var errManagedTrustChanged = errors.New("managed trust changed while candidate was staged")
+
+type managedTrustCandidate struct {
+	manager  *caManager
+	revision uint64
+	// rootsChanged covers only channel-scoped root assignments, not the full
+	// effective transport policy or remote authorization constraints.
+	rootsChanged      bool
+	channelChanged    bool
+	channelSecurity   map[string][32]byte
+	appByChannel      map[string][][]byte
+	orderersByChannel map[string][][]byte
+	clusterRoots      [][]byte
+	publishers        []func()
+	dialer            *cluster.PredicateDialer
+}
+
+// equalChannelTrustRoots compares certificate sets per channel. Comparing
+// assignments as well as the union preserves channel boundaries; certificate
+// ordering and duplicate PEM encodings do not change the effective set.
+func equalChannelTrustRoots(a, b map[string][][]byte) (bool, error) {
+	if len(a) != len(b) {
+		return false, nil
+	}
+	pool := func(roots [][]byte) (*x509.CertPool, error) {
+		p := x509.NewCertPool()
+		for _, root := range roots {
+			if !p.AppendCertsFromPEM(root) {
+				return nil, errors.New("invalid channel trust root")
+			}
+		}
+		return p, nil
+	}
+	for channel, roots := range a {
+		other, ok := b[channel]
+		if !ok {
+			return false, nil
+		}
+		left, err := pool(roots)
+		if err != nil {
+			return false, err
+		}
+		right, err := pool(other)
+		if err != nil {
+			return false, err
+		}
+		if !left.Equal(right) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+func copyTrustRoots(roots [][]byte) [][]byte {
+	if roots == nil {
+		return nil
+	}
+	result := make([][]byte, len(roots))
+	for i, root := range roots {
+		result[i] = bytes.Clone(root)
+	}
+	return result
+}
+
+func copyTrustMap(source map[string][][]byte) map[string][][]byte {
+	result := make(map[string][][]byte, len(source))
+	for channel, roots := range source {
+		result[channel] = copyTrustRoots(roots)
+	}
+	return result
+}
+
+// prepareManagedTrust constructs a private candidate without changing active
+// listener, dialer or root-map state. Publication rejects a stale candidate.
+func (mgr *caManager) prepareManagedTrust(cm channelconfig.Resources, dialer *cluster.PredicateDialer, localClusterRoots [][]byte, servers []*comm.GRPCServer) (*managedTrustCandidate, error) {
 	app, orderers, err := channelTrustRoots(cm)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	id := cm.ConfigtxValidator().ChannelID()
+	projection, err := channelSecurityProjection(cm.ConfigtxValidator().ConfigProto())
+	if err != nil {
+		return nil, err
+	}
 	mgr.Lock()
-	defer mgr.Unlock()
-	appByChannel := maps.Clone(mgr.appRootCAsByChain)
-	orderersByChannel := maps.Clone(mgr.ordererRootCAsByChain)
-	appByChannel[id], orderersByChannel[id] = app, orderers
+	revision := mgr.revision
+	appByChannel := copyTrustMap(mgr.appRootCAsByChain)
+	orderersByChannel := copyTrustMap(mgr.ordererRootCAsByChain)
+	clientRoots := copyTrustRoots(mgr.clientRootCAs)
+	channelSecurity := make(map[string][32]byte, len(mgr.channelSecurity)+1)
+	for channel, digest := range mgr.channelSecurity {
+		channelSecurity[channel] = digest
+	}
+	mgr.Unlock()
+	previous, known := channelSecurity[id]
+	channelSecurity[id] = projection
+	oldApp, oldOrderers := copyTrustMap(appByChannel), copyTrustMap(orderersByChannel)
+	appByChannel[id], orderersByChannel[id] = copyTrustRoots(app), copyTrustRoots(orderers)
+	appEqual, err := equalChannelTrustRoots(oldApp, appByChannel)
+	if err != nil {
+		return nil, err
+	}
+	orderersEqual, err := equalChannelTrustRoots(oldOrderers, orderersByChannel)
+	if err != nil {
+		return nil, err
+	}
 	clusterRoots := aggregateClusterRoots(orderersByChannel, localClusterRoots)
 	pool := x509.NewCertPool()
 	for _, root := range clusterRoots {
 		if !pool.AppendCertsFromPEM(root) {
-			return fmt.Errorf("invalid managed cluster root for channel %s", id)
+			return nil, fmt.Errorf("invalid managed cluster root for channel %s", id)
 		}
 	}
-	trusted := append([][]byte(nil), mgr.clientRootCAs...)
+	trusted := clientRoots
 	for _, roots := range appByChannel {
 		trusted = append(trusted, roots...)
 	}
@@ -890,22 +1034,52 @@ func (mgr *caManager) publishManagedTrust(cm channelconfig.Resources, dialer *cl
 	for _, server := range servers {
 		publish, err := server.PrepareClientRootCAs(trusted)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		publishers = append(publishers, publish)
 	}
-	mgr.appRootCAsByChain, mgr.ordererRootCAsByChain = appByChannel, orderersByChannel
-	for _, publish := range publishers {
+	return &managedTrustCandidate{manager: mgr, revision: revision, rootsChanged: !appEqual || !orderersEqual, channelChanged: !known || previous != projection, channelSecurity: channelSecurity, appByChannel: appByChannel,
+		orderersByChannel: orderersByChannel, clusterRoots: clusterRoots, publishers: publishers, dialer: dialer}, nil
+}
+
+func (candidate *managedTrustCandidate) publish() error {
+	mgr := candidate.manager
+	mgr.transportReservation.RLock()
+	defer mgr.transportReservation.RUnlock()
+	mgr.Lock()
+	defer mgr.Unlock()
+	if mgr.revision != candidate.revision {
+		return errManagedTrustChanged
+	}
+	mgr.appRootCAsByChain, mgr.ordererRootCAsByChain = candidate.appByChannel, candidate.orderersByChannel
+	mgr.channelSecurity = candidate.channelSecurity
+	for _, publish := range candidate.publishers {
 		publish()
 	}
-	dialer.UpdateRootCAs(clusterRoots)
+	candidate.dialer.UpdateRootCAs(candidate.clusterRoots)
+	mgr.revision++
 	return nil
+}
+
+// publishManagedTrust retries if another channel publishes after preparation.
+func (mgr *caManager) publishManagedTrust(cm channelconfig.Resources, dialer *cluster.PredicateDialer, localClusterRoots [][]byte, servers []*comm.GRPCServer) error {
+	for {
+		candidate, err := mgr.prepareManagedTrust(cm, dialer, localClusterRoots, servers)
+		if err != nil {
+			return err
+		}
+		if err := candidate.publish(); !errors.Is(err, errManagedTrustChanged) {
+			return err
+		}
+	}
 }
 
 func (mgr *caManager) updateClusterDialer(
 	clusterDialer *cluster.PredicateDialer,
 	localClusterRootCAs [][]byte,
 ) {
+	mgr.transportReservation.RLock()
+	defer mgr.transportReservation.RUnlock()
 	mgr.Lock()
 	defer mgr.Unlock()
 	clusterDialer.UpdateRootCAs(aggregateClusterRoots(mgr.ordererRootCAsByChain, localClusterRootCAs))

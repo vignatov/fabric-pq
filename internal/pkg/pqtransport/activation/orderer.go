@@ -135,6 +135,19 @@ func (c *Channel) CompleteOrdererReplay() error {
 	return c.recover(true, true, false)
 }
 
+// TransportEpoch identifies process-local shared transport retirements. It
+// is a synchronization token, not authority to publish a configuration.
+func (c *Channel) TransportEpoch() uint64 {
+	return c.Store.transportEpoch.Load()
+}
+
+// CompleteOrdererReplayAtTransportEpoch requires the quorum read to have been
+// obtained after the most recent shared transport fence. The comparison and
+// admission publication are serialized with fence establishment.
+func (c *Channel) CompleteOrdererReplayAtTransportEpoch(epoch uint64) error {
+	return c.recoverAtTransportEpoch(true, true, false, &epoch, nil, false)
+}
+
 func (c *Channel) Ready() bool {
 	return c.Gate.isOpen()
 }

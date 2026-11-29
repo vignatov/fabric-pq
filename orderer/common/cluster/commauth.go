@@ -11,6 +11,7 @@ import (
 	"encoding/asn1"
 	"strconv"
 	"sync"
+	"sync/atomic"
 
 	"github.com/hyperledger/fabric-lib-go/common/flogging"
 	"github.com/hyperledger/fabric-protos-go-apiv2/orderer"
@@ -35,12 +36,17 @@ type AuthCommMgr struct {
 	Chan2Members MembersByChannel
 	Connections  *ConnectionsMgr
 
-	SendBufferSize int
-	NodeIdentity   []byte
-	Signer         identity.Signer
+	SendBufferSize      int
+	NodeIdentity        []byte
+	Signer              identity.Signer
+	transportGeneration atomic.Uint64
 }
 
 func (ac *AuthCommMgr) Remote(channel string, id uint64) (*RemoteContext, error) {
+	generation := ac.transportGeneration.Load()
+	if generation%2 != 0 {
+		return nil, errors.New("cluster connection acquisition fenced during trust publication")
+	}
 	ac.Lock.RLock()
 	defer ac.Lock.RUnlock()
 
@@ -57,15 +63,40 @@ func (ac *AuthCommMgr) Remote(channel string, id uint64) (*RemoteContext, error)
 		return nil, errors.Errorf("node %d doesn't exist in channel %s's membership", id, channel)
 	}
 
-	if stub.Active() {
-		return stub.RemoteContext, nil
-	}
-
-	err := stub.Activate(ac.createRemoteContext(stub, channel))
+	remote, err := stub.getOrActivate(ac.createRemoteContext(stub, channel))
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	return stub.RemoteContext, nil
+	if ac.transportGeneration.Load() != generation {
+		return nil, errors.New("cluster connection acquisition crossed trust generation")
+	}
+	return remote, nil
+}
+
+// FenceAndRetireConnections retires all contexts and connections shared by
+// the authenticated cluster communicator's channels.
+func (ac *AuthCommMgr) FenceAndRetireConnections() (func(), error) {
+	generation := ac.transportGeneration.Load()
+	if generation%2 != 0 || !ac.transportGeneration.CompareAndSwap(generation, generation+1) {
+		return nil, errors.New("cluster communicator is already fenced")
+	}
+	release, err := ac.Connections.FenceAndRetire()
+	if err != nil {
+		return nil, err
+	}
+	var stubs []*Stub
+	ac.Lock.RLock()
+	for _, members := range ac.Chan2Members {
+		members.Foreach(func(_ uint64, stub *Stub) { stubs = append(stubs, stub) })
+	}
+	ac.Lock.RUnlock()
+	for _, stub := range stubs {
+		stub.Deactivate()
+	}
+	return sync.OnceFunc(func() {
+		release()
+		ac.transportGeneration.Add(1)
+	}), nil
 }
 
 func (ac *AuthCommMgr) Configure(channel string, members []RemoteNode) {
@@ -115,7 +146,7 @@ func (ac *AuthCommMgr) Shutdown() {
 	ac.shutdown = true
 	for _, members := range ac.Chan2Members {
 		members.Foreach(func(id uint64, stub *Stub) {
-			ac.Connections.Disconnect(stub.endpoint)
+			ac.Connections.Disconnect(stub.Endpoint)
 		})
 	}
 }

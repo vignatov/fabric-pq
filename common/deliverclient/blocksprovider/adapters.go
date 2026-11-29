@@ -21,6 +21,7 @@ type DialerAdapter struct {
 func (da DialerAdapter) Dial(address string, rootCerts [][]byte) (*grpc.ClientConn, error) {
 	cc := da.ClientConfig
 	cc.SecOpts.ServerRootCAs = rootCerts
+	cc = cc.Clone()
 	return cc.Dial(address)
 }
 

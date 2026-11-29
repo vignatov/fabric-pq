@@ -89,6 +89,8 @@ func (bw *BlockWriter) CreateNextBlock(messages []*cb.Envelope) *cb.Block {
 // This call will block until the new config has taken effect, then will return
 // while the block is written asynchronously to disk.
 func (bw *BlockWriter) WriteConfigBlock(block *cb.Block, encodedMetadataValue []byte) {
+	var committedBundle *newchannelconfig.Bundle
+	var handoff func() error
 	ctx, err := protoutil.ExtractEnvelope(block, 0)
 	if err != nil {
 		logger.Panicf("Told to write a config block, but could not get configtx: %s", err)
@@ -146,7 +148,16 @@ func (bw *BlockWriter) WriteConfigBlock(block *cb.Block, encodedMetadataValue []
 		// In general, this prevents the StableBundle from changing before the go-routine in WriteBlock() finishes.
 		bw.committingBlock.Lock()
 		bw.committingBlock.Unlock()
+		if starter, ok := bw.support.(interface {
+			BeginConfigBlock(*cb.Block) (func() error, error)
+		}); ok {
+			handoff, err = starter.BeginConfigBlock(block)
+			if err != nil {
+				logger.Panicf("[channel: %s] Failed to start baseline configuration handoff: %s", bw.support.ChannelID(), err)
+			}
+		}
 		bw.support.Update(bundle)
+		committedBundle = bundle
 	default:
 		logger.Panicf("Told to write a config block with unknown header type: %v", chdr.GetType())
 	}
@@ -156,6 +167,18 @@ func (bw *BlockWriter) WriteConfigBlock(block *cb.Block, encodedMetadataValue []
 		if err := activationValidator.ValidateConfigActivation(); err != nil {
 			logger.Panicf("[channel %s] incompatible local signing identity after config block commit: %s", bw.support.ChannelID(), err)
 		}
+	}
+	if handoff != nil {
+		if err := handoff(); err != nil {
+			logger.Panicf("[channel: %s] Failed to complete baseline configuration handoff: %s", bw.support.ChannelID(), err)
+		}
+	}
+	// This notification must only enqueue work: this call is on the native
+	// apply path, and protected writes may hold the activation store lock.
+	if observer, ok := bw.support.(interface {
+		ConfigBlockCommitted(*cb.Block, *newchannelconfig.Bundle)
+	}); ok {
+		observer.ConfigBlockCommitted(block, committedBundle)
 	}
 }
 

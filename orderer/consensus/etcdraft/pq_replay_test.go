@@ -17,7 +17,7 @@ import (
 )
 
 func TestPQ40DRejectsStaleReadIndex(t *testing.T) {
-	channel := &activation.Channel{Gate: &activation.Gate{}}
+	channel := &activation.Channel{Gate: &activation.Gate{}, Store: &activation.Store{}}
 	barrier := replayBarrier{term: 1, leader: 2, requestID: []byte("old")}
 	var next raft.Status
 	next.HardState = &raftpb.HardState{Term: new(uint64(2))}
@@ -27,6 +27,57 @@ func TestPQ40DRejectsStaleReadIndex(t *testing.T) {
 	barrier.requestID = []byte("current")
 	barrier.observe(raft.Ready{ReadStates: []raft.ReadState{{Index: 11, RequestCtx: []byte("current")}}}, next, channel)
 	require.Equal(t, uint64(11), barrier.index)
+}
+
+func TestConfigApplicationInvalidatesPriorQuorumRead(t *testing.T) {
+	barrier := replayBarrier{term: 2, leader: 3, commit: 12, index: 10, requestID: []byte("old"), ticks: 4}
+	barrier.invalidate()
+	require.Zero(t, barrier.index)
+	require.Nil(t, barrier.requestID)
+	require.Zero(t, barrier.ticks)
+	require.Equal(t, uint64(12), barrier.commit)
+	require.Equal(t, uint64(2), barrier.term)
+	require.Equal(t, uint64(3), barrier.leader)
+}
+
+func TestTransportFenceInvalidatesRaftQuorumRead(t *testing.T) {
+	store := &activation.Store{}
+	channel := &activation.Channel{Gate: &activation.Gate{}, Store: store}
+	barrier := replayBarrier{term: 1, leader: 2, index: 10, requestID: []byte("old")}
+	var status raft.Status
+	status.HardState = &raftpb.HardState{Term: new(uint64(1))}
+	status.Lead = 2
+	release, err := store.FenceTransportAdmission()
+	require.NoError(t, err)
+	barrier.observe(raft.Ready{ReadStates: []raft.ReadState{{Index: 11, RequestCtx: []byte("old")}}}, status, channel)
+	require.Zero(t, barrier.index)
+	require.Empty(t, barrier.requestID)
+	require.Equal(t, channel.TransportEpoch(), barrier.transportEpoch)
+	barrier.requestID = []byte("during-fence")
+	barrier.observe(raft.Ready{ReadStates: []raft.ReadState{{Index: 12, RequestCtx: []byte("during-fence")}}}, status, channel)
+	require.Equal(t, uint64(12), barrier.index)
+	release()
+	barrier.observe(raft.Ready{}, status, channel)
+	require.Zero(t, barrier.index, "a read during retirement must not establish readiness after release")
+	barrier.requestID = []byte("fresh")
+	barrier.observe(raft.Ready{ReadStates: []raft.ReadState{{Index: 13, RequestCtx: []byte("fresh")}}}, status, channel)
+	require.Equal(t, uint64(13), barrier.index)
+}
+
+func TestTransportFenceQueuedReplayRemainsRetryable(t *testing.T) {
+	store := &activation.Store{}
+	channel := &activation.Channel{Store: store, Gate: &activation.Gate{}, Ledger: activation.Ledger{Sync: func() error { return nil }}}
+	c := &Chain{
+		activation: channel,
+		opts:       Options{BlockMetadata: &etcdraft.BlockMetadata{ConsenterIds: []uint64{1}}},
+		confState:  &raftpb.ConfState{Voters: []uint64{1}}, appliedIndex: 5,
+	}
+	old := channel.TransportEpoch()
+	release, err := store.FenceTransportAdmission()
+	require.NoError(t, err)
+	release()
+	require.NoError(t, c.reconcileReplay(&replayProgress{commit: 5, read: 5, last: 5, transportEpoch: old}))
+	require.False(t, channel.Ready())
 }
 
 func TestPQ40DRequiresNativeReplayProgress(t *testing.T) {
