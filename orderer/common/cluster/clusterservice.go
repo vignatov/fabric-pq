@@ -8,6 +8,7 @@ package cluster
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/asn1"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
 	"github.com/hyperledger/fabric-lib-go/common/flogging"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric-protos-go-apiv2/orderer"
@@ -25,6 +27,8 @@ import (
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 )
 
@@ -221,7 +225,11 @@ func (s *ClusterService) handleMessage(stream ClusterStepStream, addr string, ex
 			Payload:  clusterConReq.GetPayload(),
 			Metadata: clusterConReq.GetMetadata(),
 		}
-		return s.RequestHandler.OnConsensus(channel, sender, conReq)
+		if err := s.RequestHandler.OnConsensus(channel, sender, conReq); err != nil {
+			return err
+		}
+		s.logConsensusTLS(stream, channel, sender)
+		return nil
 	}
 	return errors.Errorf("Message is neither a Submit nor Consensus request")
 }
@@ -281,6 +289,29 @@ func (c *ClusterService) ConfigureNodeCerts(channel string, newNodes []*common.C
 	})
 
 	return nil
+}
+
+// logConsensusTLS associates a successfully dispatched SmartBFT message with
+// the authenticated cluster stream, without logging the message payload.
+func (s *ClusterService) logConsensusTLS(stream ClusterStepStream, channel string, sender uint64) {
+	if !s.StepLogger.IsEnabledFor(zap.DebugLevel) {
+		return
+	}
+	remote, ok := peer.FromContext(stream.Context())
+	if !ok {
+		return
+	}
+	info, ok := remote.AuthInfo.(credentials.TLSInfo)
+	if !ok || len(info.State.VerifiedChains) == 0 || len(info.State.VerifiedChains[0]) == 0 ||
+		pqtls.CheckConnection(info.State) != nil {
+		return
+	}
+	leaf := info.State.VerifiedChains[0][0]
+	if pqtls.CheckIdentity(leaf) != nil {
+		return
+	}
+	s.StepLogger.Debugf("SmartBFT consensus RPC tls channel=%s sender=%d local=%v remote=%v leaf=%x verified=ML-DSA-65 version=%#x group=%v resumed=%t",
+		channel, sender, remote.LocalAddr, remote.Addr, sha256.Sum256(leaf.Raw), info.State.Version, info.State.CurveID, info.State.DidResume)
 }
 
 func clusterRequestAsString(request *orderer.ClusterNodeServiceStepRequest) string {

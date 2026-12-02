@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	"github.com/hyperledger/fabric-lib-go/bccsp"
 	"github.com/hyperledger/fabric-lib-go/common/flogging"
@@ -115,13 +116,31 @@ func (p *Peer) publishTrustedRoots(snapshot *comm.TrustedRootsSnapshot) error {
 }
 
 func (p *Peer) prepareTrustedRootsLocked(snapshot *comm.TrustedRootsSnapshot) (func(), error) {
+	publish, err := p.prepareTrustedRootsPublicationLocked(snapshot, nil)
+	if err != nil {
+		return nil, err
+	}
+	return func() { _ = publish() }, nil
+}
+
+func (p *Peer) prepareTrustedRootsPublicationLocked(snapshot *comm.TrustedRootsSnapshot, retire func() error) (func() error, error) {
 	trustedRoots, err := p.CredentialSupport.PreviewTrustedRootsForChain(snapshot)
 	if err != nil {
 		return nil, err
 	}
 	trustedRoots = append(trustedRoots, p.ServerConfig.SecOpts.ClientRootCAs...)
 	trustedRoots = append(trustedRoots, p.ServerConfig.SecOpts.ServerRootCAs...)
-	publishServer, err := p.server.PrepareClientRootCAs(trustedRoots)
+	var publishServer func() error
+	if retire != nil {
+		publishServer, err = p.server.PrepareJoinClientRootCAs(trustedRoots, retire)
+	} else {
+		var publish func()
+		publish, err = p.server.PrepareClientRootCAs(trustedRoots)
+		publishServer = func() error {
+			publish()
+			return nil
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -129,9 +148,12 @@ func (p *Peer) prepareTrustedRootsLocked(snapshot *comm.TrustedRootsSnapshot) (f
 	if err != nil {
 		return nil, err
 	}
-	return func() {
-		publishServer()
+	return func() error {
+		if err := publishServer(); err != nil {
+			return err
+		}
 		publishClient()
+		return nil
 	}, nil
 }
 
@@ -152,6 +174,11 @@ type ProtectedConfigStage func(*channelconfig.Bundle) (ProtectedConfigPublicatio
 func (p *Peer) AddProtectedConfigStage(stage ProtectedConfigStage) error {
 	if stage == nil {
 		return errors.New("protected resource stage is required")
+	}
+	p.protectedRegistrationMu.Lock()
+	defer p.protectedRegistrationMu.Unlock()
+	if p.protectedGroupActive {
+		return errors.New("protected resource registration is unavailable during transport publication")
 	}
 	p.protectedStagesLock.Lock()
 	defer p.protectedStagesLock.Unlock()
@@ -292,9 +319,15 @@ type Peer struct {
 	protectedCreating map[string]struct{}
 	tlsRootsLock      sync.Mutex
 
-	configCallbacks       []channelconfig.BundleActor
-	protectedStagesLock   sync.RWMutex
-	protectedConfigStages []ProtectedConfigStage
+	configCallbacks         []channelconfig.BundleActor
+	protectedRegistrationMu sync.Mutex
+	protectedGroupActive    bool
+	protectedStagesLock     sync.RWMutex
+	protectedConfigStages   []ProtectedConfigStage
+	managedCreateMu         sync.Mutex
+	managedCreating         bool
+	transportLifecycles     peerTransportLifecycles
+	transportWorker         *peerTransportWorker
 }
 
 // AddConfigCallbacks adds one or more BundleActor functions to list of callbacks that
@@ -312,6 +345,25 @@ func (p *Peer) openStore(cid string) (*transientstore.Store, error) {
 	return store, nil
 }
 
+// reserveManagedChannelCreation rejects re-entrant or concurrent creation
+// before a ledger is created, without holding a lock across callbacks.
+func (p *Peer) reserveManagedChannelCreation() (func(), error) {
+	if p.transportWorker == nil {
+		return func() {}, nil
+	}
+	p.managedCreateMu.Lock()
+	defer p.managedCreateMu.Unlock()
+	if p.managedCreating {
+		return nil, errors.New("managed channel creation is already active")
+	}
+	p.managedCreating = true
+	return sync.OnceFunc(func() {
+		p.managedCreateMu.Lock()
+		p.managedCreating = false
+		p.managedCreateMu.Unlock()
+	}), nil
+}
+
 func (p *Peer) CreateChannel(
 	cid string,
 	cb *common.Block,
@@ -319,6 +371,11 @@ func (p *Peer) CreateChannel(
 	legacyLifecycleValidation plugindispatcher.LifecycleResources,
 	newLifecycleValidation plugindispatcher.CollectionAndLifecycleResources,
 ) error {
+	release, err := p.reserveManagedChannelCreation()
+	if err != nil {
+		return err
+	}
+	defer release()
 	envelope, err := protoutil.ExtractEnvelope(cb, 0)
 	if err != nil {
 		return errors.Wrap(err, "extract channel genesis")
@@ -344,7 +401,7 @@ func (p *Peer) CreateChannel(
 		return errors.WithMessage(err, "cannot create ledger from genesis block")
 	}
 
-	if err := p.createChannel(cid, l, deployedCCInfoProvider, legacyLifecycleValidation, newLifecycleValidation); err != nil {
+	if err := p.createChannelOwned(cid, l, deployedCCInfoProvider, legacyLifecycleValidation, newLifecycleValidation, true); err != nil {
 		return err
 	}
 
@@ -359,28 +416,33 @@ func (p *Peer) CreateChannelFromSnapshot(
 	legacyLifecycleValidation plugindispatcher.LifecycleResources,
 	newLifecycleValidation plugindispatcher.CollectionAndLifecycleResources,
 ) error {
+	release, err := p.reserveManagedChannelCreation()
+	if err != nil {
+		return err
+	}
 	var approvedChannel string
-	cleanup := func() {}
+	stagedCleanup := func() {}
 	if p.ProtectedRegistry != nil {
-		var err error
-		approvedChannel, snapshotDir, cleanup, err = p.stageProtectedSnapshot(snapshotDir)
+		approvedChannel, snapshotDir, stagedCleanup, err = p.stageProtectedSnapshot(snapshotDir)
 		if err != nil {
+			release()
 			return errors.Wrap(err, "authenticate protected snapshot")
 		}
 	}
+	cleanup := sync.OnceFunc(func() { stagedCleanup(); release() })
 	channelCallback := func(l ledger.PeerLedger, cid string) {
 		if approvedChannel != "" && cid != approvedChannel {
 			logger.Errorf("snapshot ledger %s conflicts with the authenticated channel %s", cid, approvedChannel)
 			return
 		}
-		if err := p.createChannel(cid, l, deployedCCInfoProvider, legacyLifecycleValidation, newLifecycleValidation); err != nil {
+		if err := p.createChannelOwned(cid, l, deployedCCInfoProvider, legacyLifecycleValidation, newLifecycleValidation, false); err != nil {
 			logger.Errorf("error creating channel for %s", cid)
 			return
 		}
 		p.initChannel(cid)
 	}
 
-	err := p.LedgerMgr.CreateLedgerFromStagedSnapshot(snapshotDir, channelCallback, cleanup)
+	err = p.LedgerMgr.CreateLedgerFromStagedSnapshot(snapshotDir, channelCallback, cleanup)
 	if err != nil {
 		cleanup()
 		return errors.WithMessagef(err, "cannot create ledger from snapshot %s", snapshotDir)
@@ -407,6 +469,29 @@ func (p *Peer) createChannel(
 	legacyLifecycleValidation plugindispatcher.LifecycleResources,
 	newLifecycleValidation plugindispatcher.CollectionAndLifecycleResources,
 ) error {
+	release, err := p.reserveManagedChannelCreation()
+	if err != nil {
+		return err
+	}
+	defer release()
+	return p.createChannelOwned(cid, l, deployedCCInfoProvider, legacyLifecycleValidation, newLifecycleValidation, false)
+}
+
+func (p *Peer) createChannelOwned(
+	cid string,
+	l ledger.PeerLedger,
+	deployedCCInfoProvider ledger.DeployedChaincodeInfoProvider,
+	legacyLifecycleValidation plugindispatcher.LifecycleResources,
+	newLifecycleValidation plugindispatcher.CollectionAndLifecycleResources,
+	freshJoin bool,
+) (resultErr error) {
+	managedChannelOwned := false
+	defer func() {
+		if resultErr != nil && managedChannelOwned {
+			p.transportWorker.poison(resultErr)
+			p.GossipService.RequireProtectedRecovery(cid)
+		}
+	}()
 	controller, err := p.protectedController(cid, l)
 	if err != nil {
 		return errors.Wrap(err, "verify protected ledger provenance")
@@ -504,7 +589,18 @@ func (p *Peer) createChannel(
 	var channel, validationChannel *Channel
 	var channelCommitter committer.Committer
 	policyManager := p.GetPolicyManager
-	if controller == nil {
+	if controller == nil && p.transportWorker != nil {
+		lifecycle, err := p.newManagedBaselineLifecycle(p.transportWorker, l, bundle, committer.NewLedgerCommitter(l, nil),
+			append([]channelconfig.BundleActor{gossipCallbackWrapper, mspCallback}, p.configCallbacks...)...)
+		if err != nil {
+			return err
+		}
+		managedChannelOwned = true
+		if err := lifecycle.recover(bundle, freshJoin); err != nil {
+			return errors.Wrap(err, "recover managed baseline channel")
+		}
+		channel, validationChannel, channelCommitter = lifecycle.serving, lifecycle.validation, lifecycle.committer
+	} else if controller == nil {
 		channel = &Channel{ledger: l, resources: bundle, cryptoProvider: p.CryptoProvider}
 		callbacks := []channelconfig.BundleActor{
 			gossipCallbackWrapper, trustedRootsCallbackWrapper, mspCallback, channel.bundleUpdate,
@@ -520,6 +616,41 @@ func (p *Peer) createChannel(
 		lifecycle, err := p.newProtectedLifecycle(controller, l, bundle, committer.NewLedgerCommitter(l, nil), mspCallback, gossipCallbackWrapper)
 		if err != nil {
 			return err
+		}
+		if p.transportWorker != nil {
+			if err := p.transportLifecycles.register(lifecycle); err != nil {
+				return err
+			}
+			managedChannelOwned = true
+			controller.PeerNonblockingAdmission = true
+			lifecycle.committer.(*protectedCommitter).nonblockingClose = true
+			lifecycle.committer.(*protectedCommitter).onUncertain = func(cause error) bool {
+				if lifecycle.transition.Swap(false) {
+					p.transportWorker.poison(cause)
+					return true
+				}
+				return false
+			}
+			controller.StartPeerTransport = func(candidate *channelconfig.Bundle) (func() error, error) {
+				handoff, err := p.transportWorker.start(cid, candidate, nil, false)
+				if err != nil {
+					return nil, err
+				}
+				lifecycle.transition.Store(true)
+				return func() error {
+					if err := handoff(); err != nil {
+						return err
+					}
+					lifecycle.transition.Store(false)
+					return nil
+				}, nil
+			}
+			var joining atomic.Bool
+			joining.Store(freshJoin)
+			controller.StartPeerRecoveryTransport = func(candidate *channelconfig.Bundle) (func() error, error) {
+				isJoin := joining.Swap(false)
+				return p.transportWorker.startJob(cid, candidate, nil, nil, true, isJoin)
+			}
 		}
 		if err := lifecycle.recover(); err != nil {
 			return errors.Wrap(err, "recover protected peer channel")
@@ -571,10 +702,14 @@ func (p *Peer) createChannel(
 	}
 	simpleCollectionStore := privdata.NewSimpleCollectionStore(l, deployedCCInfoProvider, idDeserializerFactory)
 	var gossipAdmission protoext.ChannelAdmission
+	var gossipCommitAdmission protoext.ChannelAdmission
 	if controller != nil {
 		gossipAdmission = func() (context.Context, func(), bool) {
 			_, generation, release, admitted := controller.Gate.Acquire()
 			return generation, release, admitted
+		}
+		if p.transportWorker != nil {
+			gossipCommitAdmission = gossipAdmission
 		}
 	}
 
@@ -583,16 +718,22 @@ func (p *Peer) createChannel(
 		p.OrdererEndpointOverrides,
 		store,
 		gossipservice.Support{
-			Validator:            validator,
-			Committer:            channelCommitter,
-			CollectionStore:      simpleCollectionStore,
-			IdDeserializeFactory: idDeserializerFactory,
-			CapabilityProvider:   channel,
-			AcquireAdmission:     gossipAdmission,
+			Validator:              validator,
+			Committer:              channelCommitter,
+			CollectionStore:        simpleCollectionStore,
+			IdDeserializeFactory:   idDeserializerFactory,
+			CapabilityProvider:     channel,
+			AcquireAdmission:       gossipAdmission,
+			AcquireCommitAdmission: gossipCommitAdmission,
 		},
 		chanConf,
 		p.CryptoProvider,
 	)
+	if p.transportWorker != nil {
+		if err := p.transportWorker.check(); err != nil {
+			return err
+		}
+	}
 
 	p.mutex.Lock()
 	defer p.mutex.Unlock()
@@ -729,6 +870,13 @@ func (p *Peer) Initialize(
 ) {
 	// TODO: exported dep fields or constructor
 	p.server = server
+	if p.ProtectedRegistry != nil && p.ServerConfig.SecOpts.TransportPolicy != nil && p.transportWorker == nil {
+		worker, err := p.newManagedPeerTransportWorker(p.transportLifecycles.withSnapshot)
+		if err != nil {
+			panic(fmt.Errorf("initialize managed peer transport worker: %w", err))
+		}
+		p.transportWorker = worker
+	}
 	p.validationWorkersSemaphore = semaphore.New(nWorkers)
 	p.pluginMapper = pm
 	p.channelInitializer = init

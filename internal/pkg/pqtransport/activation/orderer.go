@@ -135,12 +135,42 @@ func (c *Channel) CompleteOrdererReplay() error {
 	return c.recover(true, true, false)
 }
 
+// TransportEpoch identifies process-local shared transport retirements. It
+// is a synchronization token, not authority to publish a configuration.
+func (c *Channel) TransportEpoch() uint64 {
+	return c.Store.transportEpoch.Load()
+}
+
+// CompleteOrdererReplayAtTransportEpoch requires the quorum read to have been
+// obtained after the most recent shared transport fence. The comparison and
+// admission publication are serialized with fence establishment.
+func (c *Channel) CompleteOrdererReplayAtTransportEpoch(epoch uint64) error {
+	return c.recoverAtTransportEpoch(true, true, false, &epoch, nil, false)
+}
+
 func (c *Channel) Ready() bool {
 	return c.Gate.isOpen()
 }
 
+// PeerAdmissionRetryable distinguishes a shared publication or a newly opened
+// gate from a closed channel. Callers must still acquire a serving generation.
+func (c *Channel) PeerAdmissionRetryable() bool {
+	if c == nil || c.Store == nil || c.Gate == nil {
+		return false
+	}
+	c.Store.mu.Lock()
+	defer c.Store.mu.Unlock()
+	return c.Store.transportBarriers.Load() != 0 || c.Gate.isOpen()
+}
+
 func (c *Channel) Suspend() {
 	c.Gate.close()
+}
+
+// StopAdmission cancels a peer generation without waiting for its leases.
+// A worker or the caller must arrange drainage before publishing new resources.
+func (c *Channel) StopAdmission() {
+	c.Gate.stop()
 }
 
 // QuarantineOrderer persists a terminal failure found outside the ledger

@@ -1,0 +1,1223 @@
+//go:build linux
+
+// SPDX-License-Identifier: Apache-2.0
+
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/hyperledger/fabric-lib-go/common/metrics/disabled"
+	cb "github.com/hyperledger/fabric-protos-go-apiv2/common"
+	mb "github.com/hyperledger/fabric-protos-go-apiv2/msp"
+	ab "github.com/hyperledger/fabric-protos-go-apiv2/orderer"
+	raftpb "github.com/hyperledger/fabric-protos-go-apiv2/orderer/etcdraft"
+	"github.com/hyperledger/fabric/common/capabilities"
+	"github.com/hyperledger/fabric/common/channelconfig"
+	"github.com/hyperledger/fabric/common/crypto/tlsgen"
+	commongenesis "github.com/hyperledger/fabric/common/genesis"
+	"github.com/hyperledger/fabric/common/ledger/blockledger/fileledger"
+	"github.com/hyperledger/fabric/core/config/configtest"
+	coreledger "github.com/hyperledger/fabric/core/ledger"
+	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation"
+	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation/testfixture"
+	"github.com/hyperledger/fabric/orderer/common/types"
+	"github.com/hyperledger/fabric/protoutil"
+	"github.com/stretchr/testify/require"
+	raftwire "go.etcd.io/raft/v3/raftpb"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/connectivity"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
+)
+
+// TestPQ40B2ManagedThreeOrderers exercises real managed orderers, including
+// authenticated trust rotation with active Deliver and Raft connections.
+func TestPQ40B2ManagedThreeOrderers(t *testing.T) {
+	testPQ40B2ManagedThreeOrderers(t, "", false, false, managedPeerTransaction, "")
+}
+
+const mixedBaselineChannel = "mixed-baseline"
+
+type managedPeerTopologyMode int
+
+const (
+	managedPeerTransaction managedPeerTopologyMode = iota
+	managedPeerDialRevocation
+	managedPeerMixedUpdates
+	managedPeerTopologyRotation
+	managedPeerLeafRotation
+	managedPeerDockerChaincode
+)
+
+func TestPQ40B2ManagedSeparateRaftListener(t *testing.T) {
+	testPQ40B2ManagedThreeOrderers(t, "", true, false, managedPeerTransaction, "")
+}
+
+func TestPQ40B2ManagedLeaderCertificateRotation(t *testing.T) {
+	testPQ40B2ManagedThreeOrderers(t, "", true, true, managedPeerTransaction, "")
+}
+
+func TestPQ40B2ManagedTwoOrganizationTransaction(t *testing.T) {
+	peer := os.Getenv("PQ40E_MANAGED_PEER")
+	if peer == "" {
+		t.Skip("set PQ40E_MANAGED_PEER to the built peer")
+	}
+	testPQ40B2ManagedThreeOrderers(t, peer, false, false, managedPeerTransaction, "")
+}
+
+func TestPQ40B2ManagedGossipDialRevocation(t *testing.T) {
+	peer := os.Getenv("PQ40E_MANAGED_PEER")
+	if peer == "" {
+		t.Skip("set PQ40E_MANAGED_PEER to the built peer")
+	}
+	testPQ40B2ManagedThreeOrderers(t, peer, false, false, managedPeerDialRevocation, "")
+}
+
+func TestPQ40B2ManagedConcurrentMixedTransportUpdates(t *testing.T) {
+	peer := os.Getenv("PQ40E_MANAGED_PEER")
+	if peer == "" {
+		t.Skip("set PQ40E_MANAGED_PEER to the built peer")
+	}
+	testPQ40B2ManagedThreeOrderers(t, peer, false, false, managedPeerMixedUpdates, "")
+}
+
+func TestPQ40B2ManagedTrustPublicationFailure(t *testing.T) {
+	peer := os.Getenv("PQ40E_MANAGED_PEER")
+	if peer == "" || os.Getenv("PQ40E_MANAGED_ORDERER") == "" {
+		t.Skip("set PQ40E_MANAGED_PEER and PQ40E_MANAGED_ORDERER to the built binaries")
+	}
+	testPQ40B2ManagedThreeOrderers(t, peer, false, false, managedPeerTransaction, buildManagedPublicationFailurePeer(t))
+}
+
+func TestPQ40B2ManagedTopologyTrustRotation(t *testing.T) {
+	peer := os.Getenv("PQ40E_MANAGED_PEER")
+	if peer == "" {
+		t.Skip("set PQ40E_MANAGED_PEER to the built peer")
+	}
+	testPQ40B2ManagedThreeOrderers(t, peer, false, false, managedPeerTopologyRotation, "")
+}
+
+func TestPQ40B2ManagedPeerTLSRotation(t *testing.T) {
+	peer := os.Getenv("PQ40E_MANAGED_PEER")
+	if peer == "" {
+		t.Skip("set PQ40E_MANAGED_PEER to the built peer")
+	}
+	testPQ40B2ManagedThreeOrderers(t, peer, false, false, managedPeerLeafRotation, "")
+}
+
+func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClusterListener, rotateLeaderCertificate bool, peerMode managedPeerTopologyMode, failedPeerBinary string) {
+	t.Helper()
+	binary := os.Getenv("PQ40E_MANAGED_ORDERER")
+	if binary == "" {
+		t.Skip("set PQ40E_MANAGED_ORDERER to the built orderer")
+	}
+	fixture := testfixture.New(t)
+	ca, err := tlsgen.NewMLDSA65CA()
+	require.NoError(t, err)
+	clientPair, err := ca.NewClientCertKeyPair()
+	require.NoError(t, err)
+	clientCert, err := tls.X509KeyPair(clientPair.Cert, clientPair.Key)
+	require.NoError(t, err)
+	roots := x509.NewCertPool()
+	require.True(t, roots.AppendCertsFromPEM(ca.CertBytes()))
+	clientTLS := &tls.Config{RootCAs: roots, Certificates: []tls.Certificate{clientCert}, MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}}
+	clientHash := sha256.Sum256(clientCert.Certificate[0])
+	type managedNode struct {
+		root, state, ledger, port, raftPort, admin, operations string
+		pair                                                   *tlsgen.CertKeyPair
+		env                                                    []string
+		cmd                                                    *exec.Cmd
+		done                                                   chan error
+		log                                                    *os.File
+	}
+	nodes := make([]*managedNode, 3)
+	usedPorts := make(map[string]struct{})
+	port := func() string {
+		for {
+			p := unusedPort(t)
+			if _, exists := usedPorts[p]; !exists {
+				usedPorts[p] = struct{}{}
+				return p
+			}
+		}
+	}
+	for i := range nodes {
+		pair, err := ca.NewServerCertKeyPair("127.0.0.1")
+		require.NoError(t, err)
+		root := t.TempDir()
+		nodes[i] = &managedNode{root: root, state: filepath.Join(root, "state"), ledger: filepath.Join(root, "ledger"), port: port(), admin: port(), operations: port(), pair: pair}
+		nodes[i].raftPort = nodes[i].port
+		if separateClusterListener {
+			nodes[i].raftPort = port()
+		}
+		require.NoError(t, os.Mkdir(nodes[i].state, 0o700))
+		require.NoError(t, os.Mkdir(nodes[i].ledger, 0o700))
+	}
+	genesis := managedGenesis(t, fixture, ca.CertBytes(), nodes[0].pair.Cert, nodes[0].port, true)
+	config := testfixture.Config(t, genesis)
+	var peers []*managedOrgPeer
+	if peerBinary != "" {
+		peers = prepareManagedOrganizations(t, config, fixture, port, peerMode == managedPeerDialRevocation)
+	}
+	if peerBinary != "" || rotateLeaderCertificate {
+		// A rotated node can restart as a follower and must pull its missing
+		// config block from these general endpoints, not the Raft ports.
+		for _, org := range config.GetChannelGroup().GetGroups()["Orderer"].GetGroups() {
+			org.Values["Endpoints"].Value = protoutil.MarshalOrPanic(&cb.OrdererAddresses{
+				Addresses: []string{"127.0.0.1:" + nodes[0].port, "127.0.0.1:" + nodes[1].port, "127.0.0.1:" + nodes[2].port},
+			})
+		}
+	}
+	previousCA, err := tlsgen.NewMLDSA65CA()
+	require.NoError(t, err)
+	nextCA, err := tlsgen.NewMLDSA65CA()
+	require.NoError(t, err)
+	setChannelTLSRoots := func(config *cb.Config, extra []byte) {
+		t.Helper()
+		for _, role := range []string{"Application", "Orderer"} {
+			for _, org := range config.GetChannelGroup().GetGroups()[role].GetGroups() {
+				value := org.GetValues()["MSP"]
+				outer, inner := &mb.MSPConfig{}, &mb.FabricMSPConfig{}
+				require.NoError(t, proto.Unmarshal(value.GetValue(), outer))
+				require.NoError(t, proto.Unmarshal(outer.GetConfig(), inner))
+				inner.TlsRootCerts = [][]byte{ca.CertBytes()}
+				if extra != nil {
+					inner.TlsRootCerts = append(inner.TlsRootCerts, extra)
+				}
+				outer.Config = protoutil.MarshalOrPanic(inner)
+				value.Value = protoutil.MarshalOrPanic(outer)
+			}
+		}
+	}
+	setOrgTLSRoots := func(config *cb.Config, org string, extra []byte) {
+		t.Helper()
+		for _, role := range []string{"Application", "Orderer"} {
+			entry := config.GetChannelGroup().GetGroups()[role].GetGroups()[org]
+			if entry == nil {
+				continue
+			}
+			value := entry.GetValues()["MSP"]
+			outer, inner := &mb.MSPConfig{}, &mb.FabricMSPConfig{}
+			require.NoError(t, proto.Unmarshal(value.GetValue(), outer))
+			require.NoError(t, proto.Unmarshal(outer.GetConfig(), inner))
+			inner.TlsRootCerts = [][]byte{ca.CertBytes(), extra}
+			outer.Config = protoutil.MarshalOrPanic(inner)
+			value.Value = protoutil.MarshalOrPanic(outer)
+		}
+	}
+	if len(peers) == 0 {
+		setChannelTLSRoots(config, previousCA.CertBytes())
+	} else {
+		// Only SecondOrg should contribute the root revoked by the update.
+		setChannelTLSRoots(config, nil)
+		setOrgTLSRoots(config, "SecondOrg", previousCA.CertBytes())
+	}
+	rotationClient := func(pair *tlsgen.CertKeyPair) (*tls.Config, [32]byte) {
+		t.Helper()
+		cert, err := tls.X509KeyPair(pair.Cert, pair.Key)
+		require.NoError(t, err)
+		config := clientTLS.Clone()
+		config.Certificates = []tls.Certificate{cert}
+		return config, sha256.Sum256(cert.Certificate[0])
+	}
+	oldPair, err := previousCA.NewClientCertKeyPair()
+	require.NoError(t, err)
+	newPair, err := nextCA.NewClientCertKeyPair()
+	require.NoError(t, err)
+	oldTLS, oldHash := rotationClient(oldPair)
+	newTLS, newHash := rotationClient(newPair)
+	consenters := make([]*raftpb.Consenter, 0, len(nodes))
+	for _, node := range nodes {
+		n, err := net.LookupPort("tcp", node.raftPort)
+		require.NoError(t, err)
+		consenters = append(consenters, &raftpb.Consenter{Host: "127.0.0.1", Port: uint32(n), ClientTlsCert: node.pair.Cert, ServerTlsCert: node.pair.Cert})
+	}
+	metadata := &raftpb.ConfigMetadata{Options: &raftpb.Options{TickInterval: "50ms", HeartbeatTick: 1, ElectionTick: 5, MaxInflightBlocks: 4}, Consenters: consenters}
+	config.GetChannelGroup().GetGroups()["Orderer"].GetValues()["ConsensusType"].Value = protoutil.MarshalOrPanic(&ab.ConsensusType{Type: "etcdraft", Metadata: protoutil.MarshalOrPanic(metadata)})
+	genesis.Data.Data[0] = protoutil.MarshalOrPanic(fixture.Envelope(t, &cb.ConfigEnvelope{Config: config}))
+	genesis.Header.DataHash = protoutil.ComputeBlockDataHash(genesis.GetData())
+	base := testfixture.Config(t, genesis)
+	update := fixture.Update(t, base)
+	updateAfterRestart := fixture.Update(t, update.GetConfig())
+	transitions := [][2]*cb.Config{{base, update.GetConfig()}, {update.GetConfig(), updateAfterRestart.GetConfig()}}
+	rotation := proto.CloneOf(updateAfterRestart.GetConfig())
+	rotationSigner := fixture
+	if len(peers) == 0 {
+		setChannelTLSRoots(rotation, nextCA.CertBytes())
+	} else {
+		// Change the remote endorser's channel trust roots while retaining its
+		// endpoint and leaf. SecondOrg authorizes its own MSP update.
+		setOrgTLSRoots(rotation, "SecondOrg", nextCA.CertBytes())
+		rotationSigner.Fabric = peers[1].admin
+	}
+	rotationUpdate := rotationSigner.UpdateTo(t, updateAfterRestart.GetConfig(), rotation)
+	transitions = append(transitions, [2]*cb.Config{updateAfterRestart.GetConfig(), rotationUpdate.GetConfig()})
+	var baselineGenesis *cb.Block
+	var baselineUpdate *cb.ConfigEnvelope
+	var baselineOldTLS, baselineNewTLS *tls.Config
+	if peerMode == managedPeerMixedUpdates {
+		baselinePrevious, err := tlsgen.NewMLDSA65CA()
+		require.NoError(t, err)
+		baselineNext, err := tlsgen.NewMLDSA65CA()
+		require.NoError(t, err)
+		oldClient, err := baselinePrevious.NewClientCertKeyPair()
+		require.NoError(t, err)
+		newClient, err := baselineNext.NewClientCertKeyPair()
+		require.NoError(t, err)
+		baselineOldTLS, _ = rotationClient(oldClient)
+		baselineNewTLS, _ = rotationClient(newClient)
+		baselineConfig := managedBaselineConfig(t, base)
+		setChannelTLSRoots(baselineConfig, nil)
+		setOrgTLSRoots(baselineConfig, "SampleOrg", baselinePrevious.CertBytes())
+		baselineGenesis = commongenesis.NewFactoryImpl(baselineConfig.GetChannelGroup()).Block(mixedBaselineChannel)
+		next := proto.CloneOf(baselineConfig)
+		setOrgTLSRoots(next, "SampleOrg", baselineNext.CertBytes())
+		baselineUpdate = fixture.UpdateChannelTo(t, mixedBaselineChannel, baselineConfig, next)
+	}
+	channelHash := sha256.Sum256([]byte(testfixture.ChannelID))
+	write := func(root, name string, data []byte) string {
+		t.Helper()
+		path := filepath.Join(root, name)
+		require.NoError(t, os.WriteFile(path, data, 0o600))
+		return path
+	}
+	for i, node := range nodes {
+		factory, err := fileledger.New(node.ledger, coreledger.GoLevelDB, &disabled.Provider{})
+		require.NoError(t, err)
+		channel, err := factory.GetOrCreate(testfixture.ChannelID)
+		require.NoError(t, err)
+		require.NoError(t, channel.Append(genesis))
+		if baselineGenesis != nil {
+			baseline, err := factory.GetOrCreate(mixedBaselineChannel)
+			require.NoError(t, err)
+			require.NoError(t, baseline.Append(baselineGenesis))
+		}
+		factory.Close()
+		store, err := activation.OpenStore(node.state, nil)
+		require.NoError(t, err)
+		nodeID := fmt.Sprintf("proof-orderer-%d", i)
+		fixture.ProvisionForNode(t, store, base, nodeID)
+		anchor, err := json.Marshal(hex.EncodeToString(protoutil.BlockHeaderHash(genesis.GetHeader())))
+		require.NoError(t, err)
+		write(node.state, "genesis-"+hex.EncodeToString(channelHash[:]), anchor)
+		for version, pair := range transitions {
+			authorization, err := json.Marshal(fixture.AuthorizeForNode(t, uint64(version+1), pair[0], pair[1], nodeID))
+			require.NoError(t, err)
+			write(node.state, fmt.Sprintf("approval-%x-%d", channelHash, version+2), authorization)
+		}
+		certFile := write(node.root, "tls.crt", node.pair.Cert)
+		keyFile := write(node.root, "tls.key", node.pair.Key)
+		caFile := write(node.root, "ca.crt", ca.CertBytes())
+		node.env = append(managedEvidenceForNode(t, node.root, node.state, node.ledger, binary, []string{"start"}, fixture, store, nodeID),
+			"FABRIC_CFG_PATH="+configtest.GetDevConfigDir(), "FABRIC_LOGGING_SPEC=comm.tls=debug:orderer.common.cluster.step=debug:orderer.common.cluster.puller=debug:info", "ORDERER_GENERAL_BOOTSTRAPMETHOD=none",
+			"ORDERER_GENERAL_LOCALMSPDIR="+configtest.GetDevMspDir(), "ORDERER_GENERAL_LISTENADDRESS=127.0.0.1",
+			"ORDERER_GENERAL_LISTENPORT="+node.port, "ORDERER_FILELEDGER_LOCATION="+node.ledger,
+			"ORDERER_GENERAL_TLS_ENABLED=true", "ORDERER_GENERAL_TLS_CLIENTAUTHREQUIRED=true",
+			"ORDERER_GENERAL_TLS_CERTIFICATE="+certFile, "ORDERER_GENERAL_TLS_PRIVATEKEY="+keyFile,
+			"ORDERER_GENERAL_TLS_ROOTCAS="+caFile, "ORDERER_GENERAL_TLS_CLIENTROOTCAS="+caFile,
+			"ORDERER_GENERAL_CLUSTER_ROOTCAS="+caFile, "ORDERER_GENERAL_CLUSTER_CLIENTCERTIFICATE="+certFile, "ORDERER_GENERAL_CLUSTER_CLIENTPRIVATEKEY="+keyFile,
+			"ORDERER_ADMIN_LISTENADDRESS=127.0.0.1:"+node.admin, "ORDERER_ADMIN_TLS_ENABLED=true",
+			"ORDERER_ADMIN_TLS_CERTIFICATE="+certFile, "ORDERER_ADMIN_TLS_PRIVATEKEY="+keyFile,
+			"ORDERER_ADMIN_TLS_CLIENTAUTHREQUIRED=true", "ORDERER_ADMIN_TLS_CLIENTROOTCAS="+caFile,
+			"ORDERER_OPERATIONS_LISTENADDRESS=127.0.0.1:"+node.operations, "ORDERER_OPERATIONS_TLS_ENABLED=true",
+			"ORDERER_OPERATIONS_TLS_CERTIFICATE="+certFile, "ORDERER_OPERATIONS_TLS_PRIVATEKEY="+keyFile,
+			"ORDERER_OPERATIONS_TLS_CLIENTAUTHREQUIRED=true", "ORDERER_OPERATIONS_TLS_CLIENTROOTCAS="+caFile,
+			"ORDERER_CONSENSUS_WALDIR="+filepath.Join(node.ledger, "wal"), "ORDERER_CONSENSUS_SNAPDIR="+filepath.Join(node.ledger, "snap"))
+		if separateClusterListener {
+			node.env = append(node.env,
+				"ORDERER_GENERAL_CLUSTER_LISTENADDRESS=127.0.0.1",
+				"ORDERER_GENERAL_CLUSTER_LISTENPORT="+node.raftPort,
+				"ORDERER_GENERAL_CLUSTER_SERVERCERTIFICATE="+certFile,
+				"ORDERER_GENERAL_CLUSTER_SERVERPRIVATEKEY="+keyFile,
+			)
+		}
+	}
+	start := func(node *managedNode) {
+		t.Helper()
+		node.cmd = exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestPQ40EManagedOrdererRestart$")
+		node.cmd.Env = append(os.Environ(), node.env...)
+		node.log, err = os.CreateTemp(node.root, "orderer-*.log")
+		require.NoError(t, err)
+		node.cmd.Stdout, node.cmd.Stderr = node.log, node.log
+		require.NoError(t, node.cmd.Start())
+		node.done = make(chan error, 1)
+		go func(cmd *exec.Cmd, done chan error) { done <- cmd.Wait() }(node.cmd, node.done)
+	}
+	if separateClusterListener {
+		for _, rejected := range []struct{ setting, reason string }{
+			{"ORDERER_GENERAL_CLUSTER_LISTENPORT=0", "should be defined altogether"},
+			{"ORDERER_GENERAL_CLUSTER_TLSHANDSHAKETIMESHIFT=1h", "strict TLS does not allow certificate verification time shifts"},
+		} {
+			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPQ40EManagedOrdererRestart$")
+			cmd.Env = append(os.Environ(), nodes[0].env...)
+			requireManagedStartupRejected(t, cmd, rejected.setting, rejected.reason)
+			cancel()
+			t.Logf("managed separate listener startup refused %s", rejected.setting)
+		}
+	}
+	for _, node := range nodes {
+		start(node)
+	}
+	t.Cleanup(func() {
+		for _, node := range nodes {
+			if node.cmd != nil && node.cmd.Process != nil {
+				_ = node.cmd.Process.Kill()
+			}
+			if node.log != nil {
+				_ = node.log.Close()
+				if t.Failed() {
+					contents, _ := os.ReadFile(node.log.Name())
+					t.Logf("orderer %s log:\n%s", node.port, contents)
+				}
+			}
+		}
+	})
+	transport := &http.Transport{TLSClientConfig: clientTLS.Clone()}
+	t.Cleanup(transport.CloseIdleConnections)
+	client := &http.Client{Transport: transport, Timeout: time.Second}
+	waitActive := func(node *managedNode) {
+		t.Helper()
+		url := "https://127.0.0.1:" + node.admin + "/participation/v1/channels/" + testfixture.ChannelID
+		require.Eventually(t, func() bool {
+			response, err := client.Get(url)
+			if err != nil {
+				return false
+			}
+			defer response.Body.Close()
+			var info types.ChannelInfo
+			return response.StatusCode == http.StatusOK && response.TLS.CurveID == tls.X25519MLKEM768 && json.NewDecoder(response.Body).Decode(&info) == nil && info.Status == types.StatusActive
+		}, 60*time.Second, 200*time.Millisecond)
+	}
+	for _, node := range nodes {
+		waitActive(node)
+	}
+	waitManagedHandshake := func(from *managedNode) {
+		t.Helper()
+		require.Eventually(t, func() bool {
+			contents, err := os.ReadFile(from.log.Name())
+			if err != nil {
+				return false
+			}
+			for line := range strings.SplitSeq(string(contents), "\n") {
+				if !strings.Contains(line, "Client TLS handshake completed") || !strings.Contains(line, "version=0x304 group=X25519MLKEM768") {
+					continue
+				}
+				for _, to := range nodes {
+					if from != to && strings.Contains(line, "127.0.0.1:"+to.raftPort) {
+						t.Logf("observed managed orderer client TLS %s -> %s: TLS 1.3, X25519MLKEM768", from.raftPort, to.raftPort)
+						return true
+					}
+				}
+			}
+			return false
+		}, 30*time.Second, 200*time.Millisecond)
+	}
+	for _, from := range nodes {
+		waitManagedHandshake(from)
+	}
+	if peerBinary == "" && !rotateLeaderCertificate {
+		distinct := make(map[string]bool)
+		for _, node := range nodes {
+			for _, port := range []string{node.port, node.raftPort} {
+				address := "127.0.0.1:" + port
+				if !distinct[address] {
+					verifyManagedListenerDisablesTickets(t, address, clientTLS)
+					distinct[address] = true
+				}
+			}
+		}
+	}
+	for _, from := range nodes {
+		cert, err := tls.X509KeyPair(from.pair.Cert, from.pair.Key)
+		require.NoError(t, err)
+		for _, to := range nodes {
+			if from == to {
+				continue
+			}
+			probe := clientTLS.Clone()
+			probe.Certificates = []tls.Certificate{cert}
+			conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", "127.0.0.1:"+to.raftPort, probe)
+			require.NoError(t, err)
+			require.Equal(t, tls.X25519MLKEM768, conn.ConnectionState().CurveID)
+			t.Logf("direct TLS probe %s -> %s: version=%#x group=%v", from.raftPort, to.raftPort, conn.ConnectionState().Version, conn.ConnectionState().CurveID)
+			require.NoError(t, conn.Close())
+		}
+	}
+	classical := newManagedClassicalClientCertificate(t, ca)
+	otherCA, err := tlsgen.NewMLDSA65CA()
+	require.NoError(t, err)
+	otherRoots := x509.NewCertPool()
+	require.True(t, otherRoots.AppendCertsFromPEM(otherCA.CertBytes()))
+	for _, node := range nodes {
+		for _, tc := range []struct {
+			name       string
+			mutate     func(*tls.Config)
+			clientAuth bool
+		}{
+			{"tls12", func(c *tls.Config) { c.MinVersion, c.MaxVersion = tls.VersionTLS12, tls.VersionTLS12 }, false},
+			{"classical-key-exchange", func(c *tls.Config) { c.CurvePreferences = []tls.CurveID{tls.X25519} }, false},
+			{"untrusted-server-root", func(c *tls.Config) { c.RootCAs = otherRoots }, false},
+			{"wrong-server-name", func(c *tls.Config) { c.ServerName = "wrong.example" }, false},
+			{"missing-client-certificate", func(c *tls.Config) { c.Certificates = nil }, true},
+			{"classical-client-certificate", func(c *tls.Config) {
+				c.Certificates = []tls.Certificate{classical}
+			}, true},
+		} {
+			t.Run(node.raftPort+"/"+tc.name, func(t *testing.T) {
+				cfg := clientTLS.Clone()
+				cfg.NextProtos = []string{"h2"}
+				tc.mutate(cfg)
+				conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", "127.0.0.1:"+node.raftPort, cfg)
+				if conn != nil {
+					defer conn.Close()
+				}
+				if tc.clientAuth && err == nil {
+					require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
+					_, err = conn.Write([]byte("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"))
+					if err == nil {
+						_, err = conn.Read(make([]byte, 1))
+					}
+				}
+				require.Error(t, err, "incompatible TLS must be rejected")
+				if tc.clientAuth {
+					require.Contains(t, strings.ToLower(err.Error()), "certificate", "client-auth rejection must be explicit")
+				}
+				if networkError, ok := errors.AsType[net.Error](err); ok {
+					require.False(t, networkError.Timeout(), "timeout is not rejection evidence")
+				}
+			})
+		}
+	}
+	broadcastTo := func(node *managedNode, envelope *cb.Envelope) {
+		t.Helper()
+		conn, err := grpc.NewClient("127.0.0.1:"+node.port, grpc.WithTransportCredentials(credentials.NewTLS(clientTLS.Clone())))
+		require.NoError(t, err)
+		defer conn.Close()
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
+		stream, err := ab.NewAtomicBroadcastClient(conn).Broadcast(ctx)
+		require.NoError(t, err)
+		require.NoError(t, stream.Send(envelope))
+		response, err := stream.Recv()
+		require.NoError(t, err)
+		require.Equal(t, cb.Status_SUCCESS, response.GetStatus(), response.GetInfo())
+	}
+	broadcast := func(envelope *cb.Envelope) {
+		t.Helper()
+		broadcastTo(nodes[0], envelope)
+	}
+	checkBlock := func(number, sequence uint64) []*cb.Block {
+		t.Helper()
+		blocks := make([]*cb.Block, 0, len(nodes))
+		for _, node := range nodes {
+			conn, err := grpc.NewClient("127.0.0.1:"+node.port, grpc.WithTransportCredentials(credentials.NewTLS(clientTLS.Clone())))
+			require.NoError(t, err)
+			_, block := managedDeliver(t, ab.NewAtomicBroadcastClient(conn), fixture, testfixture.ChannelID, number, clientHash[:])
+			require.Equal(t, sequence, testfixture.Config(t, block).GetSequence())
+			blocks = append(blocks, block)
+			require.NoError(t, conn.Close())
+		}
+		return blocks
+	}
+	// A batch-size update advances the checkpoint without changing trust.
+	// Hold an idle authenticated connection with redial disabled so delivery
+	// after the update can only succeed on the original TCP connection.
+	var dials atomic.Int32
+	dialOnce := func(ctx context.Context, address string) (net.Conn, error) {
+		if dials.Add(1) != 1 {
+			return nil, errors.New("unchanged-trust fixture cannot reconnect")
+		}
+		return (&net.Dialer{}).DialContext(ctx, "tcp", address)
+	}
+	stable, err := grpc.NewClient("127.0.0.1:"+nodes[0].port,
+		grpc.WithTransportCredentials(credentials.NewTLS(clientTLS.Clone())),
+		grpc.WithContextDialer(dialOnce),
+	)
+	require.NoError(t, err)
+	defer stable.Close()
+	stable.Connect()
+	require.Eventually(t, func() bool { return stable.GetState() == connectivity.Ready }, 10*time.Second, 50*time.Millisecond)
+	broadcast(update.GetLastUpdate())
+	checkBlock(1, 1)
+	_, unchangedBlock := managedDeliver(t, ab.NewAtomicBroadcastClient(stable), fixture, testfixture.ChannelID, 1, clientHash[:])
+	require.Equal(t, uint64(1), testfixture.Config(t, unchangedBlock).GetSequence())
+	require.Equal(t, int32(1), dials.Load(), "batch-size change retired unchanged listener trust")
+	require.NoError(t, stable.Close())
+	t.Log("all three orderers delivered block 1 and the original strict connection survived unchanged trust")
+	require.NoError(t, nodes[2].cmd.Process.Signal(syscall.SIGTERM))
+	select {
+	case err := <-nodes[2].done:
+		require.NoError(t, err)
+	case <-time.After(15 * time.Second):
+		t.Fatal("managed orderer did not stop")
+	}
+	require.NoError(t, nodes[2].log.Close())
+	start(nodes[2])
+	waitActive(nodes[2])
+	broadcast(updateAfterRestart.GetLastUpdate())
+	checkBlock(2, 2)
+	waitManagedHandshake(nodes[2])
+	t.Log("all three orderers delivered configuration block 2 after the third restarted")
+	identities := make(map[string]*managedNode, len(nodes))
+	for _, node := range nodes {
+		cert, err := tls.X509KeyPair(node.pair.Cert, node.pair.Key)
+		require.NoError(t, err)
+		identities[fmt.Sprintf("%x", sha256.Sum256(cert.Certificate[0]))] = node
+	}
+	type raftTransport struct{ leaf, remote string }
+	readAcceptedRaft := func(node *managedNode, offset int) ([]raftTransport, int) {
+		contents, err := os.ReadFile(node.log.Name())
+		if err != nil || len(contents) < offset {
+			return nil, offset
+		}
+		var transports []raftTransport
+		for line := range strings.SplitSeq(string(contents[offset:]), "\n") {
+			_, fields, found := strings.Cut(line, "Raft consensus RPC tls channel="+testfixture.ChannelID+" ")
+			if !found || !strings.Contains(fields, "local=127.0.0.1:"+node.raftPort+" ") ||
+				!strings.Contains(fields, "verified=ML-DSA-65 version=0x304 group=X25519MLKEM768 resumed=false") {
+				continue
+			}
+			var transport raftTransport
+			for field := range strings.FieldsSeq(fields) {
+				if value, ok := strings.CutPrefix(field, "leaf="); ok {
+					transport.leaf = value
+				}
+				if value, ok := strings.CutPrefix(field, "remote="); ok {
+					transport.remote = value
+				}
+			}
+			if source := identities[transport.leaf]; source != nil && source != node && transport.remote != "" {
+				transports = append(transports, transport)
+			}
+		}
+		return transports, len(contents)
+	}
+	// Keep the authenticated bidirectional Step RPC open across rotation.
+	// A term-one heartbeat response is ignored by the running Raft group.
+	// Match the accepted dispatch to this probe's exact TCP address.
+	openRaftProbe := func(from, to uint64) (ab.Cluster_StepClient, raftTransport) {
+		t.Helper()
+		sender, receiver := nodes[from-1], nodes[to-1]
+		cert := mustManagedKeyPair(t, sender.pair)
+		probeTLS := clientTLS.Clone()
+		probeTLS.Certificates = []tls.Certificate{cert}
+		local := make(chan string, 1)
+		var dialed atomic.Bool
+		probeConn, err := grpc.NewClient("127.0.0.1:"+receiver.raftPort,
+			grpc.WithTransportCredentials(credentials.NewTLS(probeTLS)),
+			grpc.WithContextDialer(func(ctx context.Context, address string) (net.Conn, error) {
+				if !dialed.CompareAndSwap(false, true) {
+					return nil, errors.New("Raft retirement probe cannot redial")
+				}
+				raw, err := (&net.Dialer{}).DialContext(ctx, "tcp", address)
+				if err != nil {
+					return nil, err
+				}
+				local <- raw.LocalAddr().String()
+				return raw, nil
+			}),
+		)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = probeConn.Close() })
+		ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+		t.Cleanup(cancel)
+		_, offset := readAcceptedRaft(receiver, 0)
+		step, err := ab.NewClusterClient(probeConn).Step(ctx)
+		require.NoError(t, err)
+		require.NoError(t, step.Send(&ab.StepRequest{Payload: &ab.StepRequest_ConsensusRequest{
+			ConsensusRequest: &ab.ConsensusRequest{Channel: testfixture.ChannelID, Payload: protoutil.MarshalOrPanic(&raftwire.Message{
+				Type: new(raftwire.MsgHeartbeatResp), From: &from, To: &to, Term: new(uint64(1)),
+			})},
+		}}))
+		expected := raftTransport{leaf: fmt.Sprintf("%x", sha256.Sum256(cert.Certificate[0]))}
+		select {
+		case expected.remote = <-local:
+		case <-ctx.Done():
+			t.Fatal("Raft probe did not open a TCP connection")
+		}
+		require.Eventually(t, func() bool {
+			transports, _ := readAcceptedRaft(receiver, offset)
+			for _, observed := range transports {
+				if observed == expected {
+					return true
+				}
+			}
+			return false
+		}, 8*time.Second, 50*time.Millisecond, "no accepted strict Raft Step dispatch on probe connection %v", expected)
+		return step, expected
+	}
+
+	if len(peers) != 0 {
+		if peerMode == managedPeerDockerChaincode {
+			exerciseManagedDockerChaincode(t, peerBinary, fixture, peers, genesis, ca, transitions, broadcast)
+			return
+		}
+		for i, peer := range peers {
+			executable := peerBinary
+			if i == 0 && failedPeerBinary != "" {
+				executable = failedPeerBinary
+			}
+			peer.start(t, executable, fixture, genesis, ca, transitions)
+		}
+		if failedPeerBinary != "" {
+			exerciseManagedPublicationFailure(t, fixture, peers, rotationUpdate.GetConfig(), oldTLS, newTLS,
+				func() { broadcast(rotationUpdate.GetLastUpdate()) },
+				func() *cb.Block { return checkBlock(3, 3)[0] })
+			return
+		}
+		if peerMode == managedPeerDialRevocation {
+			exerciseManagedGossipDialRevocation(t, peers, oldTLS, newTLS, func() {
+				broadcast(rotationUpdate.GetLastUpdate())
+			})
+			return
+		}
+		if peerMode == managedPeerMixedUpdates {
+			exerciseManagedMixedTransportUpdates(t, fixture, peers, baselineGenesis,
+				[2]*cb.Config{rotationUpdate.GetConfig(), baselineUpdate.GetConfig()},
+				[2]*tls.Config{oldTLS, baselineOldTLS}, [2]*tls.Config{newTLS, baselineNewTLS}, func() {
+					endpoints := [2]string{"127.0.0.1:" + nodes[0].port, "127.0.0.1:" + nodes[1].port}
+					submitManagedMixedUpdates(t, clientTLS, endpoints,
+						[2]*cb.Envelope{rotationUpdate.GetLastUpdate(), baselineUpdate.GetLastUpdate()})
+					waitManagedMixedOrdererConfigs(t, fixture, clientTLS, endpoints,
+						[2]*cb.Config{rotationUpdate.GetConfig(), baselineUpdate.GetConfig()})
+				})
+			return
+		}
+		baselineConfig := managedBaselineConfig(t, base)
+		setChannelTLSRoots(baselineConfig, nil)
+		baseline := commongenesis.NewFactoryImpl(baselineConfig.GetChannelGroup()).Block(mixedBaselineChannel)
+		for _, peer := range peers {
+			verifyManagedMixedPeer(t, peer, baseline)
+		}
+		if peerMode == managedPeerTopologyRotation || peerMode == managedPeerLeafRotation {
+			waitManagedBilateralGossip(t, peers, 3)
+			reverse := []*managedOrgPeer{peers[1], peers[0]}
+			exerciseManagedLifecycleTransaction(t, peers, fixture, broadcast, "topology-sample-before", "")
+			exerciseManagedLifecycleTransaction(t, reverse, fixture, broadcast, "topology-second-before", "")
+			gatewayBefore := []gatewayTopologySnapshot{
+				captureGatewayTopology(t, peers[0], peers[1]),
+				captureGatewayTopology(t, peers[1], peers[0]),
+			}
+			gossipBefore := captureManagedGossipCache(t, peers)
+			verifyGossipClientTrust(t, peers, oldTLS, nil)
+			peerDeliver := []func(){
+				holdManagedPeerDeliver(t, peers[0], fixture, testfixture.ChannelID),
+				holdManagedPeerDeliver(t, peers[1], fixture, testfixture.ChannelID),
+			}
+			const rotationNumber = 9 // Six verified lifecycle transactions follow configuration block 2.
+			ordererDelivery := make(map[string][32]byte)
+			for _, node := range nodes {
+				pair := mustManagedKeyPair(t, node.pair)
+				ordererDelivery["127.0.0.1:"+node.port] = sha256.Sum256(pair.Certificate[0])
+			}
+			previousDelivery := make([]string, len(peers))
+			for i, peer := range peers {
+				t.Logf("checking native block delivery for %s before rotation", peer.mspID)
+				previousDelivery[i] = verifyNativeDeliverTransport(t, peer.logPath, rotationNumber-1, ordererDelivery)
+			}
+			ordererDeliver := make([]func(), len(nodes))
+			raftStreams := make([]ab.Cluster_StepClient, len(nodes))
+			raftHeld := make([]raftTransport, len(nodes))
+			raftBefore := make([]map[raftTransport]bool, len(nodes))
+			for i, node := range nodes {
+				raftBefore[i] = make(map[raftTransport]bool)
+				observed, _ := readAcceptedRaft(node, 0)
+				for _, transport := range observed {
+					raftBefore[i][transport] = true
+				}
+				require.NotEmpty(t, raftBefore[i], "no native Raft traffic before rotation on %s", node.raftPort)
+				raftStreams[i], raftHeld[i] = openRaftProbe(uint64((i+1)%len(nodes)+1), uint64(i+1))
+				raftBefore[i][raftHeld[i]] = true
+				ordererDeliver[i] = holdTopologyOrdererDeliver(t, "127.0.0.1:"+node.port, oldTLS, fixture, oldHash[:], rotationNumber-1)
+			}
+
+			nativeBefore := make(map[loopbackTCPLink]bool)
+			active, err := readEstablishedLoopbackTCP()
+			require.NoError(t, err)
+			for i, node := range nodes {
+				captured := 0
+				for transport := range raftBefore[i] {
+					if transport == raftHeld[i] {
+						continue
+					}
+					link := raftLoopbackTCPLink(t, node.raftPort, transport.remote)
+					if active[link] {
+						nativeBefore[link] = true
+						captured++
+					}
+				}
+				require.Positive(t, captured, "no established authenticated native Raft socket at %s", node.raftPort)
+			}
+			stagedPeerLeaves := stageManagedPeerTLSLeaves(t, peers, ca)
+			verifyManagedPeerLeavesStillActive(t, peers, stagedPeerLeaves)
+			broadcast(rotationUpdate.GetLastUpdate())
+			var rotated *cb.Block
+			for i, node := range nodes {
+				_, err := raftStreams[i].Recv()
+				require.Equal(t, codes.Unavailable, status.Code(err), "expected closure of authenticated Raft Step at %s: %v", node.raftPort, err)
+				t.Logf("%s closed the held authenticated Raft Step on %s", node.raftPort, raftHeld[i].remote)
+				ordererDeliver[i]()
+				block := checkRotatedManagedDelivery(t, "127.0.0.1:"+node.port, newTLS, fixture, newHash[:], rotationNumber)
+				require.True(t, proto.Equal(rotationUpdate.GetConfig(), testfixture.Config(t, block)))
+				if rotated == nil {
+					rotated = block
+				} else {
+					require.Equal(t, protoutil.BlockHeaderHash(rotated.GetHeader()), protoutil.BlockHeaderHash(block.GetHeader()))
+				}
+			}
+			verifyTopologyRaftTCPRetired(t, nativeBefore)
+			gatewayOffsets := make([]int, len(peers))
+			for i, peer := range peers {
+				requireMixedServingConfig(t, peer, testfixture.ChannelID, rotationUpdate.GetConfig())
+				peerDeliver[i]()
+				gatewayOffsets[i] = verifyGatewayTopologyClosed(t, peer, gatewayBefore[i])
+			}
+			verifyGossipClientTrust(t, peers, oldTLS, newTLS)
+			waitManagedBilateralGossip(t, peers, rotationNumber+1)
+			verifyManagedGossipCacheRetirement(t, peers, gossipBefore)
+			verifyManagedPeerLeavesStillActive(t, peers, stagedPeerLeaves)
+			verifyFreshGossipStillUsesStartupClientLeaf(t, peers, gossipBefore)
+			for i, node := range nodes {
+				_, offset := readAcceptedRaft(node, 0)
+				require.Eventually(t, func() bool {
+					transports, _ := readAcceptedRaft(node, offset)
+					return len(transports) != 0
+				}, 15*time.Second, 100*time.Millisecond, "no native post-rotation Raft transport on %s", node.raftPort)
+				transports, _ := readAcceptedRaft(node, offset)
+				for _, transport := range transports {
+					require.False(t, raftBefore[i][transport], "receiver %s reused a pre-rotation Raft connection", node.raftPort)
+				}
+				_, probe := openRaftProbe(uint64((i+1)%len(nodes)+1), uint64(i+1))
+				require.Equal(t, raftHeld[i].leaf, probe.leaf)
+				require.NotEqual(t, raftHeld[i].remote, probe.remote)
+				t.Logf("%s accepted native Raft RPCs after block %d and a fresh Step from the same member leaf: %s -> %s",
+					node.raftPort, rotationNumber, raftHeld[i].remote, probe.remote)
+			}
+			exerciseManagedLifecycleTransaction(t, peers, fixture, broadcast, "topology-sample-after", "")
+			exerciseManagedLifecycleTransaction(t, reverse, fixture, broadcast, "topology-second-after", "")
+			for i, peer := range peers {
+				verifyFreshGatewayTopology(t, peer, peers[1-i], gatewayBefore[i], gatewayOffsets[i])
+			}
+			for i, peer := range peers {
+				t.Logf("checking native block delivery for %s after rotation", peer.mspID)
+				freshDelivery := verifyNativeDeliverTransport(t, peer.logPath, rotationNumber+1, ordererDelivery)
+				require.NotEqual(t, previousDelivery[i], freshDelivery, "%s reused its pre-rotation Deliver connection", peer.mspID)
+			}
+			t.Logf("one authenticated rotation at block %d retired listener, gossip, Gateway and Raft transports across the managed topology", rotationNumber)
+			if peerMode == managedPeerLeafRotation {
+				logs := make(map[string]string, len(nodes)+len(peers))
+				for _, node := range nodes {
+					logs["127.0.0.1:"+node.port] = node.log.Name()
+				}
+				for _, peer := range peers {
+					logs[peer.address] = peer.logPath
+				}
+				verifyManagedLivePeerLeaves(t, peers, ca, fixture, broadcast, rotationNumber+6, ordererDelivery, logs)
+			}
+			return
+		}
+		waitManagedBilateralGossip(t, peers, 3)
+		exerciseManagedLifecycleTransaction(t, peers, fixture, broadcast, "pq4-transport-proof", "")
+		old := gatewayRemoteTransports(t, peers[0], peers[1].address)
+		require.NotEmpty(t, old, "Gateway remote endorsement did not log strict RPC transport")
+
+		verifyGossipClientTrust(t, peers, oldTLS, nil)
+		verifyHeldReply := holdManagedGossipStateReply(t, peers[1], peers[0], oldTLS)
+		beforeGossip := captureManagedGossipCache(t, peers)
+		broadcast(rotationUpdate.GetLastUpdate())
+		verifyHeldReply()
+		for _, peer := range peers {
+			peer.waitForConfig(t, testfixture.ChannelID, 3)
+		}
+		waitManagedBilateralGossip(t, peers, 7)
+		verifyGossipClientTrust(t, peers, oldTLS, newTLS)
+		verifyManagedGossipCacheRetirement(t, peers, beforeGossip)
+		verifyRecoveredGossipStateReply(t, peers[1], peers[0], newTLS, checkBlock(6, 3)[0])
+		exerciseManagedLifecycleTransaction(t, peers, fixture, broadcast, "pq4-transport-after-rotation", "")
+		replaced := false
+		for local := range gatewayRemoteTransports(t, peers[0], peers[1].address) {
+			if !old[local] {
+				t.Logf("Gateway strict remote endorsement reconnected after SecondOrg root change: endpoint=%s local=%s", peers[1].address, local)
+				replaced = true
+			}
+		}
+		require.True(t, replaced, "Gateway reused all prior remote endorsement transports after a root change")
+		return
+	}
+
+	if rotateLeaderCertificate {
+		leader := func(node *managedNode) uint64 {
+			contents, err := os.ReadFile(node.log.Name())
+			if err != nil {
+				return 0
+			}
+			const marker = "Raft leader changed: "
+			start := strings.LastIndex(string(contents), marker)
+			if start < 0 {
+				return 0
+			}
+			line, _, _ := strings.Cut(string(contents[start:]), "\n")
+			_, number, _ := strings.Cut(line, " -> ")
+			fields := strings.Fields(number)
+			if len(fields) == 0 {
+				return 0
+			}
+			id, _ := strconv.ParseUint(fields[0], 10, 64)
+			return id
+		}
+		var original uint64
+		require.Eventually(t, func() bool {
+			original = leader(nodes[0])
+			return original > 0 && original <= uint64(len(nodes)) && leader(nodes[1]) == original && leader(nodes[2]) == original
+		}, 10*time.Second, 100*time.Millisecond, "orderers did not agree on a leader before rotation")
+		target := nodes[original-1]
+		replacement, err := ca.NewServerCertKeyPair("127.0.0.1")
+		require.NoError(t, err)
+		current := updateAfterRestart.GetConfig()
+		rotated := proto.CloneOf(rotation)
+		value := rotated.GetChannelGroup().GetGroups()["Orderer"].GetValues()["ConsensusType"]
+		consensus := &ab.ConsensusType{}
+		require.NoError(t, proto.Unmarshal(value.GetValue(), consensus))
+		configMetadata := &raftpb.ConfigMetadata{}
+		require.NoError(t, proto.Unmarshal(consensus.GetMetadata(), configMetadata))
+		consenter := configMetadata.GetConsenters()[original-1]
+		consenter.ClientTlsCert, consenter.ServerTlsCert = replacement.Cert, replacement.Cert
+		consensus.Metadata = protoutil.MarshalOrPanic(configMetadata)
+		value.Value = protoutil.MarshalOrPanic(consensus)
+		combined := fixture.UpdateTo(t, current, rotated)
+		followUp := fixture.Update(t, combined.GetConfig())
+		for i, node := range nodes {
+			nodeID := fmt.Sprintf("proof-orderer-%d", i)
+			for j, pair := range [][2]*cb.Config{{current, combined.GetConfig()}, {combined.GetConfig(), followUp.GetConfig()}} {
+				approval, err := json.Marshal(fixture.AuthorizeForNode(t, uint64(3+j), pair[0], pair[1], nodeID))
+				require.NoError(t, err)
+				write(node.state, fmt.Sprintf("approval-%x-%d", channelHash, 4+j), approval)
+			}
+		}
+
+		var survivors []*managedNode
+		for _, node := range nodes {
+			if node != target {
+				survivors = append(survivors, node)
+			}
+		}
+		oldClient, err := grpc.NewClient("127.0.0.1:"+survivors[0].port, grpc.WithTransportCredentials(credentials.NewTLS(oldTLS)))
+		require.NoError(t, err)
+		defer oldClient.Close()
+		oldStream, _ := managedDeliver(t, ab.NewAtomicBroadcastClient(oldClient), fixture, testfixture.ChannelID, 2, oldHash[:])
+		broadcastTo(target, combined.GetLastUpdate())
+		var elected uint64
+		require.Eventually(t, func() bool {
+			elected = leader(survivors[0])
+			return elected != 0 && elected != original && elected <= uint64(len(nodes)) && leader(survivors[1]) == elected
+		}, 20*time.Second, 100*time.Millisecond, "the certificate rotation did not transfer Raft leadership")
+
+		// The transfer invalidates the old admission generation. Confirm its
+		// forwarding attempt was fenced before explicitly submitting the
+		// original Fabric-signed update to the new leader for fresh admission.
+		require.Eventually(t, func() bool {
+			log, err := os.ReadFile(target.log.Name())
+			if err != nil {
+				return false
+			}
+			for line := range strings.SplitSeq(string(log), "\n") {
+				if strings.Contains(line, "Reconfiguration transaction forwarding failed") &&
+					strings.Contains(line, "protected channel admission is closed or stale") {
+					return true
+				}
+			}
+			return false
+		}, 15*time.Second, 100*time.Millisecond, "no stale-generation rejection from the old leader")
+		t.Log("old leader forwarding was fenced; submitting the signed rotation update under the new leader")
+		// Stop the former leader before the rotation commits so restart must
+		// fetch the missing block through the native follower Deliver path.
+		require.NoError(t, target.cmd.Process.Signal(syscall.SIGTERM))
+		select {
+		case err := <-target.done:
+			require.NoError(t, err)
+		case <-time.After(15 * time.Second):
+			t.Fatal("old leader did not stop")
+		}
+		require.NoError(t, target.log.Close())
+		waitActive(nodes[elected-1])
+		broadcastTo(nodes[elected-1], combined.GetLastUpdate())
+		var rotatedHash []byte
+		for _, node := range survivors {
+			block := checkRotatedManagedDelivery(t, "127.0.0.1:"+node.port, newTLS, fixture, newHash[:], 3)
+			hash := protoutil.BlockHeaderHash(block.GetHeader())
+			if rotatedHash == nil {
+				rotatedHash = hash
+			} else {
+				require.Equal(t, rotatedHash, hash, "quorum disagreed on the authenticated rotation block")
+			}
+		}
+		t.Logf("combined trust and certificate update transferred Raft leadership %d -> %d and reached surviving quorum", original, elected)
+		response, err := oldStream.Recv()
+		if err == nil && response.GetBlock() != nil {
+			require.Equal(t, uint64(3), response.GetBlock().GetHeader().GetNumber())
+			response, err = oldStream.Recv()
+		}
+		if err == nil {
+			require.Equal(t, cb.Status_SERVICE_UNAVAILABLE, response.GetStatus())
+		} else {
+			require.NotErrorIs(t, err, context.DeadlineExceeded)
+			require.NotEqual(t, codes.DeadlineExceeded, status.Code(err), "a timeout does not prove retirement")
+		}
+
+		// The retired consenter leaf still chains to a trusted CA. Raft must
+		// reject it at the membership check on an authenticated TLS connection.
+		stale := clientTLS.Clone()
+		stale.Certificates = []tls.Certificate{mustManagedKeyPair(t, target.pair)}
+		staleConn, err := grpc.NewClient("127.0.0.1:"+survivors[0].raftPort, grpc.WithTransportCredentials(credentials.NewTLS(stale)))
+		require.NoError(t, err)
+		defer staleConn.Close()
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		step, err := ab.NewClusterClient(staleConn).Step(ctx)
+		require.NoError(t, err)
+		require.NoError(t, step.Send(&ab.StepRequest{Payload: &ab.StepRequest_ConsensusRequest{
+			ConsensusRequest: &ab.ConsensusRequest{Channel: testfixture.ChannelID},
+		}}))
+		_, err = step.Recv()
+		require.ErrorContains(t, err, "certificate extracted from TLS connection isn't authorized")
+		write(target.root, "tls.crt", replacement.Cert)
+		write(target.root, "tls.key", replacement.Key)
+		start(target)
+		waitActive(target)
+		replacementKey := mustManagedKeyPair(t, replacement)
+		leaf := fmt.Sprintf("%x", sha256.Sum256(replacementKey.Certificate[0]))
+		require.Eventually(t, func() bool {
+			for _, receiver := range survivors {
+				contents, err := os.ReadFile(receiver.log.Name())
+				if err != nil {
+					continue
+				}
+				for line := range strings.SplitSeq(string(contents), "\n") {
+					if strings.Contains(line, "Raft consensus RPC tls channel="+testfixture.ChannelID+" ") &&
+						strings.Contains(line, "local=127.0.0.1:"+receiver.raftPort+" ") &&
+						strings.Contains(line, "leaf="+leaf+" verified=ML-DSA-65 version=0x304 group=X25519MLKEM768 resumed=false") {
+						return true
+					}
+				}
+			}
+			return false
+		}, 25*time.Second, 100*time.Millisecond, "no accepted strict Raft RPC identified the replacement certificate")
+		survivorDelivery := make(map[string][32]byte)
+		for _, node := range survivors {
+			pair := mustManagedKeyPair(t, node.pair)
+			survivorDelivery["127.0.0.1:"+node.port] = sha256.Sum256(pair.Certificate[0])
+		}
+		verifyNativeDeliverTransport(t, target.log.Name(), 3, survivorDelivery)
+		t.Logf("strict Raft accepted the replacement leaf %s and refused the old member certificate", leaf)
+		broadcastTo(nodes[elected-1], followUp.GetLastUpdate())
+		for _, block := range checkBlock(4, 4) {
+			require.Equal(t, rotatedHash, block.GetHeader().GetPreviousHash(), "follow-up skipped the rotation block")
+		}
+		return
+	}
+
+	previousTransports := make(map[*managedNode]map[raftTransport]bool, len(nodes))
+	for _, node := range nodes {
+		require.Eventually(t, func() bool {
+			transports, _ := readAcceptedRaft(node, 0)
+			return len(transports) != 0
+		}, 15*time.Second, 100*time.Millisecond, "no strict Raft RPC was accepted by %s", node.port)
+		previousTransports[node] = make(map[raftTransport]bool)
+		transports, _ := readAcceptedRaft(node, 0)
+		for _, transport := range transports {
+			previousTransports[node][transport] = true
+		}
+	}
+
+	endpoint := "127.0.0.1:" + nodes[0].port
+	oldConn, err := grpc.NewClient(endpoint, grpc.WithTransportCredentials(credentials.NewTLS(oldTLS)))
+	require.NoError(t, err)
+	defer oldConn.Close()
+	oldStream, _ := managedDeliver(t, ab.NewAtomicBroadcastClient(oldConn), fixture, testfixture.ChannelID, 2, oldHash[:])
+	const probeFrom, probeTo = 2, 1
+	oldStep, oldRaft := openRaftProbe(probeFrom, probeTo)
+	previousTransports[nodes[probeTo-1]][oldRaft] = true
+	stepEnded := make(chan error, 1)
+	go func() {
+		_, err := oldStep.Recv()
+		stepEnded <- err
+	}()
+	select {
+	case err := <-stepEnded:
+		t.Fatalf("Raft Step ended before authenticated trust rotation: %v", err)
+	default:
+	}
+	broadcast(rotationUpdate.GetLastUpdate())
+	select {
+	case err := <-stepEnded:
+		require.Equal(t, codes.Unavailable, status.Code(err), "expected transport closure on the in-flight Raft Step: %v", err)
+		t.Logf("revocation closed the in-flight authenticated Raft Step: receiver=%s remote=%s leaf=%s error=%v",
+			nodes[probeTo-1].raftPort, oldRaft.remote, oldRaft.leaf, err)
+	case <-time.After(15 * time.Second):
+		t.Fatal("in-flight authenticated Raft Step survived live trust revocation")
+	}
+	for _, node := range nodes {
+		// A connection reset while the listener is fenced is expected.
+		// Wait for a real post-publication Deliver using the new client CA.
+		checkRotatedManagedDelivery(t, "127.0.0.1:"+node.port, newTLS, fixture, newHash[:], 3)
+	}
+
+	response, err := oldStream.Recv()
+	if err == nil && response.GetBlock() != nil {
+		// The rotation block itself may have been sent before retirement.
+		require.Equal(t, uint64(3), response.GetBlock().GetHeader().GetNumber())
+		response, err = oldStream.Recv()
+	}
+	if err == nil {
+		require.Nil(t, response.GetBlock(), "retired client received another block")
+		require.Equal(t, cb.Status_SERVICE_UNAVAILABLE, response.GetStatus())
+	} else {
+		require.NotErrorIs(t, err, context.DeadlineExceeded)
+		require.NotEqual(t, codes.DeadlineExceeded, status.Code(err), "timeout cannot prove active retirement")
+	}
+	t.Logf("existing Deliver stream ended after authenticated root removal: status=%v error=%v", response.GetStatus(), err)
+
+	raw, err := tls.DialWithDialer(&net.Dialer{Timeout: 3 * time.Second}, "tcp", endpoint, oldTLS)
+	if err == nil {
+		defer raw.Close()
+		require.NoError(t, raw.SetReadDeadline(time.Now().Add(3*time.Second)))
+		_, err = io.ReadFull(raw, make([]byte, 1))
+	}
+	require.ErrorContains(t, err, "certificate")
+	// A new leader may change directed RPC traffic. Require every receiver
+	// to see a fresh connection, and independently require a before/after
+	// match for at least one sender and receiver using the retained leaf.
+	matchedRetainedLeaf := false
+	for _, node := range nodes {
+		_, offset := readAcceptedRaft(node, 0)
+		require.Eventually(t, func() bool {
+			transports, _ := readAcceptedRaft(node, offset)
+			return len(transports) > 0
+		}, 20*time.Second, 100*time.Millisecond, "no strict Raft transport on %s after rotation", node.raftPort)
+		transports, _ := readAcceptedRaft(node, offset)
+		for _, next := range transports {
+			require.False(t, previousTransports[node][next], "receiver %s accepted a previously observed TLS connection after rotation", node.raftPort)
+			for previous := range previousTransports[node] {
+				if next.leaf == previous.leaf && !matchedRetainedLeaf {
+					t.Logf("accepted Raft RPC after root rotation: %s -> %s leaf=%s old-remote=%s new-remote=%s TLS 1.3 X25519MLKEM768 verified ML-DSA-65",
+						identities[next.leaf].raftPort, node.raftPort, next.leaf, previous.remote, next.remote)
+					matchedRetainedLeaf = true
+				}
+			}
+		}
+	}
+	require.True(t, matchedRetainedLeaf, "no Raft sender and receiver demonstrated replacement using a retained leaf")
+	_, newRaft := openRaftProbe(probeFrom, probeTo)
+	require.Equal(t, oldRaft.leaf, newRaft.leaf)
+	require.NotEqual(t, oldRaft.remote, newRaft.remote)
+	t.Logf("recovered Raft Step dispatched on fresh connection: receiver=%s old-remote=%s new-remote=%s leaf=%s TLS 1.3 X25519MLKEM768 verified ML-DSA-65 resumed=false",
+		nodes[probeTo-1].raftPort, oldRaft.remote, newRaft.remote, newRaft.leaf)
+}
+
+func managedBaselineConfig(t *testing.T, base *cb.Config) *cb.Config {
+	t.Helper()
+	config := proto.CloneOf(base)
+	value := config.GetChannelGroup().GetValues()[channelconfig.CapabilitiesKey]
+	caps := &cb.Capabilities{}
+	require.NoError(t, proto.Unmarshal(value.GetValue(), caps))
+	delete(caps.GetCapabilities(), capabilities.PactwayPQTransportV1)
+	value.Value = protoutil.MarshalOrPanic(caps)
+	return config
+}
+
+func mustManagedKeyPair(t *testing.T, pair *tlsgen.CertKeyPair) tls.Certificate {
+	t.Helper()
+	cert, err := tls.X509KeyPair(pair.Cert, pair.Key)
+	require.NoError(t, err)
+	return cert
+}
+
+func checkRotatedManagedDelivery(t *testing.T, endpoint string, config *tls.Config, fixture testfixture.Fixture, hash []byte, number uint64) *cb.Block {
+	t.Helper()
+	conn, err := grpc.NewClient(endpoint, grpc.WithTransportCredentials(credentials.NewTLS(config.Clone())))
+	require.NoError(t, err)
+	defer conn.Close()
+	seek, err := protoutil.CreateSignedEnvelopeWithTLSBinding(cb.HeaderType_DELIVER_SEEK_INFO, testfixture.ChannelID, fixture.Fabric,
+		&ab.SeekInfo{
+			Start:    &ab.SeekPosition{Type: &ab.SeekPosition_Specified{Specified: &ab.SeekSpecified{Number: number}}},
+			Stop:     &ab.SeekPosition{Type: &ab.SeekPosition_Specified{Specified: &ab.SeekSpecified{Number: number}}},
+			Behavior: ab.SeekInfo_BLOCK_UNTIL_READY,
+		}, 0, 0, hash)
+	require.NoError(t, err)
+	var committed *cb.Block
+	require.Eventually(t, func() bool {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		stream, err := ab.NewAtomicBroadcastClient(conn).Deliver(ctx, grpc.WaitForReady(true))
+		if err != nil || stream.Send(seek) != nil {
+			return false
+		}
+		response, err := stream.Recv()
+		if err != nil || response.GetBlock() == nil {
+			return false
+		}
+		block := response.GetBlock()
+		if block.GetHeader().GetNumber() != number || testfixture.Config(t, block).GetSequence() != 3 {
+			return false
+		}
+		committed = block
+		return true
+	}, 20*time.Second, 100*time.Millisecond, "new root did not reach committed rotation at %s", endpoint)
+	return committed
+}
+
+func verifyNativeDeliverTransport(t *testing.T, path string, block uint64, knownServers map[string][32]byte) string {
+	t.Helper()
+	prefix := fmt.Sprintf("Native Deliver block tls channel=%s block=%d ", testfixture.ChannelID, block)
+	var evidence, transport string
+	require.Eventually(t, func() bool {
+		contents, err := os.ReadFile(path)
+		if err != nil {
+			return false
+		}
+		for line := range strings.SplitSeq(string(contents), "\n") {
+			_, details, found := strings.Cut(line, prefix)
+			if !found {
+				continue
+			}
+			fields := strings.Fields(details)
+			if len(fields) < 7 {
+				continue
+			}
+			endpoint, found := strings.CutPrefix(fields[0], "remote=")
+			leaf, known := knownServers[endpoint]
+			if found && known && fields[2] == fmt.Sprintf("leaf=%x", leaf) &&
+				strings.Join(fields[3:7], " ") == "verified=ML-DSA-65 version=0x304 group=X25519MLKEM768 resumed=false" {
+				transport = strings.Join(fields[:2], " ")
+				evidence = prefix + strings.Join(fields[:7], " ")
+				return true
+			}
+		}
+		return false
+	}, 20*time.Second, 100*time.Millisecond, "no authenticated native Deliver evidence for block %d in %s", block, path)
+	t.Log(evidence)
+	return transport
+}

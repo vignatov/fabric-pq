@@ -13,6 +13,7 @@ import (
 	"github.com/hyperledger/fabric/core/chaincode/accesscontrol"
 	"github.com/hyperledger/fabric/core/chaincode/extcc"
 	"github.com/hyperledger/fabric/core/container/ccintf"
+	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
 	"github.com/pkg/errors"
 )
 
@@ -36,6 +37,7 @@ type RuntimeLauncher struct {
 	PeerAddress       string
 	CACert            []byte
 	CertGenerator     CertGenerator
+	TransportPolicy   *pqtransport.Policy
 	ConnectionHandler ConnectionHandler
 }
 
@@ -47,6 +49,16 @@ type CertGenerator interface {
 }
 
 func (r *RuntimeLauncher) ChaincodeClientInfo(ccid string) (*ccintf.PeerConnection, error) {
+	var profile string
+	if r.TransportPolicy != nil {
+		if err := r.TransportPolicy.Check(); err != nil {
+			return nil, err
+		}
+		if r.CertGenerator == nil {
+			return nil, errors.New("strict TLS requires chaincode client credentials")
+		}
+		profile = r.TransportPolicy.Profile()
+	}
 	var tlsConfig *ccintf.TLSConfig
 	if r.CertGenerator != nil {
 		certKeyPair, err := r.CertGenerator.Generate(ccid)
@@ -58,6 +70,7 @@ func (r *RuntimeLauncher) ChaincodeClientInfo(ccid string) (*ccintf.PeerConnecti
 			ClientCert: certKeyPair.Cert,
 			ClientKey:  certKeyPair.Key,
 			RootCert:   r.CACert,
+			Profile:    profile,
 		}
 	}
 

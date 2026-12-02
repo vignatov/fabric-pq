@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"github.com/hyperledger/fabric-lib-go/bccsp"
+	"github.com/hyperledger/fabric/common/channelconfig"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation"
 )
@@ -248,6 +249,70 @@ func (r *Registry) LedgerRoot() string {
 // TransportPolicy is the authenticated floor applied to shared transports.
 func (r *Registry) TransportPolicy() *pqtransport.Policy {
 	return r.policy
+}
+
+// FenceTransportAdmission closes all protected channel generations sharing
+// this authenticated registry. Release permits normal channel recovery but
+// does not reopen admission or bypass replay readiness.
+func (r *Registry) FenceTransportAdmission() (func(), error) {
+	if r == nil || r.store == nil || r.policy == nil {
+		return nil, errors.New("authenticated registry is required to fence protected transport")
+	}
+	return r.store.FenceTransportAdmission()
+}
+
+// BeginTransportAdmission closes protected admission without draining leases.
+// The returned barrier is owned by the caller until transport publication or
+// explicit recovery completes.
+func (r *Registry) BeginTransportAdmission() (*activation.TransportAdmissionBarrier, error) {
+	if r == nil || r.store == nil || r.policy == nil {
+		return nil, errors.New("authenticated registry is required to close transport admission")
+	}
+	return r.store.BeginTransportAdmission(), nil
+}
+
+// CoordinateBaselineTransport shares the authenticated registry's admission
+// and transport-publication boundary with protected orderer channels. The
+// publisher must recheck the committed baseline configuration before use.
+func (r *Registry) CoordinateBaselineTransport(prepare func() (func() error, error), fences ...activation.TransportFence) error {
+	if r == nil || r.store == nil || r.policy == nil {
+		return errors.New("authenticated registry is required to coordinate baseline transport")
+	}
+	return r.store.CoordinateBaselineTransport(prepare, fences...)
+}
+
+// CoordinateBaselineTransportAfterBarrier hands a pre-commit admission
+// barrier to the post-commit transport worker.
+func (r *Registry) CoordinateBaselineTransportAfterBarrier(barrier *activation.TransportAdmissionBarrier, prepare func() (func() error, error), fences ...activation.TransportFence) error {
+	if r == nil || r.store == nil || r.policy == nil {
+		return errors.New("authenticated registry is required to coordinate baseline transport")
+	}
+	return r.store.CoordinateBaselineTransportAfterBarrier(barrier, prepare, fences...)
+}
+
+// CoordinatePeerBaselineTransportAfterBarrier publishes a committed baseline
+// peer channel together with every registered protected peer channel.
+func (r *Registry) CoordinatePeerBaselineTransportAfterBarrier(
+	barrier *activation.TransportAdmissionBarrier, candidates []*activation.PeerTransportCandidate,
+	prepare activation.PeerTransportPreparation, baseline func() (func() error, error), fences ...activation.TransportFence,
+) error {
+	if r == nil || r.store == nil || r.policy == nil {
+		return errors.New("authenticated registry is required to coordinate peer baseline transport")
+	}
+	return r.store.CoordinatePeerBaselineTransportAfterBarrier(barrier, candidates, prepare, baseline, fences...)
+}
+
+// CoordinatePeerBaselineTransportWithCallbacksAfterBarrier reserves shared
+// fences while serving callbacks run outside the activation-store lock.
+func (r *Registry) CoordinatePeerBaselineTransportWithCallbacksAfterBarrier(
+	barrier *activation.TransportAdmissionBarrier, candidates []*activation.PeerTransportCandidate,
+	prepare activation.PeerTransportPreparation, baseline func() (func() error, error),
+	after func(*activation.Channel, *channelconfig.Bundle) error, afterBaseline func() error, fences ...activation.TransportFence,
+) error {
+	if r == nil || r.store == nil || r.policy == nil {
+		return errors.New("authenticated registry is required to coordinate peer baseline transport")
+	}
+	return r.store.CoordinatePeerBaselineTransportWithCallbacksAfterBarrier(barrier, candidates, prepare, baseline, after, afterBaseline, fences...)
 }
 
 // Network returns the network identity authenticated by the registry.

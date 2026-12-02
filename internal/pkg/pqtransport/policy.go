@@ -16,9 +16,11 @@ import (
 	"io"
 	"maps"
 	"strings"
+
+	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
 )
 
-const ProfileV1 = "pactway-pq-tls-v1"
+const ProfileV1 = pqtls.ProfileV1
 
 // ChannelBinding identifies the authenticated configuration approved for a channel.
 type ChannelBinding struct {

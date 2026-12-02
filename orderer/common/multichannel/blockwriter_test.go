@@ -23,6 +23,7 @@ import (
 	"github.com/hyperledger/fabric/internal/configtxgen/encoder"
 	"github.com/hyperledger/fabric/internal/configtxgen/genesisconfig"
 	"github.com/hyperledger/fabric/internal/pkg/identity"
+	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation"
 	"github.com/hyperledger/fabric/orderer/common/blockcutter/mock"
 	"github.com/hyperledger/fabric/orderer/common/multichannel/mocks"
 	"github.com/hyperledger/fabric/protoutil"
@@ -44,6 +45,21 @@ type mockBlockWriterSupport struct {
 	bccsp              bccsp.BCCSP
 	updateBundle       func(*channelconfig.Bundle)
 	validateActivation func() error
+	configCommitted    func(*cb.Block, *channelconfig.Bundle)
+	configStarting     func(*cb.Block) (func() error, error)
+}
+
+func (mbws mockBlockWriterSupport) BeginConfigBlock(block *cb.Block) (func() error, error) {
+	if mbws.configStarting != nil {
+		return mbws.configStarting(block)
+	}
+	return nil, nil
+}
+
+func (mbws mockBlockWriterSupport) ConfigBlockCommitted(block *cb.Block, bundle *channelconfig.Bundle) {
+	if mbws.configCommitted != nil {
+		mbws.configCommitted(block, bundle)
+	}
 }
 
 func (mbws mockBlockWriterSupport) Update(bundle *channelconfig.Bundle) {
@@ -65,6 +81,16 @@ func (mbws mockBlockWriterSupport) ValidateConfigActivation() error {
 		return mbws.validateActivation()
 	}
 	return nil
+}
+
+func TestConfigCommittedObserverExcludesProtectedChannel(t *testing.T) {
+	calls := 0
+	cs := &ChainSupport{baselineConfigCommitted: func(*cb.Block, *channelconfig.Bundle) { calls++ }}
+	cs.ConfigBlockCommitted(nil, nil)
+	require.Equal(t, 1, calls)
+	cs.activation = &activation.Channel{}
+	cs.ConfigBlockCommitted(nil, nil)
+	require.Equal(t, 1, calls)
 }
 
 func TestCreateBlock(t *testing.T) {
@@ -290,6 +316,8 @@ func TestGoodWriteConfig(t *testing.T) {
 	mockValidator.ChannelIDReturns("testchannelid")
 	activationChecks := 0
 	bundleUpdates := 0
+	committedNotifications := 0
+	started, handedOff := false, false
 	bw := newBlockWriter(genesisBlockSys,
 		&mockBlockWriterSupport{
 			SignerSerializer:  mockCrypto(),
@@ -297,7 +325,19 @@ func TestGoodWriteConfig(t *testing.T) {
 			ConfigTXValidator: mockValidator,
 			fakeConfig:        fakeConfig,
 			bccsp:             cryptoProvider,
+			configStarting: func(*cb.Block) (func() error, error) {
+				require.Zero(t, bundleUpdates)
+				require.Equal(t, uint64(1), l.Height())
+				started = true
+				return func() error {
+					require.Equal(t, uint64(2), l.Height())
+					require.Equal(t, 1, activationChecks)
+					handedOff = true
+					return nil
+				}, nil
+			},
 			updateBundle: func(bundle *channelconfig.Bundle) {
+				require.True(t, started)
 				bundleUpdates++
 				require.Equal(t, uint64(1), l.Height(), "bundle is published before config block append")
 			},
@@ -306,6 +346,13 @@ func TestGoodWriteConfig(t *testing.T) {
 				require.Equal(t, 1, bundleUpdates)
 				require.Equal(t, uint64(2), l.Height(), "config activation must be checked after ledger append")
 				return nil
+			},
+			configCommitted: func(block *cb.Block, bundle *channelconfig.Bundle) {
+				committedNotifications++
+				require.Equal(t, 1, activationChecks)
+				require.Equal(t, uint64(2), l.Height())
+				require.Equal(t, uint64(1), block.GetHeader().GetNumber())
+				require.Equal(t, "testchannelid", bundle.ConfigtxValidator().ChannelID())
 			},
 		})
 
@@ -316,6 +363,8 @@ func TestGoodWriteConfig(t *testing.T) {
 	bw.WriteConfigBlock(block, consenterMetadata)
 	require.Equal(t, 1, bundleUpdates)
 	require.Equal(t, 1, activationChecks)
+	require.Equal(t, 1, committedNotifications)
+	require.True(t, handedOff)
 
 	// Wait for the commit to complete
 	bw.committingBlock.Lock()

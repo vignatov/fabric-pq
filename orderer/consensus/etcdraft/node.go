@@ -168,6 +168,7 @@ func (n *node) run(campaign bool) {
 				barrier.observe(rd, n.Status(), n.chain.activation)
 				if !raft.IsEmptySnap(rd.Snapshot) || containsConfiguration(rd.CommittedEntries) {
 					n.chain.activation.Suspend()
+					barrier.invalidate()
 				}
 			}
 			startStoring := n.clock.Now()
@@ -208,7 +209,7 @@ func (n *node) run(campaign bool) {
 			if protected {
 				app := apply{
 					entries: rd.CommittedEntries, soft: rd.SoftState,
-					replay: &replayProgress{commit: barrier.commit, read: barrier.index, last: n.lastIndex()},
+					replay: &replayProgress{commit: barrier.commit, read: barrier.index, last: n.lastIndex(), transportEpoch: barrier.transportEpoch},
 					ack:    make(chan error, 1),
 				}
 				select {

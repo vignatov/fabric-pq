@@ -15,7 +15,10 @@ import (
 	"github.com/hyperledger/fabric/common/diag"
 )
 
-func addPlatformSignals(sigs map[os.Signal]func()) map[os.Signal]func() {
+func addPlatformSignals(sigs map[os.Signal]func(), reloadTLS func()) map[os.Signal]func() {
+	if reloadTLS != nil {
+		sigs[syscall.SIGHUP] = reloadTLS
+	}
 	sigs[syscall.SIGUSR1] = func() { diag.LogGoRoutines(logger.Named("diag")) }
 	return sigs
 }

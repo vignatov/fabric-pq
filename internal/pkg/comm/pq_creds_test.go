@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
 	"github.com/hyperledger/fabric-lib-go/common/metrics/disabled"
 	cb "github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric/internal/pkg/comm/testpb"
@@ -64,6 +65,83 @@ func strictServerFixture(t *testing.T) (SecureOptions, *x509.CertPool) {
 	root := x509.NewCertPool()
 	require.True(t, root.AppendCertsFromPEM(certPEM))
 	return SecureOptions{UseTLS: true, Certificate: certPEM, Key: keyPEM, TransportPolicy: policy}, root
+}
+
+func TestStrictPeerCredentialsRequireValidRoots(t *testing.T) {
+	options, _ := strictServerFixture(t)
+	_, err := NewCredentialSupport().GetStrictPeerCredentials(options.TransportPolicy)
+	require.ErrorContains(t, err, "requires server trust anchors")
+
+	_, err = NewCredentialSupport(options.Certificate, []byte("invalid root")).GetStrictPeerCredentials(options.TransportPolicy)
+	require.ErrorContains(t, err, "invalid strict peer TLS server trust anchor")
+
+	creds, err := NewCredentialSupport(options.Certificate).GetStrictPeerCredentials(options.TransportPolicy)
+	require.NoError(t, err)
+	require.NotNil(t, creds)
+}
+
+func TestStrictClientConfigCloneIsolatesTLSMaterial(t *testing.T) {
+	options, _ := strictServerFixture(t)
+	options.ServerRootCAs = [][]byte{append([]byte(nil), options.Certificate...)}
+	options.ClientRootCAs = [][]byte{[]byte("client root")}
+	options.CipherSuites = []uint16{tls.TLS_AES_128_GCM_SHA256}
+	original := ClientConfig{SecOpts: options}
+	cloned := original.Clone()
+	original.SecOpts.Certificate[0] ^= 1
+	original.SecOpts.Key[0] ^= 1
+	original.SecOpts.ServerRootCAs[0][0] ^= 1
+	original.SecOpts.ClientRootCAs[0][0] ^= 1
+	original.SecOpts.CipherSuites[0] = 0
+	require.NotEqual(t, original.SecOpts.Certificate, cloned.SecOpts.Certificate)
+	require.NotEqual(t, original.SecOpts.Key, cloned.SecOpts.Key)
+	require.NotEqual(t, original.SecOpts.ServerRootCAs, cloned.SecOpts.ServerRootCAs)
+	require.NotEqual(t, original.SecOpts.ClientRootCAs, cloned.SecOpts.ClientRootCAs)
+	require.NotEqual(t, original.SecOpts.CipherSuites, cloned.SecOpts.CipherSuites)
+	require.Same(t, options.TransportPolicy, cloned.SecOpts.TransportPolicy)
+	_, err := cloned.SecOpts.TLSConfig()
+	require.NoError(t, err)
+}
+
+func TestStrictTLSRejectsVerificationTimeShift(t *testing.T) {
+	options, _ := strictServerFixture(t)
+	options.TimeShift = time.Hour
+	_, err := options.TLSConfig()
+	require.ErrorContains(t, err, "does not allow certificate verification time shifts")
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer listener.Close()
+	_, err = NewGRPCServerFromListener(listener, ServerConfig{SecOpts: options})
+	require.ErrorContains(t, err, "does not allow certificate verification time shifts")
+}
+
+func TestStrictTLSRejectsEmptyTrustPools(t *testing.T) {
+	options, _ := strictServerFixture(t)
+	_, err := pqtransport.ClientTLSConfig(&tls.Config{RootCAs: x509.NewCertPool()}, options.TransportPolicy)
+	require.ErrorContains(t, err, "requires server verification and trust anchors")
+
+	cert, err := tls.X509KeyPair(options.Certificate, options.Key)
+	require.NoError(t, err)
+	_, err = pqtransport.ServerTLSConfig(&tls.Config{
+		Certificates: []tls.Certificate{cert},
+		ClientAuth:   tls.RequireAndVerifyClientCert,
+		ClientCAs:    x509.NewCertPool(),
+	}, options.TransportPolicy)
+	require.ErrorContains(t, err, "missing TLS client trust anchors")
+}
+
+func TestStrictTLSRejectsTimeOverrides(t *testing.T) {
+	options, roots := strictServerFixture(t)
+	_, err := pqtransport.ClientTLSConfig(&tls.Config{RootCAs: roots, Time: time.Now}, options.TransportPolicy)
+	require.ErrorContains(t, err, "does not allow certificate verification time overrides")
+
+	cert, err := tls.X509KeyPair(options.Certificate, options.Key)
+	require.NoError(t, err)
+	_, err = pqtransport.ServerTLSConfig(&tls.Config{
+		Certificates: []tls.Certificate{cert},
+		Time:         time.Now,
+	}, options.TransportPolicy)
+	require.ErrorContains(t, err, "does not allow certificate verification time overrides")
 }
 
 func TestStrictServerCredentialsClone(t *testing.T) {
@@ -210,4 +288,18 @@ func TestPQ40EStrictStreamRevocationUnblocksSend(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("transport did not drain the blocked send on generation closure")
 	}
+}
+
+func TestStandaloneStrictClientDisablesResumption(t *testing.T) {
+	_, roots := strictServerFixture(t)
+	cache := tls.NewLRUClientSessionCache(1)
+	base := &tls.Config{RootCAs: roots, ClientSessionCache: cache}
+	config, err := pqtls.ClientConfig(base)
+	require.NoError(t, err)
+	require.Nil(t, config.ClientSessionCache)
+	require.True(t, config.SessionTicketsDisabled)
+	require.Equal(t, cache, base.ClientSessionCache)
+	require.ErrorContains(t, config.VerifyConnection(tls.ConnectionState{
+		Version: tls.VersionTLS13, CurveID: tls.X25519MLKEM768, DidResume: true,
+	}), "rejects resumed sessions")
 }

@@ -6,13 +6,19 @@ package comm
 
 import (
 	"context"
+	"errors"
 	"net"
 	"sync"
 
 	"google.golang.org/grpc/peer"
 )
 
-type revocableListener struct{ net.Listener }
+type revocableListener struct {
+	net.Listener
+	mu     sync.Mutex
+	fenced bool
+	conns  map[*revocableConn]struct{}
+}
 
 type revocableAddr struct {
 	net.Addr
@@ -21,26 +27,77 @@ type revocableAddr struct {
 
 type revocableConn struct {
 	net.Conn
-	remote *revocableAddr
+	remote    *revocableAddr
+	listener  *revocableListener
+	closeOnce sync.Once
+	closeErr  error
 }
 
-func (l revocableListener) Accept() (net.Conn, error) {
-	conn, err := l.Listener.Accept()
-	if err != nil {
-		return nil, err
-	}
-	remote := &revocableAddr{Addr: conn.RemoteAddr(), abort: sync.OnceFunc(func() {
-		// Drop pending writes and interrupt blocked gRPC sends on this
-		// authenticated connection when its serving generation is revoked.
-		if tcp, ok := conn.(*net.TCPConn); ok {
-			_ = tcp.SetLinger(0)
+func (l *revocableListener) Accept() (net.Conn, error) {
+	for {
+		conn, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
 		}
-		_ = conn.Close()
-	})}
-	return &revocableConn{Conn: conn, remote: remote}, nil
+		l.mu.Lock()
+		if l.fenced {
+			l.mu.Unlock()
+			_ = conn.Close()
+			continue
+		}
+		wrapped := &revocableConn{Conn: conn, listener: l}
+		wrapped.remote = &revocableAddr{Addr: conn.RemoteAddr(), abort: sync.OnceFunc(func() {
+			// Drop pending writes and interrupt blocked gRPC sends.
+			if tcp, ok := conn.(*net.TCPConn); ok {
+				_ = tcp.SetLinger(0)
+			}
+			_ = wrapped.Close()
+		})}
+		if l.conns == nil {
+			l.conns = make(map[*revocableConn]struct{})
+		}
+		l.conns[wrapped] = struct{}{}
+		l.mu.Unlock()
+		return wrapped, nil
+	}
 }
 
 func (c *revocableConn) RemoteAddr() net.Addr { return c.remote }
+
+func (c *revocableConn) Close() error {
+	c.closeOnce.Do(func() {
+		c.listener.mu.Lock()
+		delete(c.listener.conns, c)
+		c.listener.mu.Unlock()
+		c.closeErr = c.Conn.Close()
+	})
+	return c.closeErr
+}
+
+// FenceAndRetire closes accepted connections and rejects new accepts until
+// release. The protected activation owner must close admission first and
+// publish validated trust before release.
+func (l *revocableListener) FenceAndRetire() (func(), error) {
+	l.mu.Lock()
+	if l.fenced {
+		l.mu.Unlock()
+		return nil, errors.New("strict listener is already fenced")
+	}
+	l.fenced = true
+	connections := make([]*revocableConn, 0, len(l.conns))
+	for conn := range l.conns {
+		connections = append(connections, conn)
+	}
+	l.mu.Unlock()
+	for _, conn := range connections {
+		conn.remote.abort()
+	}
+	return sync.OnceFunc(func() {
+		l.mu.Lock()
+		l.fenced = false
+		l.mu.Unlock()
+	}), nil
+}
 
 // AbortProtectedConnection interrupts writes on a revocable server connection.
 func AbortProtectedConnection(ctx context.Context) {

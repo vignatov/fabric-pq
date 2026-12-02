@@ -171,6 +171,17 @@ func (r *Registrar) activationFor(resources *ledgerResources) *activation.Channe
 	if r.protected.managed != nil {
 		controller = r.protected.managed.Controller(id, r.bccsp)
 	}
+	if r.protectedConfigStarting != nil {
+		controller.StartOrdererTransport = func(bundle *channelconfig.Bundle) (func() error, error) {
+			return r.protectedConfigStarting(controller, bundle)
+		}
+		controller.StartOrdererRecoveryTransport = func(bundle *channelconfig.Bundle) (func() error, error) {
+			if r.initializing.Load() {
+				return nil, nil
+			}
+			return r.protectedConfigStarting(controller, bundle)
+		}
+	}
 	controller.Validate = func(candidate channelconfig.Resources) error {
 		if err := checkResources(candidate); err != nil {
 			return err
@@ -211,7 +222,10 @@ func (r *Registrar) activationFor(resources *ledgerResources) *activation.Channe
 		if published != nil && published.ConfigtxValidator().Sequence() == bundle.ConfigtxValidator().Sequence() {
 			return nil
 		}
-		if r.protectedPublish != nil {
+		// A managed coordinator has already published authenticated transport
+		// before replay. Ordinary resource publication must not change shared
+		// TLS trust a second time outside that coordination boundary.
+		if r.protectedPublish != nil && (r.protected.managed == nil || r.protectedConfigStarting == nil) {
 			if err := r.protectedPublish(bundle); err != nil {
 				return err
 			}
@@ -221,6 +235,16 @@ func (r *Registrar) activationFor(resources *ledgerResources) *activation.Channe
 		}
 		published = bundle
 		return nil
+	}
+	if r.protected.managed != nil && r.protectedPublish != nil {
+		controller.PreReplayTransport = func(bundle *channelconfig.Bundle) error {
+			// Only initial registrar construction runs before channel loops and
+			// listeners start. Live changes need the shared transport coordinator.
+			if !r.initializing.Load() {
+				return nil
+			}
+			return r.protectedPublish(bundle)
+		}
 	}
 	r.protected.channels[id] = controller
 	return controller

@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"mime/multipart"
 	"net"
@@ -27,12 +28,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
 	"github.com/hyperledger/fabric-lib-go/common/metrics/disabled"
 	cb "github.com/hyperledger/fabric-protos-go-apiv2/common"
+	discoverypb "github.com/hyperledger/fabric-protos-go-apiv2/discovery"
 	mb "github.com/hyperledger/fabric-protos-go-apiv2/msp"
 	ab "github.com/hyperledger/fabric-protos-go-apiv2/orderer"
 	pb "github.com/hyperledger/fabric-protos-go-apiv2/orderer/etcdraft"
 	peerpb "github.com/hyperledger/fabric-protos-go-apiv2/peer"
+	"github.com/hyperledger/fabric/common/capabilities"
 	"github.com/hyperledger/fabric/common/channelconfig"
 	"github.com/hyperledger/fabric/common/crypto/tlsgen"
 	"github.com/hyperledger/fabric/common/ledger/blockledger/fileledger"
@@ -51,6 +55,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	grpcpeer "google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
@@ -127,6 +132,7 @@ func testManagedOrdererRestart(t *testing.T, transportCapability bool) {
 	require.NoError(t, err)
 	write(filepath.Join("state", "approval-"+hex.EncodeToString(channelHash[:])+"-2"), authorization)
 	adminUpdate := fixture.Update(t, update.GetConfig())
+	latestConfig := adminUpdate.GetConfig()
 	adminApproval, err := json.Marshal(fixture.Authorize(t, 2, update.GetConfig(), adminUpdate.GetConfig()))
 	require.NoError(t, err)
 	write(filepath.Join("state", "approval-"+hex.EncodeToString(channelHash[:])+"-3"), adminApproval)
@@ -151,6 +157,9 @@ func testManagedOrdererRestart(t *testing.T, transportCapability bool) {
 		cmd.Env = append(os.Environ(), environment...)
 		return cmd
 	}
+	for _, setting := range []string{"ORDERER_GENERAL_TLS_ENABLED=false", "ORDERER_GENERAL_TLS_CLIENTAUTHREQUIRED=false"} {
+		requireManagedStartupRejected(t, command(), setting, "requires mutual TLS on its shared listener")
+	}
 	requireManagedStartupRejected(t, command(), "ORDERER_OPERATIONS_TLS_ENABLED=false", "protected HTTP listener requires TLS")
 	requireManagedStartupRejected(t, command(), "ORDERER_GENERAL_PROFILE_ENABLED=true", "forbids the profiling listener")
 
@@ -168,6 +177,7 @@ func testManagedOrdererRestart(t *testing.T, transportCapability bool) {
 	}
 	t.Cleanup(transport.CloseIdleConnections)
 	client := &http.Client{Transport: transport, Timeout: time.Second}
+	ordererServer := mustManagedKeyPair(t, node)
 	adminURL := "https://127.0.0.1:" + adminPort + "/participation/v1/channels"
 	url := adminURL + "/" + testfixture.ChannelID
 	for run := range 2 {
@@ -220,6 +230,7 @@ func testManagedOrdererRestart(t *testing.T, transportCapability bool) {
 			require.NoError(t, err)
 			require.NoError(t, response.Body.Close())
 			require.Equal(t, tc.status, response.StatusCode, tc.endpoint)
+			verifyManagedTLSState(t, tc.method+" "+tc.endpoint, response.TLS, ordererServer.Certificate[0])
 		}
 		connection, err := grpc.NewClient("127.0.0.1:"+mainPort, grpc.WithTransportCredentials(credentials.NewTLS(transport.TLSClientConfig.Clone())))
 		require.NoError(t, err)
@@ -227,16 +238,40 @@ func testManagedOrdererRestart(t *testing.T, transportCapability bool) {
 		atomicBroadcast := ab.NewAtomicBroadcastClient(connection)
 		clientHash := sha256.Sum256(cert.Certificate[0])
 		deliver, block := managedDeliver(t, atomicBroadcast, fixture, testfixture.ChannelID, uint64(run)*2, clientHash[:])
+		ordererTransport, ok := grpcpeer.FromContext(deliver.Context())
+		require.True(t, ok)
+		verifyManagedRPCTransport(t, "AtomicBroadcast/Deliver", ordererTransport, ordererServer.Certificate[0])
 		baselineStream, baselineBlock := managedDeliver(t, atomicBroadcast, fixture, baseline, uint64(run), clientHash[:])
 		if run == 0 {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
+			if transportCapability {
+				incompatible := proto.CloneOf(base)
+				value := incompatible.GetChannelGroup().GetValues()[channelconfig.CapabilitiesKey]
+				caps := &cb.Capabilities{}
+				require.NoError(t, proto.Unmarshal(value.GetValue(), caps))
+				delete(caps.Capabilities, capabilities.PactwayPQTransportV1)
+				value.Value = protoutil.MarshalOrPanic(caps)
+				downgrade := fixture.UpdateChannelTo(t, testfixture.ChannelID, base, incompatible)
+				probe, err := atomicBroadcast.Broadcast(ctx)
+				require.NoError(t, err)
+				require.NoError(t, probe.Send(downgrade.GetLastUpdate()))
+				rejected, err := probe.Recv()
+				require.NoError(t, err)
+				require.Equal(t, cb.Status_BAD_REQUEST, rejected.GetStatus())
+				require.Contains(t, rejected.GetInfo(), "Pactway PQ transport capability can only be selected in genesis and cannot be removed")
+				require.NoError(t, probe.CloseSend())
+				t.Log("live orderer rejected a Fabric-authorized capability removal before the next valid block")
+			}
 			broadcast, err := atomicBroadcast.Broadcast(ctx)
 			require.NoError(t, err)
 			require.NoError(t, broadcast.Send(update.GetLastUpdate()))
 			ack, err := broadcast.Recv()
 			require.NoError(t, err)
 			require.Equal(t, cb.Status_SUCCESS, ack.GetStatus(), ack.GetInfo())
+			ordererTransport, ok := grpcpeer.FromContext(broadcast.Context())
+			require.True(t, ok)
+			verifyManagedRPCTransport(t, "AtomicBroadcast/Broadcast", ordererTransport, ordererServer.Certificate[0])
 			revoked, err := deliver.Recv()
 			require.NoError(t, err)
 			require.Equal(t, cb.Status_SERVICE_UNAVAILABLE, revoked.GetStatus(), "old Deliver stream survived generation closure")
@@ -255,6 +290,40 @@ func testManagedOrdererRestart(t *testing.T, transportCapability bool) {
 			require.Equal(t, cb.Status_SERVICE_UNAVAILABLE, revoked.GetStatus())
 			_, block = managedDeliver(t, atomicBroadcast, fixture, testfixture.ChannelID, 2, clientHash[:])
 		}
+		if transportCapability && run == 0 {
+			if peerBinary := os.Getenv("PQ40E_MANAGED_PEER"); peerBinary != "" {
+				endpoint := "127.0.0.1:" + mainPort
+				out := filepath.Join(root, "cli.block")
+				flags := []string{"-o", endpoint, "-c", testfixture.ChannelID, "--tls", "--clientauth",
+					"--cafile", caFile, "--certfile", write("cli.crt", clientKey.Cert), "--keyfile", write("cli.key", clientKey.Key)}
+				runCLI := func(operation string, args ...string) {
+					t.Helper()
+					ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+					defer cancel()
+					cmd := exec.CommandContext(ctx, peerBinary, append(args, flags...)...)
+					cmd.Env = append(os.Environ(), "FABRIC_CFG_PATH="+configtest.GetDevConfigDir(),
+						"CORE_PEER_MSPCONFIGPATH="+configtest.GetDevMspDir(), "CORE_PEER_LOCALMSPID=SampleOrg",
+						"FABRIC_LOGGING_SPEC=comm.tls=debug:info", pqtls.ProfileEnv+"="+pqtls.ProfileV1)
+					output, err := cmd.CombinedOutput()
+					require.NoError(t, err, "%s", output)
+					verifyManagedCLIHandshake(t, operation, endpoint, ordererServer.Certificate[0], string(output))
+				}
+				runCLI("peer channel fetch", "channel", "fetch", "2", out)
+				raw, err := os.ReadFile(out)
+				require.NoError(t, err)
+				require.Equal(t, protoutil.MarshalOrPanic(block), raw)
+
+				cliUpdate := fixture.Update(t, adminUpdate.GetConfig())
+				approval, err := json.Marshal(fixture.Authorize(t, 3, adminUpdate.GetConfig(), cliUpdate.GetConfig()))
+				require.NoError(t, err)
+				write(filepath.Join("state", "approval-"+hex.EncodeToString(channelHash[:])+"-4"), approval)
+				updateFile := write("cli-update.pb", protoutil.MarshalOrPanic(cliUpdate.GetLastUpdate()))
+				runCLI("peer channel update", "channel", "update", "-f", updateFile)
+				_, committed := managedDeliver(t, atomicBroadcast, fixture, testfixture.ChannelID, 3, clientHash[:])
+				latestConfig = testfixture.Config(t, committed)
+				require.True(t, proto.Equal(cliUpdate.GetConfig(), latestConfig))
+			}
+		}
 		require.EqualValues(t, 2, testfixture.Config(t, block).GetSequence())
 		require.EqualValues(t, 1, testfixture.Config(t, baselineBlock).GetSequence())
 		require.NoError(t, connection.Close())
@@ -271,6 +340,12 @@ func testManagedOrdererRestart(t *testing.T, transportCapability bool) {
 	output, err := command().CombinedOutput()
 	require.Error(t, err)
 	require.Contains(t, string(output), "checkpoint")
+	if transportCapability {
+		conflict, conflictState := contradictoryManagedPolicy(t, ledger, binary, []string{"start"}, fixture, genesis, latestConfig)
+		environment = append(environment, conflict...)
+		verifyManagedOrdererPolicyConflict(t, command(), client, url, "127.0.0.1:"+mainPort, baseline,
+			fixture, latestConfig, conflictState, ordererServer.Certificate[0])
+	}
 }
 
 func updateViaManagedAdmin(t *testing.T, client *http.Client, url string, env *cb.Envelope) {
@@ -320,6 +395,104 @@ func managedDeliver(t *testing.T, client ab.AtomicBroadcastClient, fixture testf
 	return nil, nil
 }
 
+func verifyManagedPeerDiscoveryAndEvents(t *testing.T, conn *grpc.ClientConn, fixture testfixture.Fixture, creator, clientCertificate, serverCertificate []byte) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	channel := testfixture.ChannelID
+	tlsHash := sha256.Sum256(clientCertificate)
+	payload := protoutil.MarshalOrPanic(&discoverypb.Request{
+		Authentication: &discoverypb.AuthInfo{ClientIdentity: creator, ClientTlsCertHash: tlsHash[:]},
+		Queries: []*discoverypb.Query{{
+			Channel: channel,
+			Query:   &discoverypb.Query_ConfigQuery{ConfigQuery: &discoverypb.ConfigQuery{}},
+		}},
+	})
+	signature, err := fixture.Fabric.Sign(payload)
+	require.NoError(t, err)
+	var discoveryTransport grpcpeer.Peer
+	response, err := discoverypb.NewDiscoveryClient(conn).Discover(ctx, &discoverypb.SignedRequest{
+		Payload: payload, Signature: signature,
+	}, grpc.Peer(&discoveryTransport))
+	require.NoError(t, err)
+	require.Len(t, response.GetResults(), 1)
+	require.Nil(t, response.GetResults()[0].GetError())
+	require.NotEmpty(t, response.GetResults()[0].GetConfigResult().GetMsps())
+	verifyManagedRPCTransport(t, "Discovery", &discoveryTransport, serverCertificate)
+
+	genesis := &ab.SeekPosition{Type: &ab.SeekPosition_Specified{Specified: &ab.SeekSpecified{Number: 0}}}
+	seek, err := protoutil.CreateSignedEnvelopeWithTLSBinding(cb.HeaderType_DELIVER_SEEK_INFO, channel, fixture.Fabric,
+		&ab.SeekInfo{Start: genesis, Stop: genesis, Behavior: ab.SeekInfo_FAIL_IF_NOT_READY}, 0, 0, tlsHash[:])
+	require.NoError(t, err)
+	client := peerpb.NewDeliverClient(conn)
+	type stream = grpc.BidiStreamingClient[cb.Envelope, peerpb.DeliverResponse]
+	for _, test := range []struct {
+		method string
+		open   func(context.Context, ...grpc.CallOption) (stream, error)
+		header func(*peerpb.DeliverResponse) *cb.BlockHeader
+	}{
+		{"Deliver", client.Deliver, func(event *peerpb.DeliverResponse) *cb.BlockHeader {
+			return event.GetBlock().GetHeader()
+		}},
+		{"DeliverFiltered", client.DeliverFiltered, func(event *peerpb.DeliverResponse) *cb.BlockHeader {
+			filtered := event.GetFilteredBlock()
+			require.NotNil(t, filtered)
+			require.Equal(t, channel, filtered.GetChannelId())
+			return &cb.BlockHeader{Number: filtered.GetNumber()}
+		}},
+		{"DeliverWithPrivateData", client.DeliverWithPrivateData, func(event *peerpb.DeliverResponse) *cb.BlockHeader {
+			return event.GetBlockAndPrivateData().GetBlock().GetHeader()
+		}},
+	} {
+		deliver, err := test.open(ctx)
+		require.NoError(t, err, "%s", test.method)
+		require.NoError(t, deliver.Send(seek))
+		require.NoError(t, deliver.CloseSend())
+		event, err := deliver.Recv()
+		require.NoError(t, err)
+		header := test.header(event)
+		require.NotNil(t, header, "%s returned %s", test.method, event.GetStatus())
+		require.Zero(t, header.GetNumber())
+		transport, ok := grpcpeer.FromContext(deliver.Context())
+		require.True(t, ok)
+		verifyManagedRPCTransport(t, test.method, transport, serverCertificate)
+		completion, err := deliver.Recv()
+		require.NoError(t, err)
+		require.Equal(t, cb.Status_SUCCESS, completion.GetStatus())
+	}
+}
+
+func verifyManagedRPCTransport(t *testing.T, method string, transport *grpcpeer.Peer, serverCertificate []byte) {
+	t.Helper()
+	info, ok := transport.AuthInfo.(credentials.TLSInfo)
+	require.True(t, ok, "%s did not use TLS", method)
+	verifyManagedTLSState(t, fmt.Sprintf("%s endpoint=%s", method, transport.Addr), &info.State, serverCertificate)
+}
+
+func verifyManagedTLSState(t *testing.T, operation string, state *tls.ConnectionState, serverCertificate []byte) {
+	t.Helper()
+	require.NotNil(t, state)
+	require.Equal(t, uint16(tls.VersionTLS13), state.Version)
+	require.Equal(t, tls.X25519MLKEM768, state.CurveID)
+	require.False(t, state.DidResume)
+	require.NotEmpty(t, state.VerifiedChains)
+	leaf := state.VerifiedChains[0][0]
+	if serverCertificate != nil {
+		require.Equal(t, serverCertificate, leaf.Raw)
+	}
+	require.NoError(t, pqtransport.CheckIdentity(leaf))
+	t.Logf("%s leaf=%x verified=ML-DSA-65 version=0x304 group=X25519MLKEM768 resumed=false", operation, sha256.Sum256(leaf.Raw))
+}
+
+func verifyManagedCLIHandshake(t *testing.T, operation, endpoint string, serverCertificate []byte, output string) {
+	t.Helper()
+	evidence := fmt.Sprintf("Verified client-side TLS peer remote=%s leaf=%x version=0x304 group=X25519MLKEM768 resumed=false",
+		endpoint, sha256.Sum256(serverCertificate))
+	require.Contains(t, output, evidence)
+	t.Logf("%s %s", operation, evidence)
+}
+
 func unusedPort(t *testing.T) string {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -331,6 +504,10 @@ func unusedPort(t *testing.T) string {
 }
 
 func managedEvidence(t *testing.T, root, state, ledger, binary string, args []string, fixture testfixture.Fixture, store *activation.Store) []string {
+	return managedEvidenceForNode(t, root, state, ledger, binary, args, fixture, store, testfixture.Node)
+}
+
+func managedEvidenceForNode(t *testing.T, root, state, ledger, binary string, args []string, fixture testfixture.Fixture, store *activation.Store, node string) []string {
 	t.Helper()
 	write := func(name string, data []byte) string {
 		path := filepath.Join(root, name)
@@ -340,7 +517,7 @@ func managedEvidence(t *testing.T, root, state, ledger, binary string, args []st
 	signer := fixture.Channel(store, activation.Ledger{}).Signer.Bytes()
 	digest := sha256.Sum256(signer)
 	manifest := enrollment.Manifest{
-		Network: testfixture.Network, Node: testfixture.Node, Mode: enrollment.Protected, Generation: 1,
+		Network: testfixture.Network, Node: node, Mode: enrollment.Protected, Generation: 1,
 		Executable: binary, Arguments: args, Profile: pqtransport.ProfileV1,
 		StateDir: state, LedgerDir: ledger, PolicySigner: write("policy.pub", signer),
 		PolicySignerDigest: hex.EncodeToString(digest[:]),
@@ -431,14 +608,18 @@ func testManagedPeerRestart(t *testing.T, transportCapability bool) {
 		RootCAs: certPool, Certificates: []tls.Certificate{cert}, ServerName: "127.0.0.1",
 		MinVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768},
 	}
-	peerCLI := func(args ...string) string {
+	peerCLIResult := func(args ...string) (string, error) {
 		ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, binary, args...)
-		cmd.Env = env
+		cmd.Env = append(env[:len(env):len(env)], "FABRIC_LOGGING_SPEC=comm.tls=debug:info", pqtls.ProfileEnv+"="+pqtls.ProfileV1)
 		output, err := cmd.CombinedOutput()
+		return string(output), err
+	}
+	peerCLI := func(args ...string) string {
+		output, err := peerCLIResult(args...)
 		require.NoError(t, err, "%s", output)
-		return string(output)
+		return output
 	}
 	command := func() *exec.Cmd {
 		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestPQ40EManagedOrdererRestart$")
@@ -483,9 +664,17 @@ func testManagedPeerRestart(t *testing.T, transportCapability bool) {
 		require.NoError(t, channel.Recover(true))
 		return channel
 	}
+	for _, setting := range []string{"CORE_PEER_TLS_ENABLED=false", "CORE_PEER_TLS_CLIENTAUTHREQUIRED=false"} {
+		requireManagedStartupRejected(t, command(), setting, "requires mutual TLS and authenticated chaincode registration")
+	}
 	requireManagedStartupRejected(t, command(), "CORE_OPERATIONS_TLS_ENABLED=false", "protected HTTP listener requires TLS")
 	requireManagedStartupRejected(t, command(), "CORE_PEER_PROFILE_ENABLED=true", "forbids the profiling listener")
-	for attempt := range 3 {
+	attempts := 3
+	var conflictState string
+	if transportCapability {
+		attempts++
+	}
+	for attempt := range attempts {
 		cmd := command()
 		log, err := os.CreateTemp(root, "peer-*.log")
 		require.NoError(t, err)
@@ -509,9 +698,16 @@ func testManagedPeerRestart(t *testing.T, transportCapability bool) {
 			defer conn.Close()
 			return conn.ConnectionState().CurveID == tls.X25519MLKEM768
 		}, 15*time.Second, 100*time.Millisecond)
+		if transportCapability && attempt < 2 {
+			verifyManagedListenerDisablesTickets(t, peerAddress, tlsConfig)
+			verifyManagedPeerTLSNegatives(t, peerAddress, tlsConfig, rootCA)
+		}
 		verifyManagedOperations(t, operationsAddress, tlsConfig)
 		if attempt == 0 {
-			peerCLI("channel", "join", "-b", genesisPath)
+			output, joinErr := peerCLIResult("channel", "join", "-b", genesisPath)
+			require.NoError(t, joinErr, "channel join response: %s", output)
+			serverCert := mustManagedKeyPair(t, serverKey)
+			verifyManagedCLIHandshake(t, "peer channel join", peerAddress, serverCert.Certificate[0], output)
 		}
 		conn, err := grpc.NewClient(peerAddress, grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig.Clone())))
 		require.NoError(t, err)
@@ -524,6 +720,25 @@ func testManagedPeerRestart(t *testing.T, transportCapability bool) {
 			info := &cb.BlockchainInfo{}
 			require.NoError(t, proto.Unmarshal(result.GetPayload(), info))
 			require.Equal(t, uint64(1), info.GetHeight())
+			serverCert := mustManagedKeyPair(t, serverKey)
+			verifyManagedPeerDiscoveryAndEvents(t, conn, fixture, creator, cert.Certificate[0], serverCert.Certificate[0])
+			if discover := os.Getenv("PQ40B2_MANAGED_DISCOVER"); transportCapability && discover != "" {
+				ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+				defer cancel()
+				cmd := exec.CommandContext(ctx, discover, "--MSP=SampleOrg",
+					"--userCert="+filepath.Join(configtest.GetDevMspDir(), "signcerts", "peer.pem"),
+					"--userKey="+filepath.Join(configtest.GetDevMspDir(), "keystore", "key.pem"),
+					"--peerTLSCA="+caFile, "--tlsCert="+filepath.Join(root, "client.crt"), "--tlsKey="+filepath.Join(root, "client.key"),
+					"config", "--server="+peerAddress, "--channel="+testfixture.ChannelID)
+				cmd.Env = append(os.Environ(), "FABRIC_LOGGING_SPEC=comm.tls=debug:info", pqtls.ProfileEnv+"="+pqtls.ProfileV1)
+				var output, trace bytes.Buffer
+				cmd.Stdout, cmd.Stderr = &output, &trace
+				require.NoError(t, cmd.Run(), "%s", trace.String())
+				var discovered discoverypb.ConfigResult
+				require.NoError(t, json.Unmarshal(output.Bytes(), &discovered))
+				require.Contains(t, discovered.GetMsps(), "SampleOrg")
+				verifyManagedCLIHandshake(t, "discover config", peerAddress, serverCert.Certificate[0], trace.String())
+			}
 			result = query(endorser, "cscc", cscc.GetChannelConfig, "")
 			require.Equal(t, int32(200), result.GetStatus(), result.GetMessage())
 			config := &cb.Config{}
@@ -548,6 +763,22 @@ func testManagedPeerRestart(t *testing.T, transportCapability bool) {
 			result = query(endorser, "qscc", qscc.GetChainInfo, "")
 			require.Equal(t, int32(503), result.GetStatus(), result.GetMessage())
 			require.Empty(t, result.GetPayload())
+			if attempt == 3 {
+				verifyManagedPolicyConflict(t, conflictState, log.Name())
+				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+				defer cancel()
+				stream, err := peerpb.NewDeliverClient(conn).Deliver(ctx)
+				require.NoError(t, err)
+				hash := sha256.Sum256(cert.Certificate[0])
+				require.NoError(t, stream.Send(managedConflictSeek(t, fixture, hash[:])))
+				rejected, err := stream.Recv()
+				require.NoError(t, err)
+				require.Equal(t, cb.Status_NOT_FOUND, rejected.GetStatus())
+				require.Nil(t, rejected.GetBlock())
+				remote, ok := grpcpeer.FromContext(stream.Context())
+				require.True(t, ok)
+				verifyManagedRPCTransport(t, "conflicting policy peer Deliver refusal", remote, mustManagedKeyPair(t, serverKey).Certificate[0])
+			}
 		}
 		signal := syscall.SIGTERM
 		if attempt == 0 {
@@ -566,6 +797,22 @@ func testManagedPeerRestart(t *testing.T, transportCapability bool) {
 		}
 		switch attempt {
 		case 0:
+			if transportCapability {
+				previousServer := mustManagedKeyPair(t, serverKey)
+				serverKey, err = rootCA.NewServerCertKeyPair("127.0.0.1")
+				require.NoError(t, err)
+				replacementClient, err := rootCA.NewClientCertKeyPair()
+				require.NoError(t, err)
+				replacementServer := mustManagedKeyPair(t, serverKey)
+				require.NotEqual(t, previousServer.Certificate[0], replacementServer.Certificate[0])
+				require.NotEqual(t, cert.Certificate[0], mustManagedKeyPair(t, replacementClient).Certificate[0])
+				write("peer.crt", serverKey.Cert)
+				write("peer.key", serverKey.Key)
+				write("client.crt", replacementClient.Cert)
+				write("client.key", replacementClient.Key)
+				t.Logf("staged replacement managed peer server=%x client=%x for authenticated restart",
+					sha256.Sum256(replacementServer.Certificate[0]), sha256.Sum256(mustManagedKeyPair(t, replacementClient).Certificate[0]))
+			}
 			channel := prepareTransition()
 			approval := fixture.Authorize(t, 1, base, candidate.GetConfig())
 			require.ErrorIs(t, channel.Apply(nextBlock, approval, func() error { return interrupt }), interrupt)
@@ -583,6 +830,10 @@ func testManagedPeerRestart(t *testing.T, transportCapability bool) {
 				return nil
 			})
 			require.ErrorContains(t, err, "load operator approval")
+		case 2:
+			if transportCapability {
+				evidence, conflictState = contradictoryManagedPolicy(t, ledgerRoot, binary, []string{"node", "start"}, fixture, genesis, base)
+			}
 		}
 	}
 }
@@ -604,8 +855,7 @@ func verifyManagedOperations(t *testing.T, address string, config *tls.Config) {
 	require.NoError(t, err)
 	defer response.Body.Close()
 	require.Equal(t, http.StatusOK, response.StatusCode)
-	require.Equal(t, uint16(tls.VersionTLS13), response.TLS.Version)
-	require.Equal(t, tls.X25519MLKEM768, response.TLS.CurveID)
+	verifyManagedTLSState(t, "operations GET "+url, response.TLS, nil)
 	for _, tc := range []struct {
 		name   string
 		change func(*tls.Config)

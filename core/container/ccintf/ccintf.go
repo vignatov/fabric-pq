@@ -30,6 +30,7 @@ type TLSConfig struct {
 	ClientCert []byte
 	ClientKey  []byte
 	RootCert   []byte
+	Profile    string
 }
 
 // ChaincodeServerInfo provides chaincode connection information

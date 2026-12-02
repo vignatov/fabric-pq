@@ -20,8 +20,12 @@ import (
 	ab "github.com/hyperledger/fabric-protos-go-apiv2/orderer"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
 	"github.com/hyperledger/fabric/core/aclmgmt/resources"
+	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
 	"github.com/hyperledger/fabric/protoutil"
+	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	grpcpeer "google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
@@ -248,6 +252,17 @@ func (gs *Server) broadcast(ctx context.Context, orderer *orderer, txn *common.E
 		return nil, err
 	}
 
+	if response.GetStatus() == common.Status_SUCCESS && logger.IsEnabledFor(zap.DebugLevel) {
+		if streamCtx := broadcast.Context(); streamCtx != nil {
+			if remote, ok := grpcpeer.FromContext(streamCtx); ok {
+				if info, ok := remote.AuthInfo.(credentials.TLSInfo); ok && len(info.State.VerifiedChains) > 0 &&
+					len(info.State.VerifiedChains[0]) > 0 && pqtransport.CheckIdentity(info.State.VerifiedChains[0][0]) == nil {
+					logger.Debugf("Gateway submit RPC tls endpoint=%s local=%v verified=ML-DSA-65 version=%#x group=%v resumed=%t",
+						remote.Addr, remote.LocalAddr, info.State.Version, info.State.CurveID, info.State.DidResume)
+				}
+			}
+		}
+	}
 	return response, nil
 }
 

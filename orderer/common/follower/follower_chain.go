@@ -602,6 +602,14 @@ func (c *Chain) pullUntilTarget(targetHeight uint64, updateEndpoints bool) (uint
 				}
 			}
 
+			var handoff func() error
+			if protoutil.IsConfigBlock(nextBlock) && c.options.Activation == nil && c.options.BaselineConfigStarting != nil {
+				var err error
+				handoff, err = c.options.BaselineConfigStarting(nextBlock)
+				if err != nil {
+					return n, errors.WithMessage(err, "failed to start baseline configuration handoff")
+				}
+			}
 			actualPrevHash = protoutil.BlockHeaderHash(nextBlock.GetHeader())
 			if err := c.appendBlock(nextBlock); err != nil {
 				return n, errors.WithMessagef(err, "failed to append block %d to the ledger", nextBlock.GetHeader().GetNumber())
@@ -619,6 +627,16 @@ func (c *Chain) pullUntilTarget(targetHeight uint64, updateEndpoints bool) (uint
 						return n, errors.WithMessagef(err, "failed to extract endpoints from last config,  block number: %d", nextBlock.GetHeader().GetNumber())
 					}
 					c.blockPuller.UpdateEndpoints(endpoints)
+				}
+				if handoff != nil {
+					if err := handoff(); err != nil {
+						return n, errors.WithMessage(err, "failed to complete baseline configuration handoff")
+					}
+				}
+				if c.options.Activation == nil && c.options.BaselineConfigCommitted != nil {
+					if err := c.options.BaselineConfigCommitted(nextBlock); err != nil {
+						return n, errors.WithMessage(err, "failed to hand off committed baseline configuration")
+					}
 				}
 			}
 		}

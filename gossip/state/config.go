@@ -24,16 +24,17 @@ const (
 )
 
 type StateConfig struct {
-	StateCheckInterval   time.Duration
-	StateResponseTimeout time.Duration
-	StateBatchSize       uint64
-	StateMaxRetries      int
-	StateBlockBufferSize int
-	StateChannelSize     int
-	StateEnabled         bool
-	UseLeaderElection    bool
-	OrgLeader            bool
-	AcquireAdmission     protoext.ChannelAdmission
+	StateCheckInterval     time.Duration
+	StateResponseTimeout   time.Duration
+	StateBatchSize         uint64
+	StateMaxRetries        int
+	StateBlockBufferSize   int
+	StateChannelSize       int
+	StateEnabled           bool
+	UseLeaderElection      bool
+	OrgLeader              bool
+	AcquireAdmission       protoext.ChannelAdmission
+	AcquireCommitAdmission protoext.ChannelAdmission
 }
 
 func GlobalConfig() *StateConfig {

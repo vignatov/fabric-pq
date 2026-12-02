@@ -8,6 +8,8 @@ package comm
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/tls"
 	"sync"
 	"sync/atomic"
 
@@ -17,8 +19,12 @@ import (
 	"github.com/hyperledger/fabric/gossip/protoext"
 	"github.com/hyperledger/fabric/gossip/util"
 	fabriccomm "github.com/hyperledger/fabric/internal/pkg/comm"
+	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
 	"github.com/pkg/errors"
+	"go.uber.org/zap"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/peer"
 	goproto "google.golang.org/protobuf/proto"
 )
 
@@ -33,19 +39,25 @@ const (
 
 var errConnClosed = errors.New("connection closed")
 
+var transportLogger = util.GetLogger(util.CommLogger+".transport", "")
+
 type connFactory interface {
 	createConnection(endpoint string, pkiID common.PKIidType) (*connection, error)
 }
 
 type connectionStore struct {
-	config       ConnConfig
-	logger       util.Logger            // logger
-	isClosing    bool                   // whether this connection store is shutting down
-	shutdownOnce sync.Once              // ensure shutdown is only called once per connectionStore
-	connFactory  connFactory            // creates a connection to remote peer
-	sync.RWMutex                        // synchronize access to shared variables
-	pki2Conn     map[string]*connection // mapping between pkiID to connections
-	metrics      *metrics.CommMetrics
+	config           ConnConfig
+	logger           util.Logger     // logger
+	isClosing        bool            // whether this connection store is shutting down
+	fenced           bool            // transport publication prevents new acquisitions
+	generation       uint64          // invalidates dials and inbound authentication
+	generationCtx    context.Context // cancels direct operations from retired generations
+	cancelGeneration context.CancelFunc
+	shutdownOnce     sync.Once              // ensure shutdown is only called once per connectionStore
+	connFactory      connFactory            // creates a connection to remote peer
+	sync.RWMutex                            // synchronize access to shared variables
+	pki2Conn         map[string]*connection // mapping between pkiID to connections
+	metrics          *metrics.CommMetrics
 	// deadCharged tracks removed connections whose delivered charges are still
 	// counted against the shared budget until consumed downstream.
 	deadCharged      map[*connection]struct{}
@@ -54,6 +66,7 @@ type connectionStore struct {
 }
 
 func newConnStore(connFactory connFactory, logger util.Logger, config ConnConfig, metrics *metrics.CommMetrics) *connectionStore {
+	ctx, cancel := context.WithCancel(context.Background())
 	return &connectionStore{
 		connFactory:      connFactory,
 		isClosing:        false,
@@ -63,6 +76,8 @@ func newConnStore(connFactory connFactory, logger util.Logger, config ConnConfig
 		logger:           logger,
 		config:           config,
 		metrics:          metrics,
+		generationCtx:    ctx,
+		cancelGeneration: cancel,
 	}
 }
 
@@ -107,10 +122,15 @@ func (cs *connectionStore) removeDrainedConn(conn *connection) {
 func (cs *connectionStore) getConnection(peer *RemotePeer) (*connection, error) {
 	cs.RLock()
 	isClosing := cs.isClosing
+	generation := cs.generation
+	fenced := cs.fenced
 	cs.RUnlock()
 
 	if isClosing {
 		return nil, errors.Errorf("conn store is closing")
+	}
+	if fenced {
+		return nil, errors.New("gossip connection acquisition fenced during trust publication")
 	}
 
 	pkiID := peer.PKIID
@@ -127,6 +147,11 @@ func (cs *connectionStore) getConnection(peer *RemotePeer) (*connection, error) 
 	destinationLock.Lock()
 
 	cs.RLock()
+	if cs.isClosing || cs.fenced || cs.generation != generation {
+		cs.RUnlock()
+		destinationLock.Unlock()
+		return nil, errors.New("gossip connection acquisition fenced during trust publication")
+	}
 	conn, exists := cs.pki2Conn[string(pkiID)]
 	if exists {
 		cs.RUnlock()
@@ -135,6 +160,7 @@ func (cs *connectionStore) getConnection(peer *RemotePeer) (*connection, error) 
 	}
 	cs.RUnlock()
 
+	transportLogger.Debugf("Gossip cache dial started endpoint=%s generation=%d", endpoint, generation)
 	createdConnection, err := cs.connFactory.createConnection(endpoint, pkiID)
 	if err == nil {
 		cs.logger.Debugf("Created new connection to %s, %s", endpoint, pkiID)
@@ -142,15 +168,21 @@ func (cs *connectionStore) getConnection(peer *RemotePeer) (*connection, error) 
 
 	destinationLock.Unlock()
 
-	cs.RLock()
-	isClosing = cs.isClosing
-	cs.RUnlock()
-	if isClosing {
-		return nil, errors.Errorf("conn store is closing")
-	}
-
 	cs.Lock()
-	delete(cs.destinationLocks, string(pkiID))
+	if cs.destinationLocks[string(pkiID)] == destinationLock {
+		delete(cs.destinationLocks, string(pkiID))
+	}
+	if cs.isClosing || cs.fenced || cs.generation != generation {
+		stale := cs.generation != generation
+		cs.Unlock()
+		if createdConnection != nil {
+			if stale {
+				createdConnection.logStrictTransport("stale-dial")
+			}
+			createdConnection.close()
+		}
+		return nil, errors.New("gossip connection acquisition fenced during trust publication")
+	}
 	defer cs.Unlock()
 
 	// check again, maybe someone connected to us during the connection creation?
@@ -184,10 +216,47 @@ func (cs *connectionStore) getConnection(peer *RemotePeer) (*connection, error) 
 	cs.pki2Conn[string(createdConnection.pkiID)] = conn
 	conn.evictFromStore = func() { cs.evictConn(conn) }
 	conn.store = cs
+	conn.logStrictTransport("cached")
 
 	go conn.serviceConnection()
 
 	return conn, nil
+}
+
+// fenceAndRetire prevents connection acquisition and retires the shared pool.
+// Its caller must close protected admission before fencing, publish committed
+// trust while fenced, and release only after publication succeeds.
+func (cs *connectionStore) fenceAndRetire() (func(), error) {
+	cs.Lock()
+	if cs.isClosing || cs.fenced {
+		cs.Unlock()
+		return nil, errors.New("gossip connection store unavailable for fencing")
+	}
+	cs.fenced = true
+	cs.generation++
+	cs.cancelGeneration()
+	retired := make([]*connection, 0, len(cs.pki2Conn))
+	for _, conn := range cs.pki2Conn {
+		cs.retireChargedConn(conn)
+		retired = append(retired, conn)
+	}
+	clear(cs.pki2Conn)
+	cs.Unlock()
+	for _, conn := range retired {
+		conn.close()
+	}
+	transportLogger.Debugf("Gossip transport fence applied cached=%d", len(retired))
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			cs.Lock()
+			if !cs.isClosing {
+				cs.generationCtx, cs.cancelGeneration = context.WithCancel(context.Background())
+				cs.fenced = false
+			}
+			cs.Unlock()
+		})
+	}, nil
 }
 
 func (cs *connectionStore) connNum() int {
@@ -200,6 +269,7 @@ func (cs *connectionStore) shutdown() {
 	cs.shutdownOnce.Do(func() {
 		cs.Lock()
 		cs.isClosing = true
+		cs.cancelGeneration()
 
 		for _, conn := range cs.pki2Conn {
 			conn.close()
@@ -215,8 +285,58 @@ func (cs *connectionStore) shutdown() {
 func (cs *connectionStore) onConnected(serverStream proto.Gossip_GossipStreamServer,
 	connInfo *protoext.ConnectionInfo, metrics *metrics.CommMetrics,
 ) *connection {
+	generation, err := cs.connectionGeneration()
+	if err != nil {
+		return nil
+	}
+	conn, _ := cs.onConnectedAtGeneration(serverStream, connInfo, metrics, generation)
+	return conn
+}
+
+func (cs *connectionStore) connectionGeneration() (uint64, error) {
+	cs.RLock()
+	defer cs.RUnlock()
+	if cs.isClosing || cs.fenced {
+		return 0, errors.New("gossip connection store unavailable during trust publication")
+	}
+	return cs.generation, nil
+}
+
+func (cs *connectionStore) directOperationGeneration() (uint64, context.Context, error) {
+	cs.RLock()
+	defer cs.RUnlock()
+	if cs.isClosing || cs.fenced {
+		return 0, nil, errors.New("gossip connection store unavailable during trust publication")
+	}
+	return cs.generation, cs.generationCtx, nil
+}
+
+func (cs *connectionStore) checkConnectionGeneration(generation uint64) error {
+	current, err := cs.connectionGeneration()
+	if err != nil {
+		return err
+	}
+	if current != generation {
+		return errors.New("gossip connection operation crossed a trust publication")
+	}
+	return nil
+}
+
+func (cs *connectionStore) directOperationError(generation uint64, err error) error {
+	if generationErr := cs.checkConnectionGeneration(generation); generationErr != nil {
+		return generationErr
+	}
+	return err
+}
+
+func (cs *connectionStore) onConnectedAtGeneration(serverStream proto.Gossip_GossipStreamServer,
+	connInfo *protoext.ConnectionInfo, metrics *metrics.CommMetrics, generation uint64,
+) (*connection, error) {
 	cs.Lock()
 	defer cs.Unlock()
+	if cs.isClosing || cs.fenced || cs.generation != generation {
+		return nil, errors.New("gossip stream authentication crossed a trust publication")
+	}
 
 	if c, exists := cs.pki2Conn[string(connInfo.ID)]; exists {
 		c.close()
@@ -230,7 +350,8 @@ func (cs *connectionStore) onConnected(serverStream proto.Gossip_GossipStreamSer
 	cs.pki2Conn[string(connInfo.ID)] = conn
 	conn.evictFromStore = func() { cs.evictConn(conn) }
 	conn.store = cs
-	return conn
+	conn.logStrictTransport("cached")
+	return conn, nil
 }
 
 func (cs *connectionStore) closeConnByPKIid(pkiID common.PKIidType) {
@@ -437,6 +558,33 @@ type connection struct {
 	stopOnce     sync.Once          // once to ensure close is called only once
 }
 
+// logStrictTransport identifies an authenticated gossip stream at the cache
+// boundary without logging its gossip identity or messages.
+func (conn *connection) logStrictTransport(event string) {
+	if !transportLogger.IsEnabledFor(zap.DebugLevel) || conn.gossipStream == nil {
+		return
+	}
+	ctx := conn.gossipStream.Context()
+	if ctx == nil {
+		return
+	}
+	remote, ok := peer.FromContext(ctx)
+	if !ok {
+		return
+	}
+	info, ok := remote.AuthInfo.(credentials.TLSInfo)
+	if !ok || len(info.State.VerifiedChains) == 0 || len(info.State.VerifiedChains[0]) == 0 {
+		return
+	}
+	state := info.State
+	leaf := state.VerifiedChains[0][0]
+	if state.Version != tls.VersionTLS13 || state.CurveID != tls.X25519MLKEM768 || state.DidResume || pqtransport.CheckIdentity(leaf) != nil {
+		return
+	}
+	transportLogger.Debugf("Gossip transport event=%s local=%v remote=%v leaf=%x verified=ML-DSA-65 version=%#x group=%v resumed=%t",
+		event, remote.LocalAddr, remote.Addr, sha256.Sum256(leaf.Raw), state.Version, state.CurveID, state.DidResume)
+}
+
 func (conn *connection) close() {
 	conn.stopOnce.Do(func() {
 		close(conn.stopChan)
@@ -454,6 +602,7 @@ func (conn *connection) close() {
 		if conn.cancel != nil {
 			conn.cancel()
 		}
+		conn.logStrictTransport("closed")
 	})
 }
 
@@ -497,6 +646,9 @@ func (conn *connection) sendProtectedReply(msg *protoext.SignedGossipMessage, ge
 		return
 	}
 	reply := &protectedReply{generation: generation, done: make(chan struct{})}
+	if msg.GetStateResponse() != nil {
+		reply.stateResponseNonce = msg.GetNonce()
+	}
 	stopWake := context.AfterFunc(generation, func() {
 		conn.sendMu.Lock()
 		conn.sendCond.Broadcast()
@@ -537,6 +689,9 @@ enqueue:
 	}
 	// An admitted write has started. Closing the connection unblocks the
 	// client stream or causes the server RPC to return and release its writer.
+	if generation.Err() != nil && reply.stateResponseNonce != 0 {
+		transportLogger.Debugf("Protected gossip state reply nonce=%d canceled during write", reply.stateResponseNonce)
+	}
 	conn.close()
 	fabriccomm.AbortProtectedConnection(conn.gossipStream.Context())
 	<-reply.done
@@ -626,7 +781,13 @@ func (conn *connection) writeToStream() {
 				}
 				var err error
 				if reply.generation.Err() == nil {
+					if reply.stateResponseNonce != 0 {
+						transportLogger.Debugf("Protected gossip state reply nonce=%d writing", reply.stateResponseNonce)
+					}
 					err = stream.Send(m.envelope)
+					if reply.stateResponseNonce != 0 {
+						transportLogger.Debugf("Protected gossip state reply nonce=%d write finished", reply.stateResponseNonce)
+					}
 					if err == nil {
 						conn.metrics.SentMessages.Add(1)
 					}
@@ -767,9 +928,10 @@ const (
 )
 
 type protectedReply struct {
-	generation context.Context
-	state      atomic.Uint32
-	done       chan struct{}
+	stateResponseNonce uint64
+	generation         context.Context
+	state              atomic.Uint32
+	done               chan struct{}
 }
 
 //go:generate mockery -dir . -name MockStream -case underscore -output mocks/

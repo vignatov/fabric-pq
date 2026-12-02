@@ -9,6 +9,7 @@ package comm
 import (
 	"time"
 
+	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
 	"github.com/hyperledger/fabric/common/crypto/tlsgen"
 	"github.com/hyperledger/fabric/common/util"
 	"github.com/hyperledger/fabric/internal/pkg/comm"
@@ -30,15 +31,32 @@ func NewClient(conf Config) (*Client, error) {
 	if conf.Timeout == time.Duration(0) {
 		conf.Timeout = defaultTimeout
 	}
+	strict, err := pqtls.RequiredByEnvironment()
+	if err != nil {
+		return nil, err
+	}
+	if strict && (conf.PeerCACertPath == "" || conf.KeyPath == "" || conf.CertPath == "") {
+		return nil, errors.New("strict TLS requires configured server roots, client certificate and key")
+	}
 	sop, err := conf.ToSecureOptions(newSelfSignedTLSCert)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
+	sop.RequireStrictTLS = strict
 	cc := comm.ClientConfig{
 		SecOpts:     sop,
 		DialTimeout: conf.Timeout,
 	}
-	return &Client{config: cc, TLSCertHash: util.ComputeSHA256(sop.Certificate)}, nil
+	tlsCertHash := util.ComputeSHA256(nil)
+	if sop.RequireClientCert {
+		certificate, err := sop.ClientCertificate()
+		if err != nil {
+			return nil, errors.WithStack(err)
+		}
+		// Discovery binds requests to the wire certificate, which is DER encoded.
+		tlsCertHash = util.ComputeSHA256(certificate.Certificate[0])
+	}
+	return &Client{config: cc, TLSCertHash: tlsCertHash}, nil
 }
 
 // NewDialer creates a new dialer from the given endpoint

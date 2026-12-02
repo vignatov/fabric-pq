@@ -49,6 +49,9 @@ type registry struct {
 	channelInitialized map[string]bool
 	configLock         sync.RWMutex
 	ordererConfigLock  sync.Mutex
+	// Writes hold both cache locks. Readers hold the lock for their cache.
+	tlsFenced          bool
+	tlsGeneration      uint64
 	ordererPublishLock sync.Mutex
 	channelOrderers    sync.Map // channel (string) -> orderer addresses (endpointConfig)
 	systemChaincodes   scc.BuiltinSCCs
@@ -362,10 +365,11 @@ func (reg *registry) orderers(channel string) ([]*orderer, int, error) {
 	for _, ep := range ordererEndpoints {
 		key := cacheKey(channel, ep)
 		reg.ordererConfigLock.Lock()
-		if !reg.ordererKeyCurrent(key) {
+		if reg.tlsFenced || !reg.ordererKeyCurrent(key) {
 			reg.ordererConfigLock.Unlock()
 			return nil, 0, errors.New("channel orderer configuration changed during lookup")
 		}
+		generation := reg.tlsGeneration
 		entry, exists := reg.broadcastClients.Load(key)
 		reg.ordererConfigLock.Unlock()
 		if !exists {
@@ -378,7 +382,7 @@ func (reg *registry) orderers(channel string) ([]*orderer, int, error) {
 			}
 			var loaded bool
 			reg.ordererConfigLock.Lock()
-			if !reg.ordererKeyCurrent(key) {
+			if reg.tlsFenced || generation != reg.tlsGeneration || !reg.ordererKeyCurrent(key) {
 				reg.ordererConfigLock.Unlock()
 				_ = client.closeConnection()
 				return nil, 0, errors.New("channel orderer configuration changed during connection setup")
@@ -407,6 +411,9 @@ func (reg *registry) lookupEndorser(endpoint string, pkiID gossipcommon.PKIidTyp
 		reg.configLock.RLock()
 		defer reg.configLock.RUnlock()
 
+		if reg.tlsFenced {
+			return nil, false
+		}
 		// find the endorser in the registry for this endpoint
 		if reg.isLocalEndorserID(pkiID) {
 			logger.Debugw("Found local endorser", "pkiID", pkiID)
@@ -449,6 +456,9 @@ func (reg *registry) connectChannelPeers(channel string, force bool) error {
 	reg.configLock.Lock() // take a write lock to populate the registry maps
 	defer reg.configLock.Unlock()
 
+	if reg.tlsFenced {
+		return errors.New("Gateway TLS publication in progress")
+	}
 	if !force && reg.channelInitialized[channel] {
 		return nil
 	}
@@ -554,7 +564,10 @@ func (reg *registry) prepareProtectedConfigUpdate(bundle *channelconfig.Bundle) 
 			if err := reg.retireChannelEndorsers(channel); err != nil {
 				return err
 			}
-			return reg.retireStaleOrderers(channel, orderers)
+			// A protected generation can change even if the endpoint and its
+			// advertised roots do not. No old-generation connection is reusable
+			// solely because its cache key still matches.
+			return reg.retireStaleOrderers(channel, nil)
 		},
 		Publish: func() {
 			reg.ordererConfigLock.Lock()
@@ -566,16 +579,23 @@ func (reg *registry) prepareProtectedConfigUpdate(bundle *channelconfig.Bundle) 
 
 func (reg *registry) retireChannelEndorsers(channel string) error {
 	reg.configLock.Lock()
-	defer reg.configLock.Unlock()
 	delete(reg.channelInitialized, channel)
+	retired := make(map[string]*endorser)
 	for key, client := range reg.remoteEndorsers {
-		if client.channel != channel {
-			continue
+		if client.channel == channel {
+			retired[key] = client
 		}
+	}
+	reg.configLock.Unlock()
+	for key, client := range retired {
 		if err := client.closeConnection(); err != nil {
 			return errors.Wrap(err, "retire protected endorser connection")
 		}
-		delete(reg.remoteEndorsers, key)
+		reg.configLock.Lock()
+		if reg.remoteEndorsers[key] == client {
+			delete(reg.remoteEndorsers, key)
+		}
+		reg.configLock.Unlock()
 	}
 	return nil
 }
@@ -655,4 +675,46 @@ func (reg *registry) hasChaincode(member gossipdiscovery.NetworkMember, chaincod
 	}
 
 	return reg.systemChaincodes.IsSysCC(chaincodeName)
+}
+
+// FenceTLSConnections retires every pool sharing the managed peer identity.
+func (gs *Server) FenceTLSConnections() (func(), error) {
+	reg := gs.registry
+	reg.configLock.Lock()
+	reg.ordererConfigLock.Lock()
+	reg.tlsFenced = true
+	reg.tlsGeneration++
+	endorsers := reg.remoteEndorsers
+	reg.remoteEndorsers = make(map[string]*endorser)
+	clear(reg.channelInitialized)
+	var orderers []*orderer
+	reg.broadcastClients.Range(func(key, value any) bool {
+		orderers = append(orderers, value.(*orderer))
+		reg.broadcastClients.Delete(key)
+		return true
+	})
+	reg.ordererConfigLock.Unlock()
+	reg.configLock.Unlock()
+
+	var closeErr error
+	for _, endorser := range endorsers {
+		if err := endorser.closeConnection(); err != nil && closeErr == nil {
+			closeErr = err
+		}
+	}
+	for _, orderer := range orderers {
+		if err := orderer.closeConnection(); err != nil && closeErr == nil {
+			closeErr = err
+		}
+	}
+	if closeErr != nil {
+		return nil, closeErr
+	}
+	return func() {
+		reg.configLock.Lock()
+		reg.ordererConfigLock.Lock()
+		reg.tlsFenced = false
+		reg.ordererConfigLock.Unlock()
+		reg.configLock.Unlock()
+	}, nil
 }

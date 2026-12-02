@@ -278,61 +278,73 @@ func (c *commImpl) Probe(remotePeer *RemotePeer) error {
 	if c.isStopping() {
 		return errors.New("stopping")
 	}
+	generation, generationCtx, err := c.connStore.directOperationGeneration()
+	if err != nil {
+		return err
+	}
 	c.logger.Debug("Entering, endpoint:", endpoint, "PKIID:", pkiID)
 	dialOpts = append(dialOpts, c.secureDialOpts()...)
 	dialOpts = append(dialOpts, grpc.WithBlock())
 	dialOpts = append(dialOpts, c.opts...)
-	ctx := context.Background()
-	ctx, cancel := context.WithTimeout(ctx, c.dialTimeout)
+	ctx, cancel := context.WithTimeout(generationCtx, c.dialTimeout)
 	defer cancel()
 	cc, err := grpc.DialContext(ctx, remotePeer.Endpoint, dialOpts...)
 	if err != nil {
 		c.logger.Debugf("Returning %v", err)
-		return err
+		return c.connStore.directOperationError(generation, err)
 	}
 	defer cc.Close()
 	cl := proto.NewGossipClient(cc)
-	ctx, cancel = context.WithTimeout(context.Background(), c.connTimeout)
+	ctx, cancel = context.WithTimeout(generationCtx, c.connTimeout)
 	defer cancel()
 	_, err = cl.Ping(ctx, &proto.Empty{})
 	c.logger.Debugf("Returning %v", err)
-	return err
+	if err != nil {
+		return c.connStore.directOperationError(generation, err)
+	}
+	return c.connStore.checkConnectionGeneration(generation)
 }
 
 func (c *commImpl) Handshake(remotePeer *RemotePeer) (api.PeerIdentityType, error) {
+	generation, generationCtx, err := c.connStore.directOperationGeneration()
+	if err != nil {
+		return nil, err
+	}
 	var dialOpts []grpc.DialOption
 	dialOpts = append(dialOpts, c.secureDialOpts()...)
 	dialOpts = append(dialOpts, grpc.WithBlock())
 	dialOpts = append(dialOpts, c.opts...)
-	ctx := context.Background()
-	ctx, cancel := context.WithTimeout(ctx, c.dialTimeout)
+	ctx, cancel := context.WithTimeout(generationCtx, c.dialTimeout)
 	defer cancel()
 	cc, err := grpc.DialContext(ctx, remotePeer.Endpoint, dialOpts...)
 	if err != nil {
-		return nil, err
+		return nil, c.connStore.directOperationError(generation, err)
 	}
 	defer cc.Close()
 
 	cl := proto.NewGossipClient(cc)
-	ctx, cancel = context.WithTimeout(context.Background(), c.connTimeout)
+	ctx, cancel = context.WithTimeout(generationCtx, c.connTimeout)
 	defer cancel()
 	if _, err = cl.Ping(ctx, &proto.Empty{}); err != nil {
-		return nil, err
+		return nil, c.connStore.directOperationError(generation, err)
 	}
 
-	ctx, cancel = context.WithTimeout(context.Background(), handshakeTimeout)
+	ctx, cancel = context.WithTimeout(generationCtx, handshakeTimeout)
 	defer cancel()
 	stream, err := cl.GossipStream(ctx)
 	if err != nil {
-		return nil, err
+		return nil, c.connStore.directOperationError(generation, err)
 	}
 	connInfo, err := c.authenticateRemotePeer(stream, true, true)
 	if err != nil {
 		c.logger.Warningf("Authentication failed: %v", err)
-		return nil, err
+		return nil, c.connStore.directOperationError(generation, err)
 	}
 	if len(remotePeer.PKIID) > 0 && !bytes.Equal(connInfo.ID, remotePeer.PKIID) {
 		return nil, errors.New("PKI-ID of remote peer doesn't match expected PKI-ID")
+	}
+	if err := c.connStore.checkConnectionGeneration(generation); err != nil {
+		return nil, err
 	}
 	return connInfo.Identity, nil
 }
@@ -601,9 +613,19 @@ func (c *commImpl) publishingHandler(conn *connection, connInfo *protoext.Connec
 	}
 }
 
+// FenceTransport retires gossip connections until the caller publishes trust
+// and invokes the returned release. Protected admission must already be shut.
+func (c *commImpl) FenceTransport() (func(), error) {
+	return c.connStore.fenceAndRetire()
+}
+
 func (c *commImpl) GossipStream(stream proto.Gossip_GossipStreamServer) error {
 	if c.isStopping() {
 		return errors.New("shutting down")
+	}
+	generation, err := c.connStore.connectionGeneration()
+	if err != nil {
+		return err
 	}
 	connInfo, err := c.authenticateRemotePeer(stream, false, false)
 
@@ -618,7 +640,10 @@ func (c *commImpl) GossipStream(stream proto.Gossip_GossipStreamServer) error {
 	}
 	c.logger.Debug("Servicing", extractRemoteAddress(stream))
 
-	conn := c.connStore.onConnected(stream, connInfo, c.metrics)
+	conn, err := c.connStore.onConnectedAtGeneration(stream, connInfo, c.metrics, generation)
+	if err != nil {
+		return err
+	}
 
 	conn.handler = c.publishingHandler(conn, connInfo)
 

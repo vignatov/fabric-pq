@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
 )
@@ -133,10 +134,21 @@ type journal struct {
 // Store serializes a node's checkpoint transitions. Each protected directory
 // has one owning process and one Store instance in the proof.
 type Store struct {
-	dir   string
-	mu    sync.Mutex
-	hit   func(string)
-	gates map[string]*Gate
+	dir                  string
+	mu                   sync.Mutex
+	hit                  func(string)
+	gates                map[string]*Gate
+	transportFenced      bool
+	transportEpoch       atomic.Uint64
+	transportCoordMu     sync.Mutex
+	transportCoordActive bool
+	transportCoordFailed bool
+	transportCoordDone   chan struct{}
+	transportBarriers    atomic.Int64
+	transportGates       sync.Map // *Gate -> struct{}
+	publicationMu        sync.Mutex
+	publications         int
+	publicationIdle      chan struct{}
 }
 
 // OpenStore opens operator-provisioned state. The optional probe is used for
@@ -179,6 +191,121 @@ func (s *Store) closeGates() {
 	for _, current := range draining {
 		current.work.Wait()
 	}
+}
+
+// TransportAdmissionBarrier closes admission without waiting for leases. It
+// is process-local synchronization and does not authorize trust publication.
+type TransportAdmissionBarrier struct {
+	store           *Store
+	draining        []*generation
+	publicationIdle <-chan struct{}
+	drained         atomic.Bool
+	state           atomic.Uint32 // 0 owned by caller, 1 claimed by worker, 2 released
+}
+
+// BeginTransportAdmission closes admission and cancels existing generations
+// without acquiring the store lock or waiting for protected leases. Multiple
+// overlapping callers each own a barrier; all must finish before recovery may
+// publish a new generation. A failed transition must retain its barrier.
+func (s *Store) BeginTransportAdmission() *TransportAdmissionBarrier {
+	s.publicationMu.Lock()
+	s.transportBarriers.Add(1)
+	s.transportEpoch.Add(1)
+	barrier := &TransportAdmissionBarrier{store: s}
+	if s.publications != 0 {
+		barrier.publicationIdle = s.publicationIdle
+	}
+	s.publicationMu.Unlock()
+	s.transportGates.Range(func(key, _ any) bool {
+		if current := key.(*Gate).stop(); current != nil {
+			barrier.draining = append(barrier.draining, current)
+		}
+		return true
+	})
+	return barrier
+}
+
+// Drain waits for leases canceled by this barrier. It must not run on a Raft
+// apply path or while holding a protected lease.
+func (b *TransportAdmissionBarrier) Drain() {
+	if b.publicationIdle != nil {
+		<-b.publicationIdle
+	}
+	for _, current := range b.draining {
+		current.work.Wait()
+	}
+	b.drained.Store(true)
+}
+
+// beginPublication registers a callback without holding the lock while it
+// runs. A barrier atomically rejects later callbacks and captures the channel
+// closed when all callbacks that started earlier have returned.
+func (s *Store) beginPublication() (func(), error) {
+	s.publicationMu.Lock()
+	defer s.publicationMu.Unlock()
+	if s.transportBarriers.Load() != 0 {
+		return nil, errors.Join(errors.New("protected transport admission is fenced"), ErrTransportRecoveryPending)
+	}
+	if s.publications == 0 {
+		s.publicationIdle = make(chan struct{})
+	}
+	s.publications++
+	return sync.OnceFunc(func() {
+		s.publicationMu.Lock()
+		s.publications--
+		if s.publications == 0 {
+			close(s.publicationIdle)
+		}
+		s.publicationMu.Unlock()
+	}), nil
+}
+
+// Release permits normal authenticated recovery after transport publication;
+// it does not reopen admission or establish Raft readiness. It has no effect
+// before Drain completes or after ownership has transferred to a worker.
+func (b *TransportAdmissionBarrier) Release() {
+	if !b.drained.Load() || !b.state.CompareAndSwap(0, 2) {
+		return
+	}
+	b.release()
+}
+
+func (b *TransportAdmissionBarrier) release() {
+	b.store.transportEpoch.Add(1)
+	b.store.transportBarriers.Add(-1)
+}
+
+// registerGate is called with the store lock held before a gate may publish.
+func (s *Store) registerGate(gate *Gate) {
+	gate.bindTransportBarriers(&s.transportBarriers)
+	s.transportGates.Store(gate, struct{}{})
+}
+
+// FenceTransportAdmission closes every registered protected generation and
+// prevents recovery from publishing another one. It cancels all generations
+// before waiting for leases, without holding the store mutex while draining.
+// The caller must not hold a serving lease and must retain the fence after any
+// uncertain transport transition. Release only permits normal recovery; it
+// does not itself reopen a channel or establish Raft readiness.
+func (s *Store) FenceTransportAdmission() (func(), error) {
+	s.mu.Lock()
+	if s.transportFenced {
+		s.mu.Unlock()
+		return nil, errors.New("protected transport admission is already fenced")
+	}
+	s.transportFenced = true
+	for _, gate := range s.gates {
+		s.registerGate(gate)
+	}
+	barrier := s.BeginTransportAdmission()
+	s.mu.Unlock()
+	barrier.Drain()
+	return sync.OnceFunc(func() {
+		s.mu.Lock()
+		barrier.Release()
+		s.transportFenced = false
+		s.mu.Unlock()
+	}), nil
 }
 
 func readRecord[T any](dir, name string) (T, error) {

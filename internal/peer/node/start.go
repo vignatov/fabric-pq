@@ -34,6 +34,7 @@ import (
 	"github.com/hyperledger/fabric/common/crypto"
 	"github.com/hyperledger/fabric/common/crypto/tlsgen"
 	"github.com/hyperledger/fabric/common/deliver"
+	"github.com/hyperledger/fabric/common/deliverclient/blocksprovider"
 	"github.com/hyperledger/fabric/common/fabhttp"
 	"github.com/hyperledger/fabric/common/grpclogging"
 	"github.com/hyperledger/fabric/common/grpcmetrics"
@@ -93,6 +94,7 @@ import (
 	"github.com/hyperledger/fabric/internal/pkg/comm"
 	"github.com/hyperledger/fabric/internal/pkg/gateway"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
+	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/enrollment"
 	"github.com/hyperledger/fabric/msp"
 	"github.com/hyperledger/fabric/msp/mgmt"
@@ -355,6 +357,11 @@ func serve(args []string) error {
 
 	deliverServiceConfig := deliverservice.GlobalConfig()
 	deliverServiceConfig.SecOpts.TransportPolicy = serverConfig.SecOpts.TransportPolicy
+	var tlsRotationFences []activation.TransportFence
+	if registry != nil {
+		deliverServiceConfig.ManagedTLS = blocksprovider.NewManagedDeliveryTLS(cs.GetClientCertificate())
+		tlsRotationFences = append(tlsRotationFences, deliverServiceConfig.ManagedTLS.Fence)
+	}
 
 	peerInstance := &peer.Peer{
 		ServerConfig:             serverConfig,
@@ -521,6 +528,14 @@ func serve(args []string) error {
 		logger.Fatalf("Failed to create peer server (%s)", err)
 	}
 
+	var gossipTLS *gossipcommon.TLSCertificates
+	if peerServer.TLSEnabled() {
+		gossipTLS = &gossipcommon.TLSCertificates{}
+		serverCert, clientCert := peerServer.ServerCertificate(), cs.GetClientCertificate()
+		gossipTLS.TLSServerCert.Store(&serverCert)
+		gossipTLS.TLSClientCert.Store(&clientCert)
+	}
+
 	// FIXME: Creating the gossip service has the side effect of starting a bunch
 	// of go routines and registration with the grpc server.
 	gossipService, err := initGossipService(
@@ -533,6 +548,7 @@ func serve(args []string) error {
 		deliverServiceConfig,
 		privdataConfig,
 		peerInstance,
+		gossipTLS,
 	)
 	if err != nil {
 		return errors.WithMessage(err, "failed to initialize gossip service")
@@ -731,6 +747,7 @@ func serve(args []string) error {
 		StartupTimeout:    chaincodeConfig.StartupTimeout,
 		CertGenerator:     authenticator,
 		CACert:            ca.CertBytes(),
+		TransportPolicy:   serverConfig.SecOpts.TransportPolicy,
 		PeerAddress:       ccEndpoint,
 		ConnectionHandler: &extcc.ExternalChaincodeRuntime{TransportPolicy: serverConfig.SecOpts.TransportPolicy},
 	}
@@ -920,6 +937,9 @@ func serve(args []string) error {
 				return fmt.Errorf("initialize Gateway protected resources: %w", err)
 			}
 			gatewayprotos.RegisterGatewayServer(peerServer.Server(), gatewayServer)
+			if registry != nil {
+				tlsRotationFences = append(tlsRotationFences, gatewayServer.FenceTLSConnections)
+			}
 		} else {
 			logger.Warning("Discovery service must be enabled for embedded gateway")
 		}
@@ -983,10 +1003,53 @@ func serve(args []string) error {
 		}()
 	}
 
+	var reloadTLS func()
+	if registry != nil {
+		load, err := managedTLSLoader(peerHost, serverConfig.SecOpts)
+		if err != nil {
+			return err
+		}
+		request := make(chan struct{}, 1)
+		stopping := make(chan struct{})
+		defer close(stopping)
+		go func() {
+			for {
+				select {
+				case <-stopping:
+					return
+				case <-request:
+					server, client, err := load()
+					if err != nil {
+						logger.Warningf("Rejected managed peer TLS rotation: %s", err)
+						continue
+					}
+					if sameTLSChain(server, peerServer.ServerCertificate()) && sameTLSChain(client, cs.GetClientCertificate()) {
+						continue
+					}
+					err = peerInstance.RotateTLSIdentity(server, client, func() {
+						gossipTLS.TLSServerCert.Store(&server)
+						gossipTLS.TLSClientCert.Store(&client)
+						deliverServiceConfig.ManagedTLS.Publish(client)
+					}, tlsRotationFences...)
+					if err != nil {
+						logger.Errorf("Managed peer TLS rotation requires recovery: %s", err)
+						continue
+					}
+					logger.Info("Published managed peer TLS rotation")
+				}
+			}
+		}()
+		reloadTLS = func() {
+			select {
+			case request <- struct{}{}:
+			default:
+			}
+		}
+	}
 	handleSignals(addPlatformSignals(map[os.Signal]func(){
 		syscall.SIGINT:  func() { containerRouter.Shutdown(5 * time.Second); serve <- nil },
 		syscall.SIGTERM: func() { containerRouter.Shutdown(5 * time.Second); serve <- nil },
-	}))
+	}, reloadTLS))
 
 	logger.Infof("Started peer with ID=[%s], network ID=[%s], address=[%s]", coreConfig.PeerID, coreConfig.NetworkID, coreConfig.PeerAddress)
 
@@ -1308,18 +1371,8 @@ func initGossipService(
 	deliverServiceConfig *deliverservice.DeliverServiceConfig,
 	privdataConfig *gossipprivdata.PrivdataConfig,
 	peerInstance *peer.Peer,
+	certs *gossipcommon.TLSCertificates,
 ) (*gossipservice.GossipService, error) {
-	var certs *gossipcommon.TLSCertificates
-	if peerServer.TLSEnabled() {
-		serverCert := peerServer.ServerCertificate()
-		clientCert, err := peer.GetClientCertificate()
-		if err != nil {
-			return nil, errors.Wrap(err, "failed obtaining client certificates")
-		}
-		certs = &gossipcommon.TLSCertificates{}
-		certs.TLSServerCert.Store(&serverCert)
-		certs.TLSClientCert.Store(&clientCert)
-	}
 
 	localMSP := mgmt.GetLocalMSP(factory.GetDefault())
 	deserManager := peergossip.NewDeserializersManager(localMSP)

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/hyperledger/fabric/common/deliverclient/blocksprovider"
 	"github.com/hyperledger/fabric/common/deliverclient/orderers"
 	"github.com/hyperledger/fabric/common/viperutil"
 	"github.com/hyperledger/fabric/core/config"
@@ -31,6 +32,7 @@ const (
 
 // DeliverServiceConfig is the struct that defines the deliverservice configuration.
 type DeliverServiceConfig struct {
+	ManagedTLS *blocksprovider.ManagedDeliveryTLS
 	// PeerTLSEnabled enables/disables Peer TLS.
 	PeerTLSEnabled bool
 	// BlockGossipEnabled enables block forwarding via gossip

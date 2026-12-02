@@ -17,6 +17,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
 	"github.com/hyperledger/fabric-lib-go/common/flogging"
 	"github.com/hyperledger/fabric/core/container/ccintf"
 	"github.com/hyperledger/fabric/core/peer"
@@ -338,6 +339,7 @@ type runConfig struct {
 	ClientCert  string `json:"client_cert"` // PEM encoded client certificate
 	ClientKey   string `json:"client_key"`  // PEM encoded client key
 	RootCert    string `json:"root_cert"`   // PEM encoded peer chaincode certificate
+	TLSProfile  string `json:"tls_profile,omitempty"`
 	MSPID       string `json:"mspid"`
 }
 
@@ -353,6 +355,7 @@ func newRunConfig(ccid string, peerConnection *ccintf.PeerConnection, mspid stri
 		ClientCert:  string(tlsConfig.ClientCert),
 		ClientKey:   string(tlsConfig.ClientKey),
 		RootCert:    string(tlsConfig.RootCert),
+		TLSProfile:  tlsConfig.Profile,
 		MSPID:       mspid,
 	}
 }
@@ -377,6 +380,9 @@ func (b *Builder) Run(ccid, bldDir string, peerConnection *ccintf.PeerConnection
 
 	run := filepath.Join(b.Location, "bin", "run")
 	cmd := b.NewCommand(run, bldDir, launchDir)
+	if rc.TLSProfile != "" {
+		cmd.Env = append(cmd.Env, pqtls.ProfileEnv+"="+rc.TLSProfile)
+	}
 	sess, err := Start(b.Logger, cmd, func(error) { os.RemoveAll(launchDir) })
 	if err != nil {
 		os.RemoveAll(launchDir)

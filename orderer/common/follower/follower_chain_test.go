@@ -207,6 +207,28 @@ func TestFollowerPullUpToJoin(t *testing.T) {
 	t.Run("zero until join block, member", func(t *testing.T) {
 		setup()
 		mockClusterConsenter.IsChannelMemberCalls(amIReallyInChannel)
+		var handoffs atomic.Int32
+		var started atomic.Int32
+		var premature atomic.Bool
+		options.BaselineConfigStarting = func(block *common.Block) (func() error, error) {
+			if ledgerResources.Height() > block.GetHeader().GetNumber() {
+				premature.Store(true)
+			}
+			started.Add(1)
+			return func() error {
+				if ledgerResources.Height() <= block.GetHeader().GetNumber() || pullerFactory.UpdateVerifierFromConfigBlockCallCount() == 0 {
+					premature.Store(true)
+				}
+				return nil
+			}, nil
+		}
+		options.BaselineConfigCommitted = func(block *common.Block) error {
+			if ledgerResources.Height() <= block.GetHeader().GetNumber() || pullerFactory.UpdateVerifierFromConfigBlockCallCount() == 0 {
+				premature.Store(true)
+			}
+			handoffs.Add(1)
+			return nil
+		}
 
 		chain, err := follower.NewChain(ledgerResources, mockClusterConsenter, joinBlockAppRaft, options, pullerFactory, mockChainCreator, cryptoProvider, mockChannelParticipationMetricsReporter)
 		require.NoError(t, err)
@@ -230,6 +252,9 @@ func TestFollowerPullUpToJoin(t *testing.T) {
 			require.Equal(t, remoteBlockchain.Block(i).GetHeader(), localBlockchain.Block(i).GetHeader(), "failed block i=%d", i)
 		}
 		require.Equal(t, 1, mockChainCreator.SwitchFollowerToChainCallCount())
+		require.Positive(t, handoffs.Load())
+		require.Equal(t, handoffs.Load(), started.Load())
+		require.False(t, premature.Load(), "handoff must follow append and verifier update")
 	})
 	t.Run("existing half chain until join block, member", func(t *testing.T) {
 		setup()

@@ -41,6 +41,13 @@ type GossipStateProvider interface {
 	Stop()
 }
 
+// RequireProtectedRecovery stops accepting protected payloads after an
+// asynchronous transport-publication failure. Restart recovery reconstructs
+// the provider only after the authenticated channel is ready again.
+func (s *GossipStateProviderImpl) RequireProtectedRecovery() {
+	s.protectedRecoveryRequired.Store(true)
+}
+
 const (
 	stragglerWarningThreshold = 100
 	defAntiEntropyBatchSize   = 10
@@ -686,7 +693,7 @@ func (s *GossipStateProviderImpl) deliverPayloads() {
 						continue
 					}
 				}
-				if err := s.commitBlock(rawBlock, p); err != nil {
+				if err := s.commitAdmittedBlock(rawBlock, p); err != nil {
 					if errors2.Is(err, vsccErrors.ErrProtectedChannelRecovery) {
 						s.protectedRecoveryRequired.Store(true)
 						s.logger.Errorf("Stopping block processing for protected channel %s: %v", s.chainID, err)
@@ -702,6 +709,39 @@ func (s *GossipStateProviderImpl) deliverPayloads() {
 		case <-s.stopCh:
 			s.logger.Debug("State provider has been stopped, finishing to push new blocks.")
 			return
+		}
+	}
+}
+
+// commitAdmittedBlock keeps a protected generation lease through validation
+// and commit. A shared publication cancels that generation; a transient
+// admission error is retried only after releasing the lease so the worker can
+// drain and publish the next generation. Baseline admission is a no-op.
+func (s *GossipStateProviderImpl) commitAdmittedBlock(block *common.Block, privateData util.PvtDataCollections) error {
+	return s.withCommitAdmission(func() error { return s.commitBlock(block, privateData) })
+}
+
+func (s *GossipStateProviderImpl) withCommitAdmission(commit func() error) error {
+	for {
+		if s.protectedRecoveryRequired.Load() {
+			return vsccErrors.ErrProtectedChannelRecovery
+		}
+		generation, release, admitted := s.config.AcquireCommitAdmission.Acquire()
+		if admitted {
+			if generation == nil || generation.Err() == nil {
+				err := commit()
+				release()
+				if !errors2.Is(err, vsccErrors.ErrProtectedAdmissionPending) {
+					return err
+				}
+			} else {
+				release()
+			}
+		}
+		select {
+		case <-s.stopCh:
+			return vsccErrors.ErrProtectedChannelRecovery
+		case <-time.After(25 * time.Millisecond):
 		}
 	}
 }

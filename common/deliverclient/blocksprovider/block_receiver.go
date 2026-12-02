@@ -15,6 +15,7 @@ import (
 	"github.com/hyperledger/fabric-protos-go-apiv2/orderer"
 	"github.com/hyperledger/fabric/common/deliverclient"
 	"github.com/hyperledger/fabric/common/deliverclient/orderers"
+	"github.com/hyperledger/fabric/internal/pkg/comm"
 	"github.com/hyperledger/fabric/protoutil"
 	"github.com/pkg/errors"
 )
@@ -110,6 +111,7 @@ RecvLoop: // Loop until the endpoint is refreshed, or there is an error on the c
 				err = errors.WithMessagef(err, "got error while attempting to receive blocks from orderer `%s`", br.endpoint.Address)
 				break RecvLoop
 			}
+			comm.LogDeliverTransport(br.logger, br.deliverClient.Context, "block", br.channelID, blockNum)
 			onSuccess(blockNum, channelConfig)
 		case <-br.stopC:
 			br.logger.Infof("BlockReceiver got a signal to stop")

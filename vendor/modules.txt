@@ -213,8 +213,9 @@ github.com/hyperledger/fabric-amcl/amcl
 github.com/hyperledger/fabric-amcl/amcl/FP256BN
 github.com/hyperledger/fabric-amcl/core
 github.com/hyperledger/fabric-amcl/core/FP256BN
-# github.com/hyperledger/fabric-chaincode-go/v2 v2.3.0
+# github.com/hyperledger/fabric-chaincode-go/v2 v2.3.0 => ./third_party/fabric-chaincode-go
 ## explicit; go 1.22.0
+github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls
 github.com/hyperledger/fabric-chaincode-go/v2/pkg/statebased
 github.com/hyperledger/fabric-chaincode-go/v2/shim
 github.com/hyperledger/fabric-chaincode-go/v2/shim/internal
@@ -755,3 +756,4 @@ google.golang.org/protobuf/types/known/timestamppb
 gopkg.in/alecthomas/kingpin.v2
 # github.com/hyperledger/fabric-lib-go => ./third_party/fabric-lib-go
 # github.com/hyperledger/SmartBFT => ./third_party/SmartBFT
+# github.com/hyperledger/fabric-chaincode-go/v2 => ./third_party/fabric-chaincode-go
