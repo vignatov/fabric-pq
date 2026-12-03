@@ -695,9 +695,8 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 				[2]*cb.Config{rotationUpdate.GetConfig(), baselineUpdate.GetConfig()},
 				[2]*tls.Config{oldTLS, baselineOldTLS}, [2]*tls.Config{newTLS, baselineNewTLS}, func() {
 					endpoints := [2]string{"127.0.0.1:" + nodes[0].port, "127.0.0.1:" + nodes[1].port}
-					submitManagedMixedUpdates(t, clientTLS, endpoints,
-						[2]*cb.Envelope{rotationUpdate.GetLastUpdate(), baselineUpdate.GetLastUpdate()})
-					waitManagedMixedOrdererConfigs(t, fixture, clientTLS, endpoints,
+					submitManagedMixedUpdates(t, fixture, clientTLS, endpoints,
+						[2]*cb.Envelope{rotationUpdate.GetLastUpdate(), baselineUpdate.GetLastUpdate()},
 						[2]*cb.Config{rotationUpdate.GetConfig(), baselineUpdate.GetConfig()})
 				})
 			return

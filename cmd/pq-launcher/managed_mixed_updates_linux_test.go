@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net"
 	"os"
@@ -31,78 +32,133 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func submitManagedMixedUpdates(t *testing.T, config *tls.Config, endpoints [2]string, updates [2]*cb.Envelope) {
+func submitManagedMixedUpdates(t *testing.T, fixture testfixture.Fixture, config *tls.Config, endpoints [2]string,
+	updates [2]*cb.Envelope, expected [2]*cb.Config,
+) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
 	defer cancel()
-	var streams [2]ab.AtomicBroadcast_BroadcastClient
+	var clients [2]ab.AtomicBroadcastClient
+	var seeks [2]*cb.Envelope
+	channels := [2]string{testfixture.ChannelID, mixedBaselineChannel}
+	hash := sha256.Sum256(config.Certificates[0].Certificate[0])
 	for i, endpoint := range endpoints {
 		conn, err := grpc.NewClient(endpoint, grpc.WithTransportCredentials(credentials.NewTLS(config.Clone())))
 		require.NoError(t, err)
 		defer conn.Close()
-		streams[i], err = ab.NewAtomicBroadcastClient(conn).Broadcast(ctx)
+		clients[i] = ab.NewAtomicBroadcastClient(conn)
+		position := &ab.SeekPosition{Type: &ab.SeekPosition_Specified{Specified: &ab.SeekSpecified{Number: expected[i].GetSequence()}}}
+		seeks[i], err = protoutil.CreateSignedEnvelopeWithTLSBinding(cb.HeaderType_DELIVER_SEEK_INFO, channels[i], fixture.Fabric,
+			&ab.SeekInfo{Start: position, Stop: position, Behavior: ab.SeekInfo_FAIL_IF_NOT_READY}, 0, 0, hash[:])
 		require.NoError(t, err)
 	}
 	var wg sync.WaitGroup
 	var results [2]error
 	begin := make(chan struct{})
-	for i, stream := range streams {
+	for i, client := range clients {
 		wg.Go(func() {
 			<-begin
-			err := stream.Send(updates[i])
-			if err != nil {
-				results[i] = err
-				return
-			}
-			response, err := stream.Recv()
-			if err == nil && response.GetStatus() != cb.Status_SUCCESS {
-				err = fmt.Errorf("broadcast status %s: %s", response.GetStatus(), response.GetInfo())
-			}
-			results[i] = err
+			results[i] = commitManagedMixedUpdate(ctx, client, channels[i], updates[i], seeks[i], expected[i])
 		})
 	}
 	close(begin)
 	wg.Wait()
 	require.NoError(t, results[0], "concurrent protected config submission")
 	require.NoError(t, results[1], "concurrent baseline config submission")
+	t.Log("both signed config blocks were durable at the orderers while managed peers were paused")
 }
 
-func waitManagedMixedOrdererConfigs(t *testing.T, fixture testfixture.Fixture, config *tls.Config, endpoints [2]string, expected [2]*cb.Config) {
-	t.Helper()
-	for i, channel := range [2]string{testfixture.ChannelID, mixedBaselineChannel} {
-		number := expected[i].GetSequence()
-		hash := sha256.Sum256(config.Certificates[0].Certificate[0])
-		seek, err := protoutil.CreateSignedEnvelopeWithTLSBinding(cb.HeaderType_DELIVER_SEEK_INFO, channel, fixture.Fabric,
-			&ab.SeekInfo{
-				Start:    &ab.SeekPosition{Type: &ab.SeekPosition_Specified{Specified: &ab.SeekSpecified{Number: number}}},
-				Stop:     &ab.SeekPosition{Type: &ab.SeekPosition_Specified{Specified: &ab.SeekSpecified{Number: number}}},
-				Behavior: ab.SeekInfo_BLOCK_UNTIL_READY,
-			}, 0, 0, hash[:])
-		require.NoError(t, err)
-		conn, err := grpc.NewClient(endpoints[i], grpc.WithTransportCredentials(credentials.NewTLS(config.Clone())))
-		require.NoError(t, err)
-		t.Cleanup(func() { _ = conn.Close() })
-		require.Eventually(t, func() bool {
-			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-			defer cancel()
-			deliver, err := ab.NewAtomicBroadcastClient(conn).Deliver(ctx)
-			if err != nil || deliver.Send(seek) != nil {
-				return false
+func commitManagedMixedUpdate(ctx context.Context, client ab.AtomicBroadcastClient, channel string, update, seek *cb.Envelope, expected *cb.Config) error {
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	var lastErr error
+	var acknowledged, ambiguous bool
+	for {
+		if !acknowledged {
+			response, err := broadcastManagedMixedUpdate(ctx, client, update)
+			switch {
+			case err == nil && response.GetStatus() == cb.Status_SUCCESS:
+				acknowledged = true
+			case err == nil:
+				lastErr = fmt.Errorf("broadcast status %s: %s", response.GetStatus(), response.GetInfo())
+				switch response.GetStatus() {
+				case cb.Status_SERVICE_UNAVAILABLE:
+					ambiguous = true
+				case cb.Status_BAD_REQUEST:
+					if !ambiguous {
+						return lastErr
+					}
+					// The update may already have advanced the config sequence.
+					// Require its exact committed block before accepting this result.
+					acknowledged = true
+				default:
+					return lastErr
+				}
+			default:
+				lastErr = err
+				switch status.Code(err) {
+				case codes.Unavailable, codes.Canceled, codes.DeadlineExceeded:
+					ambiguous = true
+				default:
+					if !errors.Is(err, io.EOF) {
+						return err
+					}
+					ambiguous = true
+				}
 			}
-			response, err := deliver.Recv()
-			if err != nil || response.GetBlock().GetHeader().GetNumber() != number {
-				return false
-			}
-			envelope, err := protoutil.ExtractEnvelope(response.GetBlock(), 0)
+		}
+
+		// A shared fence can interrupt an acknowledgement after submission.
+		// Check the ledger before retrying the same signed config update.
+		block := readManagedMixedConfig(ctx, client, seek)
+		if block != nil {
+			envelope, err := protoutil.ExtractEnvelope(block, 0)
 			if err != nil {
-				return false
+				return err
 			}
 			actual := &cb.ConfigEnvelope{}
 			header, err := protoutil.UnmarshalEnvelopeOfType(envelope, cb.HeaderType_CONFIG, actual)
-			return err == nil && header.GetChannelId() == channel && proto.Equal(expected[i], actual.GetConfig())
-		}, 25*time.Second, 100*time.Millisecond, "orderers did not deliver the exact signed update for %s", channel)
+			if err != nil {
+				return err
+			}
+			if block.GetHeader().GetNumber() != expected.GetSequence() || header.GetChannelId() != channel || !proto.Equal(expected, actual.GetConfig()) {
+				return fmt.Errorf("orderer delivered a different config block for %s", channel)
+			}
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("orderer did not deliver the exact signed update for %s: %w", channel, errors.Join(ctx.Err(), lastErr))
+		case <-ticker.C:
+		}
 	}
-	t.Log("both signed config blocks were durable at the orderers while managed peers were paused")
+}
+
+func broadcastManagedMixedUpdate(ctx context.Context, client ab.AtomicBroadcastClient, update *cb.Envelope) (*ab.BroadcastResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	stream, err := client.Broadcast(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := stream.Send(update); err != nil {
+		return nil, err
+	}
+	return stream.Recv()
+}
+
+func readManagedMixedConfig(ctx context.Context, client ab.AtomicBroadcastClient, seek *cb.Envelope) *cb.Block {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	stream, err := client.Deliver(ctx)
+	if err != nil || stream.Send(seek) != nil {
+		return nil
+	}
+	response, err := stream.Recv()
+	if err != nil {
+		return nil
+	}
+	return response.GetBlock()
 }
 
 func holdManagedPeerDeliver(t *testing.T, peer *managedOrgPeer, fixture testfixture.Fixture, channels ...string) func() {

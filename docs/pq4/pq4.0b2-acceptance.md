@@ -1628,3 +1628,18 @@ of internal failure paths which the process fixture does not inject.
 | Trust snapshot and partial publication | Process: `TestPQ40B2ManagedTrustPublicationFailure` injected a post-commit publication fault. Affected admission stayed closed after fault removal and recovered only after authenticated restart. Components: `TestPeerTransportGroupFailureRetainsFences` and `TestBaselineTransportPublicationFailureRetainsFences` assert that a failed publication cannot reopen the protected generation. |
 | Synchronized unchanged-trust reservations | Components: `TestLocalTransportProjection` checks manager, dialer and listener reservations and revision comparisons. `TestUnchangedBaselineReservationHeldUntilCommittedRecheck`, `TestBaselineHandoffTransfersOnlyCommittedBlock` and `TestFollowerPullUpToJoin` exercise reservation lifetime and failures. `TestIncompleteBaselineHandoffRetainsAdmissionBarrier` covers the separate uncertain transition. Process: `TestPQ40B2ManagedThreeOrderers` delivers the batch-size-only change on the original strict connection with redial disabled. |
 | Older-Go shim strict refusal in `pqtls.RequiredByEnvironment` | Component: `TestLegacyToolchainTLSProfile` on Go 1.25.2 rejects a strict or explicitly empty profile at startup. Process: the legacy ccenv 3.1.3 end-to-end case exercises baseline chaincode, and `TestPQ40B2ManagedDockerChaincode` exercises strict TLS during an actual Go 1.27.4 chaincode invocation. |
+
+### Mixed-channel Broadcast during a transport fence
+
+The pull-request lifecycle run on `2d426096e8b68d6cd3ecba88e1a6459ad74481f9` observed
+`SERVICE_UNAVAILABLE: context canceled` on the protected Broadcast while
+the concurrent baseline update was taking effect. The exact-head push
+lifecycle run passed. The process fixture now starts both submissions
+concurrently and checks Deliver for the exact signed config before
+retrying an interrupted submission. During the bounded retry it uses a
+new Broadcast stream, and a replay rejection after an ambiguous response
+requires the exact config block to be durable. Both peers still must
+serve the exact committed configs, retire their held Deliver streams and
+cached gossip links, and serialize the two transport publications.
+[Pull-request lifecycle failure](https://github.com/vignatov/fabric-pq/actions/runs/47089460890/job/144194215171)
+[Exact-head push lifecycle result](https://github.com/vignatov/fabric-pq/actions/runs/47089446283/job/144194163960)
