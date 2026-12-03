@@ -23,6 +23,7 @@ import (
 	ab "github.com/hyperledger/fabric-protos-go-apiv2/orderer"
 	pb "github.com/hyperledger/fabric-protos-go-apiv2/peer"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation/testfixture"
+	"github.com/hyperledger/fabric/orderer/common/types"
 	"github.com/hyperledger/fabric/protoutil"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -85,6 +86,12 @@ func commitManagedMixedUpdate(ctx context.Context, client ab.AtomicBroadcastClie
 				case cb.Status_SERVICE_UNAVAILABLE:
 					ambiguous = true
 				case cb.Status_BAD_REQUEST:
+					// BroadcastChannelSupport can reject a request before
+					// ProcessMessage acquires its protected admission lease.
+					if response.GetInfo() == types.ErrProtectedAdmissionClosed.Error() {
+						ambiguous = true
+						break
+					}
 					if !ambiguous {
 						return lastErr
 					}

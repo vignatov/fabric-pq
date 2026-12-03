@@ -1643,3 +1643,12 @@ serve the exact committed configs, retire their held Deliver streams and
 cached gossip links, and serialize the two transport publications.
 [Pull-request lifecycle failure](https://github.com/vignatov/fabric-pq/actions/runs/47089460890/job/144194215171)
 [Exact-head push lifecycle result](https://github.com/vignatov/fabric-pq/actions/runs/47089446283/job/144194163960)
+
+A subsequent hosted run observed the same fence at an earlier admission
+boundary. The registrar returned
+\`BAD_REQUEST: protected channel admission is closed\` before Broadcast
+could obtain a protected generation. The fixture also retries that
+specific response while waiting for recovery. Other bad requests still
+require evidence of the exact committed update after an ambiguous
+submission.
+[Hosted lifecycle admission response](https://github.com/vignatov/fabric-pq/actions/runs/47093739943/job/144209119022)
