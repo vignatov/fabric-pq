@@ -149,11 +149,15 @@ func (bw *BlockWriter) WriteConfigBlock(block *cb.Block, encodedMetadataValue []
 		bw.committingBlock.Lock()
 		bw.committingBlock.Unlock()
 		if starter, ok := bw.support.(interface {
-			BeginConfigBlock(*cb.Block) (func() error, error)
+			BeginConfigBlock(*cb.Block) (func() error, func(), error)
 		}); ok {
-			handoff, err = starter.BeginConfigBlock(block)
+			var abort func()
+			handoff, abort, err = starter.BeginConfigBlock(block)
 			if err != nil {
 				logger.Panicf("[channel: %s] Failed to start baseline configuration handoff: %s", bw.support.ChannelID(), err)
+			}
+			if abort != nil {
+				defer abort()
 			}
 		}
 		bw.support.Update(bundle)

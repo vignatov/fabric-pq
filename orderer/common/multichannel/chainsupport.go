@@ -27,7 +27,7 @@ import (
 type ChainSupport struct {
 	activation              *activation.Channel
 	baselineConfigCommitted func(*cb.Block, *channelconfig.Bundle)
-	baselineConfigStarting  func(*cb.Block) (func() error, error)
+	baselineConfigStarting  func(*cb.Block) (func() error, func(), error)
 	*ledgerResources
 	msgprocessor.Processor
 	*BlockWriter
@@ -47,9 +47,9 @@ type ChainSupport struct {
 	consensus.StatusReporter
 }
 
-func (cs *ChainSupport) BeginConfigBlock(block *cb.Block) (func() error, error) {
+func (cs *ChainSupport) BeginConfigBlock(block *cb.Block) (func() error, func(), error) {
 	if cs.activation != nil || cs.baselineConfigStarting == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	return cs.baselineConfigStarting(block)
 }
@@ -157,7 +157,7 @@ func newChainSupport(
 		),
 		BCCSP:                   bccsp,
 		baselineConfigCommitted: registrar.baselineConfigCommitted,
-		baselineConfigStarting: func(block *cb.Block) (func() error, error) {
+		baselineConfigStarting: func(block *cb.Block) (func() error, func(), error) {
 			return registrar.beginBaselineConfig(ledgerResources, block)
 		},
 	}

@@ -46,14 +46,14 @@ type mockBlockWriterSupport struct {
 	updateBundle       func(*channelconfig.Bundle)
 	validateActivation func() error
 	configCommitted    func(*cb.Block, *channelconfig.Bundle)
-	configStarting     func(*cb.Block) (func() error, error)
+	configStarting     func(*cb.Block) (func() error, func(), error)
 }
 
-func (mbws mockBlockWriterSupport) BeginConfigBlock(block *cb.Block) (func() error, error) {
+func (mbws mockBlockWriterSupport) BeginConfigBlock(block *cb.Block) (func() error, func(), error) {
 	if mbws.configStarting != nil {
 		return mbws.configStarting(block)
 	}
-	return nil, nil
+	return nil, nil, nil
 }
 
 func (mbws mockBlockWriterSupport) ConfigBlockCommitted(block *cb.Block, bundle *channelconfig.Bundle) {
@@ -325,7 +325,7 @@ func TestGoodWriteConfig(t *testing.T) {
 			ConfigTXValidator: mockValidator,
 			fakeConfig:        fakeConfig,
 			bccsp:             cryptoProvider,
-			configStarting: func(*cb.Block) (func() error, error) {
+			configStarting: func(*cb.Block) (func() error, func(), error) {
 				require.Zero(t, bundleUpdates)
 				require.Equal(t, uint64(1), l.Height())
 				started = true
@@ -334,7 +334,7 @@ func TestGoodWriteConfig(t *testing.T) {
 					require.Equal(t, 1, activationChecks)
 					handedOff = true
 					return nil
-				}, nil
+				}, nil, nil
 			},
 			updateBundle: func(bundle *channelconfig.Bundle) {
 				require.True(t, started)

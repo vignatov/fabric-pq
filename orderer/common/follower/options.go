@@ -33,9 +33,9 @@ type Options struct {
 	// BaselineConfigStarting runs before a pulled config block is appended.
 	// It must not wait for transport retirement. The returned handoff runs
 	// only after append and verifier/endpoint updates have succeeded. If an
-	// intervening step fails, ownership stays with the starting callback so
-	// it can keep protected admission closed for recovery.
-	BaselineConfigStarting func(*cb.Block) (func() error, error)
+	// intervening step fails, the optional abort releases comparison reservations.
+	// The worker retains barriers for uncertain changes until recovery.
+	BaselineConfigStarting func(*cb.Block) (func() error, func(), error)
 	// BaselineConfigCommitted must only enqueue work. It runs after a pulled
 	// configuration was appended and installed into the follower verifier.
 	BaselineConfigCommitted func(*cb.Block) error

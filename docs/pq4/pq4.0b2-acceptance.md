@@ -1,9 +1,32 @@
 # PQ4.0B.2 acceptance: INCOMPLETE
 
-The current work has not demonstrated network-wide strict transport and is not
-ready for independent security acceptance. PQ4.0B remains INCOMPLETE and PQ4.1
-is not authorized. The accepted PQ4.0E trusted-launcher boundary and the
-fresh-genesis-only PQ4.0B.1 capability contract remain unchanged.
+PQ4.0B.2 is ready for independent review within the bounded development
+scope. Acceptance remains **INCOMPLETE** pending the independent security
+decision. PQ4.0B remains **INCOMPLETE** and PQ4.1 remains unauthorized.
+
+The Linux evidence covers managed peer and orderer listeners, native CLI
+and discovery clients, peer delivery, cross-organization gossip, Gateway
+endorsement and submission, Raft RPCs on shared and separate listeners,
+and a deployed Go chaincode invocation. The process tests observe
+connection retirement and authenticated recovery during trust or peer
+certificate rotation. Component tests provide additional coverage for
+fence ownership, racing connection acquisition, and failed publication.
+
+Capability-protected channel activation is Raft-only. The SmartBFT
+process tests cover consensus traffic and peer block and header delivery
+for a baseline channel sharing strict managed listeners. Full CCAAS,
+full orderer administration and production certification are deferred.
+The bounded claim relies on authenticated enrollment, the trusted
+provisioner and managed startup. Competing startup with no trusted
+provisioning evidence and total-host rollback remain outside this claim.
+See the [transport policy and deployment boundary](transport-policy-enforcement.md).
+
+The preliminary runs and earlier failures below record the development
+history. The [P/N/R matrix](#linux-pnr-evidence-review) identifies the
+scope and level of each observation. Both hosted Linux workflows passed
+on `ce8765525f3add187180abbe3ce7ba62d243afc3` before independent review.
+See the [exact-SHA CI results](#hosted-linux-ci-for-the-compatibility-follow-up)
+and the [review follow-up](#independent-security-review-follow-up).
 
 ## Preliminary local checks
 
@@ -477,7 +500,7 @@ use vendored dependencies, race-enabled tests and `GOFIPS140=off`.
 | P09 | Process. Three independently managed Raft orderers committed and served blocks before and after a node restart. |
 | P10 | Process. Native Raft receivers observed strict RPCs from a restarted member. The shared and separate cluster listener fixtures independently exercised reconnection and trust rotation. |
 | P11 | Process. Both managed node types recover authenticated admission or retain quarantine after interrupted transitions. |
-| P12 | Process and historical CI. Unmanaged peer and orderer baseline controls served normally in R13. The earlier isolated Linux PQ3 run passed both enrollment profiles. PQ3 still needs a run on the exact review commit. |
+| P12 | Process and historical CI. Unmanaged peer and orderer baseline controls served normally in R13. The earlier isolated Linux PQ3 run passed both enrollment profiles. Both profiles also passed on the exact pre-review commit. See the hosted Linux CI results below. |
 | P13 | Process. Both managed peers acknowledged a baseline join, served baseline configuration, and rejected a classical-only client on the same listener as the protected channel. |
 | P14 | Process. A trusted live reload replaced two managed peers' server and client certificates with both PIDs unchanged. Held peer Deliver streams and the tracked gossip, Gateway and orderer delivery connections retired. Both peers recovered on fresh strict transports and committed blocks 16 through 21. |
 | N01, N02 | Process. Capability-managed peer and orderer general listeners and separate Raft listeners reject TLS 1.2 and classical-only key exchange. |
@@ -1509,7 +1532,7 @@ attempt 2 because the legacy ccenv integration failure was still open.
 [Verify Build attempt 2](https://github.com/vignatov/fabric-pq/actions/runs/47016556659/attempts/2)
 
 
-### Remaining review blockers
+### Review blockers on the preceding commit
 
 1. **Legacy Go chaincode build.** The hosted end-to-end case for
    ccenv 3.1.3 fails to compile the shared shim under Go 1.25.2.
@@ -1519,3 +1542,89 @@ attempt 2 because the legacy ccenv integration failure was still open.
 PQ4.0B.2 remains **INCOMPLETE** for independent security acceptance.
 Full CCAAS, orderer administration, and production certification are
 deferred under the existing milestone scope.
+
+### Go 1.25.2 chaincode compatibility
+
+The compatibility follow-up is `ce8765525f3add187180abbe3ce7ba62d243afc3`.
+The shared Go shim continues to accept an unset profile for baseline
+operation. It rejects a strict profile on toolchains older than Go 1.27
+before reading TLS credentials or dialing. The Go 1.27 build uses the
+existing strict handshake checks. The source and vendored files match.
+
+On local Ubuntu 24.04, the original ccenv 3.1.3 image reported
+`go version go1.25.2 linux/amd64`. The focused EndToEnd case passed in
+176.63 seconds. It built and deployed both module and GOPATH chaincode,
+executed queries and transactions, and repeated them after a chaincode
+upgrade. The legacy profile regression passed on the same compiler.
+Recreating the vendor directory left the exact checkout clean, and both
+lint invocations reported zero issues.
+
+### Hosted Linux CI for the compatibility follow-up
+
+Basic Checks passed with reproducible module and vendor contents and zero
+lint findings. The B.2 transport lifecycle job passed, including the new
+Go 1.25.2 profile regression, standalone strict shim checks, managed shim
+registration, peer TLS rotation and strict deployed chaincode invocation.
+`TestPQ40B2ManagedDockerChaincode` passed in 41.18 seconds.
+[Basic Checks](https://github.com/vignatov/fabric-pq/actions/runs/47081076904/job/144164866461)
+[B.2 transport lifecycle](https://github.com/vignatov/fabric-pq/actions/runs/47081076904/job/144164866471)
+
+The full Verify Build workflow passed on attempt 1. Unit Tests, all nine
+integration groups and all dedicated PQ4 jobs succeeded. The combined
+private-data purge and EndToEnd job passed both suites. The hosted
+ccenv 3.1.3 case built and executed transactions with Go 1.25.2 in
+60.18 seconds, clearing the compatibility blocker from the preceding
+commit. The strict Docker invocation also passed locally under the race
+detector on the exact commit.
+[Verify Build](https://github.com/vignatov/fabric-pq/actions/runs/47081076904/attempts/1)
+[Private-data purge and EndToEnd](https://github.com/vignatov/fabric-pq/actions/runs/47081076904/job/144167083629)
+[Unit Tests](https://github.com/vignatov/fabric-pq/actions/runs/47081076904/job/144167083604)
+
+PQ3 Isolated Network passed and verified the protected evidence for both
+`rfc5612-test-only-v1` and `pactway-hybrid-certificate-v1`. The sanitized
+artifact is `pq3-acceptance-47081077068`.
+[PQ3 Isolated Network](https://github.com/vignatov/fabric-pq/actions/runs/47081077068)
+
+### Remaining review blocker
+
+Independent security acceptance remains open. PQ4.0B.2 remains
+**INCOMPLETE** pending that assessment.
+
+## Independent security review follow-up
+
+The first [review pass](https://github.com/vignatov/fabric-pq/pull/20#issuecomment-7375520369)
+identified a reservation lifetime issue in the orderer's baseline
+configuration handoff. The unchanged-trust path holds the manager,
+listener and dialer reservations through the committed candidate and
+ledger recheck. The handoff now releases those reservations on success
+or error. If the append, verifier update or earlier ledger recheck
+prevents completion, the caller uses the same one-shot abort. The
+follower and latest-config publication can return errors while the
+orderer process continues, so their cleanup is explicit. The block
+writer also releases the reservation during panic unwinding.
+
+The changing or uncertain trust path keeps its admission barrier when
+completion is skipped or its input is incomplete. The ledger may already
+contain a config the worker could not authenticate and publish. The
+store releases admission barriers through the authenticated publication
+and recovery path. The regression tests cover both reservation cleanup
+and the retained barrier.
+
+### Source boundaries and Linux evidence
+
+The test names below identify the selections in the hosted
+**PQ4.0B.2 Transport Lifecycle** job. A process test observes the
+specified traffic on built nodes. Component rows give direct evidence
+of internal failure paths which the process fixture does not inject.
+
+| Boundary | Linux test and observation |
+| --- | --- |
+| Admission fence in `activation.Store.BeginTransportAdmission` | Process: `TestPQ40B2BaselineListenerRejectsCapabilityChannels` rejected capability-bearing service on baseline listeners while baseline controls served. Component: `TestTransportBarrierRacingPublicationKeepsGateClosed` and `TestTransportBarrierDrainsExistingPublicationAndRejectsNew` verify overlapping publication cannot admit new protected work. |
+| Listener retirement in `comm.GRPCServer.FenceAndRetireConnections` | Process: `TestPQ40B2ManagedTopologyTrustRotation` retired held Deliver streams and refused old trust. `TestPQ40B2ManagedPeerTLSRotation` observed replacement leaves and fresh transports after live peer rotation. |
+| Raft cache in `cluster.Comm.FenceAndRetireConnections` and `RemoteContext.Retire` | Process: `TestPQ40B2ManagedThreeOrderers` and `TestPQ40B2ManagedSeparateRaftListener` closed held native Raft Step RPCs under root revocation and observed accepted fresh strict Step connections. Component: `TestCommFenceRetiresRemoteContextsAndReconnects` covers cached context replacement directly. |
+| Shared SmartBFT pool in `cluster.AuthCommMgr.FenceAndRetireConnections` | Component: `TestAuthCommFenceRetiresSharedChannelStreams` retired streams for two channels sharing the connection and reacquired a fresh connection. `TestAuthCommFenceFailureKeepsAcquisitionClosed` covers failed retirement. Process: `TestPQ40B2ManagedSmartBFTConsensusTransport` and `TestPQ40B2ManagedSmartBFTPeerDeliveryTransport` attribute strict consensus and block/header delivery for baseline SmartBFT. |
+| Gossip stream and dial generations in `gossip/comm` | Process: `TestPQ40B2ManagedTwoOrganizationTransaction` canceled the held state reply, retired cached links and recovered on fresh authenticated transport. `TestPQ40B2ManagedGossipDialRevocation` discarded a dial that crossed the trust generation. |
+| Gateway endpoint caches in `gateway.registry` | Process: `TestPQ40B2ManagedTopologyTrustRotation` tracked retirement and replacement of remote endorsement and orderer Submit sockets. Component: `TestProtectedGatewayRetiresOrdererWhenEndpointIsUnchanged` covers retirement with an unchanged endpoint. |
+| Trust snapshot and partial publication | Process: `TestPQ40B2ManagedTrustPublicationFailure` injected a post-commit publication fault. Affected admission stayed closed after fault removal and recovered only after authenticated restart. Components: `TestPeerTransportGroupFailureRetainsFences` and `TestBaselineTransportPublicationFailureRetainsFences` assert that a failed publication cannot reopen the protected generation. |
+| Synchronized unchanged-trust reservations | Components: `TestLocalTransportProjection` checks manager, dialer and listener reservations and revision comparisons. `TestUnchangedBaselineReservationHeldUntilCommittedRecheck`, `TestBaselineHandoffTransfersOnlyCommittedBlock` and `TestFollowerPullUpToJoin` exercise reservation lifetime and failures. `TestIncompleteBaselineHandoffRetainsAdmissionBarrier` covers the separate uncertain transition. Process: `TestPQ40B2ManagedThreeOrderers` delivers the batch-size-only change on the original strict connection with redial disabled. |
+| Older-Go shim strict refusal in `pqtls.RequiredByEnvironment` | Component: `TestLegacyToolchainTLSProfile` on Go 1.25.2 rejects a strict or explicitly empty profile at startup. Process: the legacy ccenv 3.1.3 end-to-end case exercises baseline chaincode, and `TestPQ40B2ManagedDockerChaincode` exercises strict TLS during an actual Go 1.27.4 chaincode invocation. |

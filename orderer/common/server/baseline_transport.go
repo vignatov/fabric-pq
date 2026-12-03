@@ -154,27 +154,35 @@ func (w *baselineTransportWorker) enqueue(job baselineTransportJob) {
 
 // start is installed as the registrar's pre-commit callback. The returned
 // closure is called only after the registrar has checked the committed block.
-// If any intervening step fails, the barrier is deliberately retained.
-func (w *baselineTransportWorker) start(channel string, candidate *channelconfig.Bundle) (func(*cb.Block, *channelconfig.Bundle, func() error) error, error) {
+// The optional abort releases an unchanged-trust reservation if completion
+// is skipped. A changing or uncertain transition retains its admission barrier
+// until the worker completes authenticated publication or recovery takes over.
+func (w *baselineTransportWorker) start(channel string, candidate *channelconfig.Bundle) (func(*cb.Block, *channelconfig.Bundle, func() error) error, func(), error) {
 	if channel == "" {
-		return nil, errors.New("baseline transport channel is missing")
+		return nil, nil, errors.New("baseline transport channel is missing")
 	}
 	if candidate == nil {
-		return nil, errors.New("baseline transport candidate is missing")
+		return nil, nil, errors.New("baseline transport candidate is missing")
 	}
 	if w.tryUnchanged != nil {
 		release, unchanged, err := w.tryUnchanged(candidate)
 		if err == nil && unchanged && release != nil {
 			if candidate.ConfigtxValidator() == nil || candidate.ConfigtxValidator().ConfigProto() == nil {
 				release()
-				return nil, errors.New("baseline transport candidate configuration is missing")
+				return nil, nil, errors.New("baseline transport candidate configuration is missing")
 			}
 			expected := proto.Clone(candidate.ConfigtxValidator().ConfigProto()).(*cb.Config)
 			var used atomic.Bool
+			abort := func() {
+				if used.CompareAndSwap(false, true) {
+					release()
+				}
+			}
 			return func(block *cb.Block, bundle *channelconfig.Bundle, recheck func() error) error {
 				if !used.CompareAndSwap(false, true) {
 					return errors.New("baseline transport handoff is already consumed")
 				}
+				defer release()
 				if block.GetHeader() == nil || bundle == nil || bundle.ConfigtxValidator() == nil || recheck == nil ||
 					!proto.Equal(expected, bundle.ConfigtxValidator().ConfigProto()) {
 					return errors.New("committed baseline transport candidate changed")
@@ -182,17 +190,16 @@ func (w *baselineTransportWorker) start(channel string, candidate *channelconfig
 				if err := recheck(); err != nil {
 					return err
 				}
-				release()
 				return nil
-			}, nil
+			}, abort, nil
 		}
 	}
 	barrier, err := w.begin()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if barrier == nil {
-		return nil, errors.New("baseline transport admission barrier is missing")
+		return nil, nil, errors.New("baseline transport admission barrier is missing")
 	}
 	var used atomic.Bool
 	return func(block *cb.Block, bundle *channelconfig.Bundle, recheck func() error) error {
@@ -200,11 +207,13 @@ func (w *baselineTransportWorker) start(channel string, candidate *channelconfig
 			return errors.New("baseline transport handoff is already consumed")
 		}
 		if block.GetHeader() == nil || bundle == nil || recheck == nil {
+			// The pre-commit fence may cover a committed trust change.
+			// Recovery must rebuild trust before admission can resume.
 			return errors.New("committed baseline transport handoff is incomplete")
 		}
 		w.enqueue(baselineTransportJob{channel: channel, barrier: barrier, bundle: bundle, recheck: recheck})
 		return nil
-	}, nil
+	}, nil, nil
 }
 
 func (w *baselineTransportWorker) run() {

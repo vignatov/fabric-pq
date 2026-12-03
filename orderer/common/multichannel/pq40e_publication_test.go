@@ -140,11 +140,11 @@ func TestBaselineHandoffTransfersOnlyCommittedBlock(t *testing.T) {
 	genesis := testfixture.Genesis(t)
 	factory := newFactory(t.TempDir())
 	t.Cleanup(factory.Close)
-	starts, completions := 0, 0
+	starts, completions, aborts := 0, 0, 0
 	var recheck func() error
 	r := &Registrar{
 		ledgerFactory: factory, bccsp: fixture.Crypto, signer: fixture.Fabric,
-		baselineConfigStarting: func(channel string, _ *channelconfig.Bundle) (func(*cb.Block, *channelconfig.Bundle, func() error) error, error) {
+		baselineConfigStarting: func(channel string, _ *channelconfig.Bundle) (func(*cb.Block, *channelconfig.Bundle, func() error) error, func(), error) {
 			starts++
 			require.Equal(t, testfixture.ChannelID, channel)
 			return func(block *cb.Block, bundle *channelconfig.Bundle, verify func() error) error {
@@ -152,19 +152,20 @@ func TestBaselineHandoffTransfersOnlyCommittedBlock(t *testing.T) {
 				require.Equal(t, testfixture.ChannelID, bundle.ConfigtxValidator().ChannelID())
 				recheck = verify
 				return nil
-			}, nil
+			}, func() { aborts++ }, nil
 		},
 	}
 	envelope, err := protoutil.ExtractEnvelope(genesis, 0)
 	require.NoError(t, err)
 	resources, err := r.newLedgerResources(envelope)
 	require.NoError(t, err)
-	finish, err := r.beginBaselineConfig(resources, genesis)
+	finish, _, err := r.beginBaselineConfig(resources, genesis)
 	require.NoError(t, err)
 	require.Error(t, finish(), "an uncommitted block cannot be handed to the worker")
 	require.Zero(t, completions)
+	require.Equal(t, 1, aborts, "failed ledger check must release comparison reservations")
 	require.NoError(t, resources.Append(genesis))
-	finish, err = r.beginBaselineConfig(resources, genesis)
+	finish, _, err = r.beginBaselineConfig(resources, genesis)
 	require.NoError(t, err)
 	require.NoError(t, finish())
 	require.Equal(t, 2, starts)
@@ -187,9 +188,9 @@ func TestBaselineStartupUsesCommittedTrustBeforeLiveHandoff(t *testing.T) {
 			require.Equal(t, testfixture.ChannelID, bundle.ConfigtxValidator().ChannelID())
 			return nil
 		},
-		baselineConfigStarting: func(string, *channelconfig.Bundle) (func(*cb.Block, *channelconfig.Bundle, func() error) error, error) {
+		baselineConfigStarting: func(string, *channelconfig.Bundle) (func(*cb.Block, *channelconfig.Bundle, func() error) error, func(), error) {
 			live++
-			return func(*cb.Block, *channelconfig.Bundle, func() error) error { return nil }, nil
+			return func(*cb.Block, *channelconfig.Bundle, func() error) error { return nil }, nil, nil
 		},
 	}
 	r.initializing.Store(true)

@@ -72,7 +72,7 @@ type Registrar struct {
 	protected               protectedChannels
 	protectedPublish        func(*channelconfig.Bundle) error
 	baselineConfigCommitted func(*cb.Block, *channelconfig.Bundle)
-	baselineConfigStarting  func(string, *channelconfig.Bundle) (func(*cb.Block, *channelconfig.Bundle, func() error) error, error)
+	baselineConfigStarting  func(string, *channelconfig.Bundle) (func(*cb.Block, *channelconfig.Bundle, func() error) error, func(), error)
 	baselineStartupPublish  func(*channelconfig.Bundle) error
 	protectedConfigStarting func(*activation.Channel, *channelconfig.Bundle) (func() error, error)
 	failedProtected         map[string]types.ChannelInfo
@@ -113,8 +113,9 @@ func (r *Registrar) SetProtectedConfigHandoff(start func(*activation.Channel, *c
 
 // SetBaselineConfigHandoff installs the nonblocking start of a transport
 // transition. Its returned function must enqueue the committed block and its
-// recheck without waiting for transport retirement.
-func (r *Registrar) SetBaselineConfigHandoff(start func(string, *channelconfig.Bundle) (func(*cb.Block, *channelconfig.Bundle, func() error) error, error)) error {
+// recheck without waiting for transport retirement. Its optional abort releases
+// comparison reservations and leaves barriers for uncertain changes in place.
+func (r *Registrar) SetBaselineConfigHandoff(start func(string, *channelconfig.Bundle) (func(*cb.Block, *channelconfig.Bundle, func() error) error, func(), error)) error {
 	r.lock.Lock()
 	defer r.lock.Unlock()
 	if r.protected.managed == nil || start == nil || r.initialized.Load() {
@@ -128,11 +129,11 @@ func (r *Registrar) SetBaselineConfigHandoff(start func(string, *channelconfig.B
 }
 
 // beginBaselineConfig must run before the configuration takes effect. A
-// failed append or validation leaves the start callback's barrier owned by
-// it; no completion callback is made in that case.
-func (r *Registrar) beginBaselineConfig(ledger *ledgerResources, block *cb.Block) (func() error, error) {
+// caller must defer the optional abort across append and validation. The abort
+// releases comparison reservations only; a failed trust transition stays fenced.
+func (r *Registrar) beginBaselineConfig(ledger *ledgerResources, block *cb.Block) (func() error, func(), error) {
 	if r.protected.managed != nil && r.protected.managed.RequiresProtection(ledger.ChannelID()) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if r.initializing.Load() && r.baselineStartupPublish != nil {
 		return func() error {
@@ -144,29 +145,35 @@ func (r *Registrar) beginBaselineConfig(ledger *ledgerResources, block *cb.Block
 				return err
 			}
 			return r.baselineStartupPublish(bundle)
-		}, nil
+		}, nil, nil
 	}
 	if r.baselineConfigStarting == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	candidate, err := r.baselineBundleFromBlock(ledger, block)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	complete, err := r.baselineConfigStarting(ledger.ChannelID(), candidate)
+	complete, abort, err := r.baselineConfigStarting(ledger.ChannelID(), candidate)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if complete == nil {
-		return nil, errors.New("baseline configuration handoff is missing")
+		if abort != nil {
+			abort()
+		}
+		return nil, nil, errors.New("baseline configuration handoff is missing")
 	}
 	return func() error {
+		if abort != nil {
+			defer abort()
+		}
 		bundle, recheck, err := r.committedBaselineConfig(ledger, block)
 		if err != nil {
 			return err
 		}
 		return complete(block, bundle, recheck)
-	}, nil
+	}, abort, nil
 }
 
 // committedBaselineConfig rebuilds resources from the ledger, and supplies a
@@ -287,7 +294,7 @@ func (r *Registrar) notifyBaselineLatestConfig(ledger *ledgerResources) error {
 	if err != nil {
 		return err
 	}
-	handoff, err := r.beginBaselineConfig(ledger, block)
+	handoff, _, err := r.beginBaselineConfig(ledger, block)
 	if err != nil {
 		return err
 	}
@@ -1295,7 +1302,7 @@ func (r *Registrar) createFollower(
 		follower.Options{
 			Logger:     fLog,
 			Activation: r.activationFor(ledgerRes),
-			BaselineConfigStarting: func(block *cb.Block) (func() error, error) {
+			BaselineConfigStarting: func(block *cb.Block) (func() error, func(), error) {
 				return r.beginBaselineConfig(ledgerRes, block)
 			},
 			BaselineConfigCommitted: func(block *cb.Block) error {

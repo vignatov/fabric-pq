@@ -32,7 +32,7 @@ func TestUnchangedBaselineReservationHeldUntilCommittedRecheck(t *testing.T) {
 			return func() { released = true }, true, nil
 		},
 	}
-	finish, err := w.start(testfixture.ChannelID, bundle)
+	finish, abort, err := w.start(testfixture.ChannelID, bundle)
 	require.NoError(t, err)
 	require.False(t, released)
 	block := &cb.Block{Header: &cb.BlockHeader{Number: 1}}
@@ -41,13 +41,42 @@ func TestUnchangedBaselineReservationHeldUntilCommittedRecheck(t *testing.T) {
 		return nil
 	}))
 	require.True(t, released)
+	abort()
 	require.ErrorContains(t, finish(block, bundle, func() error { return nil }), "already consumed")
 
-	released = false
-	finish, err = w.start(testfixture.ChannelID, bundle)
+	for _, tc := range []struct {
+		name   string
+		block  *cb.Block
+		bundle *channelconfig.Bundle
+		verify func() error
+		want   string
+	}{
+		{name: "missing block", bundle: bundle, verify: func() error { return nil }, want: "candidate changed"},
+		{name: "missing bundle", block: block, verify: func() error { return nil }, want: "candidate changed"},
+		{name: "failed recheck", block: block, bundle: bundle, verify: func() error {
+			return errors.New("ledger mismatch")
+		}, want: "ledger mismatch"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			released = false
+			finish, abort, err := w.start(testfixture.ChannelID, bundle)
+			require.NoError(t, err)
+			require.ErrorContains(t, finish(tc.block, tc.bundle, tc.verify), tc.want)
+			require.True(t, released)
+			released = false
+			abort()
+			require.False(t, released, "a failed handoff already released its reservation")
+		})
+	}
+
+	finish, abort, err = w.start(testfixture.ChannelID, bundle)
 	require.NoError(t, err)
-	require.ErrorContains(t, finish(block, bundle, func() error { return errors.New("ledger mismatch") }), "ledger mismatch")
-	require.False(t, released, "a failed committed-block check must retain its reservation")
+	abort()
+	require.True(t, released)
+	released = false
+	abort()
+	require.ErrorContains(t, finish(block, bundle, func() error { return nil }), "already consumed")
+	require.False(t, released, "cancellation releases the reservation once")
 }
 
 func TestUnchangedProtectedReservationHeldUntilHandoff(t *testing.T) {
@@ -110,12 +139,12 @@ func TestBaselineWorkerQueuesWithoutWaitingForRetirement(t *testing.T) {
 	)
 	require.NoError(t, err)
 	block := &cb.Block{Header: &cb.BlockHeader{Number: 1}}
-	first, err := w.start("first", &channelconfig.Bundle{})
+	first, _, err := w.start("first", &channelconfig.Bundle{})
 	require.NoError(t, err)
 	require.NoError(t, first(block, &channelconfig.Bundle{}, func() error { return nil }))
 	require.ErrorContains(t, first(block, &channelconfig.Bundle{}, func() error { return nil }), "already consumed")
 	<-entered
-	second, err := w.start("second", &channelconfig.Bundle{})
+	second, _, err := w.start("second", &channelconfig.Bundle{})
 	require.NoError(t, err)
 	enqueued := make(chan error, 1)
 	go func() { enqueued <- second(block, &channelconfig.Bundle{}, func() error { return nil }) }()
@@ -158,7 +187,7 @@ func TestBaselineWorkerRechecksCommittedBlockUnderFence(t *testing.T) {
 		func() (func(), error) { return func() {}, nil },
 	)
 	require.NoError(t, err)
-	handoff, err := w.start("channel", &channelconfig.Bundle{})
+	handoff, _, err := w.start("channel", &channelconfig.Bundle{})
 	require.NoError(t, err)
 	require.NoError(t, handoff(&cb.Block{Header: &cb.BlockHeader{}}, &channelconfig.Bundle{}, func() error {
 		return errors.New("committed block changed")
@@ -202,7 +231,7 @@ func TestProtectedStagingFailureStopsSharedWorker(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("protected staging failure was not reported")
 	}
-	baseline, err := w.start("baseline", &channelconfig.Bundle{})
+	baseline, _, err := w.start("baseline", &channelconfig.Bundle{})
 	require.NoError(t, err)
 	require.NoError(t, baseline(&cb.Block{Header: &cb.BlockHeader{}}, &channelconfig.Bundle{}, func() error { return nil }))
 	select {
@@ -216,4 +245,20 @@ func TestProtectedStagingFailureStopsSharedWorker(t *testing.T) {
 		t.Fatal("baseline trust was published after a protected staging failure")
 	default:
 	}
+}
+
+func TestIncompleteBaselineHandoffRetainsAdmissionBarrier(t *testing.T) {
+	store := &activation.Store{}
+	protected := &activation.Channel{Store: store, Gate: &activation.Gate{}}
+	require.False(t, protected.PeerAdmissionRetryable())
+	w := &baselineTransportWorker{
+		begin: func() (*activation.TransportAdmissionBarrier, error) { return store.BeginTransportAdmission(), nil },
+	}
+	finish, abort, err := w.start("channel", &channelconfig.Bundle{})
+	require.NoError(t, err)
+	require.Nil(t, abort, "only unchanged-trust reservations can be canceled")
+	require.ErrorContains(t, finish(nil, nil, nil), "handoff is incomplete")
+	require.Empty(t, w.queue)
+	require.False(t, protected.Ready())
+	require.True(t, protected.PeerAdmissionRetryable(), "the incomplete handoff must leave its admission barrier in place")
 }
