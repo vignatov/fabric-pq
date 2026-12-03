@@ -1459,15 +1459,62 @@ fixture preserves the retirement, process identity, replacement leaf,
 strict TLS, and post-rotation application assertions.
 
 
+The signed-off follow-up commit is `f3404bcc907bfc74405c0267a02a053e6b39ec06`. Linux
+`make linter` reported zero issues for Fabric and `ccaas_builder`.
+The native P14 fixture passed twice with the race detector. Standalone
+strict TLS and native shim registration passed in the same environment.
+Both hosted workflows started on the exact SHA.
+[Verify Build](https://github.com/vignatov/fabric-pq/actions/runs/47016556659)
+[PQ3 Isolated Network](https://github.com/vignatov/fabric-pq/actions/runs/47016556665)
+
+
+### Follow-up hosted Linux results
+
+On the follow-up SHA, Basic Checks passed. Module and vendor regeneration
+left the tracked tree unchanged and both linter runs reported zero issues.
+[Basic Checks](https://github.com/vignatov/fabric-pq/actions/runs/47016556659/job/143947351919)
+
+The bootstrap job passed its launcher suite and the disposable-VM
+managed-service check. The dedicated B.2 job passed P14 in 77.52 seconds
+and also passed R09, native SmartBFT consensus and peer delivery, and
+deployed Docker Go shim execution. These are the hosted follow-up
+results for the original P14 bootstrap EOF.
+[Bootstrap and Admission](https://github.com/vignatov/fabric-pq/actions/runs/47016556659/job/143947351965)
+[B.2 Transport Lifecycle](https://github.com/vignatov/fabric-pq/actions/runs/47016556659/job/143947351997)
+
+The controlled-provisioning JSON identifies the exact follow-up SHA and
+a clean checkout. PQ3 Isolated Network passed the temporary and permanent
+profiles and verified both protected evidence packages.
+[Controlled provisioning](https://github.com/vignatov/fabric-pq/actions/runs/47016556659/job/143947352009)
+[PQ3 Isolated Network](https://github.com/vignatov/fabric-pq/actions/runs/47016556665)
+
+The hosted integration matrix completed with eight passing groups.
+Raft, private data, Ledger, Lifecycle, SmartBFT,
+discovery/gossip/devmode/pluggable, Gateway/Idemix/PKCS#11/configtx/configtxlator,
+and SBE/NWO/MSP passed. The private-data purge suite passed within the
+combined purge and end-to-end group. The end-to-end suite finished with
+17 passes and one failure. Its legacy ccenv 3.1.3 case uses Go 1.25.2,
+whose standard library cannot compile the shared Go shim's
+`crypto/mldsa` import. The case failed during chaincode install.
+[Verify Build](https://github.com/vignatov/fabric-pq/actions/runs/47016556659)
+[Purge and end-to-end job](https://github.com/vignatov/fabric-pq/actions/runs/47016556659/job/143948736906)
+
+The full hosted Unit Tests job passed on its same-SHA retry. Its first
+attempt timed out after 20 minutes in the fatal-error subcase of
+`TestBFTDeliverer_CensorshipMonitorEvents`. The blocksprovider package
+also passed in the dedicated B.2 job. Verify Build remained red on
+attempt 2 because the legacy ccenv integration failure was still open.
+[First Unit Tests attempt](https://github.com/vignatov/fabric-pq/actions/runs/47016556659/job/143948736747)
+[Successful Unit Tests retry](https://github.com/vignatov/fabric-pq/actions/runs/47016556659/job/143959068080)
+[Verify Build attempt 2](https://github.com/vignatov/fabric-pq/actions/runs/47016556659/attempts/2)
+
+
 ### Remaining review blockers
 
-1. **Lint and hosted regression.** Resolve the Basic Checks findings and
-   obtain hosted unit and integration results for the resulting review
-   revision.
-2. **Hosted bootstrap consistency.** Diagnose the post-rotation EOF and
-   obtain a passing bootstrap run. The dedicated B.2 pass supplies P14
-   coverage in that job.
-3. **Independent security acceptance.** The gate assessment remains open.
+1. **Legacy Go chaincode build.** The hosted end-to-end case for
+   ccenv 3.1.3 fails to compile the shared shim under Go 1.25.2.
+2. **Independent security acceptance.** The gate assessment remains open.
+
 
 PQ4.0B.2 remains **INCOMPLETE** for independent security acceptance.
 Full CCAAS, orderer administration, and production certification are

@@ -176,6 +176,13 @@ jobs:
           PQ40E_MANAGED_ORDERER="$RUNNER_TEMP/orderer" PQ40E_MANAGED_PEER="$RUNNER_TEMP/peer" \
             go test -mod=vendor -race -count=1 -v -timeout=10m \
               -run '^TestPQ40B2ManagedSmartBFT(ConsensusTransport|PeerDeliveryTransport)$' ./cmd/pq-launcher
+      - name: Test Go 1.25.2 shim profile selection
+        working-directory: third_party/fabric-chaincode-go
+        env:
+          GOTOOLCHAIN: go1.25.2
+        run: |
+          go version
+          go test -count=1 -v ./shim/internal -run '^TestLegacyToolchainTLSProfile$'
       - name: Test deployed Go chaincode shim transport with Docker
         run: |
           docker build --tag pq40b2-n22-ccenv:go1.27.4 - <<'DOCKERFILE'

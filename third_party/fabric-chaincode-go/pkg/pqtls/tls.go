@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package pqtls implements Fabric's PQ TLS profile for Go TLS clients.
+//go:build go1.27
+
 package pqtls
 
 import (
@@ -9,26 +10,9 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"os"
 )
 
-const (
-	ProfileV1  = "pactway-pq-tls-v1"
-	ProfileEnv = "FABRIC_PQ_TLS_PROFILE"
-)
-
-// RequiredByEnvironment reads the trusted local launch setting. An unset
-// setting keeps ordinary Fabric behavior, and any unrecognized value fails.
-func RequiredByEnvironment() (bool, error) {
-	profile, set := os.LookupEnv(ProfileEnv)
-	if !set {
-		return false, nil
-	}
-	if profile != ProfileV1 {
-		return false, fmt.Errorf("unsupported %s %q", ProfileEnv, profile)
-	}
-	return true, nil
-}
+const strictTLSAvailable = true
 
 // CheckIdentity checks the TLS endpoint key without replacing X.509 verification.
 func CheckIdentity(cert *x509.Certificate) error {
