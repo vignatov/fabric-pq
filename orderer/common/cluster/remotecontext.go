@@ -37,6 +37,9 @@ type RemoteContext struct {
 	nextStreamID                     atomic.Uint64
 	streamsByID                      streamsMapperReporter
 	workerCount                      atomic.Uint32
+	lifecycleLock                    sync.Mutex
+	aborted                          bool
+	pendingStreams                   map[uint64]context.CancelFunc
 }
 
 // NewStream creates a new stream.
@@ -47,13 +50,33 @@ func (rc *RemoteContext) NewStream(timeout time.Duration) (*Stream, error) {
 	}
 
 	ctx, cancel := context.WithCancel(context.TODO())
+	streamID := rc.nextStreamID.Add(1)
+	rc.lifecycleLock.Lock()
+	if rc.aborted {
+		rc.lifecycleLock.Unlock()
+		cancel()
+		return nil, errAborted
+	}
+	if rc.pendingStreams == nil {
+		rc.pendingStreams = make(map[uint64]context.CancelFunc)
+	}
+	rc.pendingStreams[streamID] = cancel
+	rc.lifecycleLock.Unlock()
+	published := false
+	defer func() {
+		if !published {
+			cancel()
+			rc.lifecycleLock.Lock()
+			delete(rc.pendingStreams, streamID)
+			rc.lifecycleLock.Unlock()
+		}
+	}()
 	stream, err := rc.GetStreamFunc(ctx)
 	if err != nil {
 		cancel()
 		return nil, errors.WithStack(err)
 	}
 
-	streamID := rc.nextStreamID.Add(1)
 	nodeName := commonNameFromContext(stream.Context())
 
 	var canceled uint32
@@ -67,6 +90,9 @@ func (rc *RemoteContext) NewStream(timeout time.Duration) (*Stream, error) {
 		once.Do(func() {
 			abortReason.Store(err.Error())
 			cancel()
+			rc.lifecycleLock.Lock()
+			delete(rc.pendingStreams, streamID)
+			rc.lifecycleLock.Unlock()
 			rc.streamsByID.Delete(streamID)
 			rc.Metrics.reportEgressStreamCount(rc.Channel, rc.streamsByID.size.Load())
 			rc.Logger.Debugf("Stream %d to %s(%s) is aborted", streamID, nodeName, rc.endpoint)
@@ -117,7 +143,14 @@ func (rc *RemoteContext) NewStream(timeout time.Duration) (*Stream, error) {
 	rc.Logger.Debugf("Created new stream to %s with ID of %d and buffer size of %d",
 		rc.endpoint, streamID, cap(s.sendBuff))
 
+	rc.lifecycleLock.Lock()
+	if rc.aborted {
+		rc.lifecycleLock.Unlock()
+		return nil, errAborted
+	}
 	rc.streamsByID.Store(streamID, s)
+	published = true
+	rc.lifecycleLock.Unlock()
 	rc.Metrics.reportEgressStreamCount(rc.Channel, rc.streamsByID.size.Load())
 
 	go func() {
@@ -137,9 +170,29 @@ func (rc *RemoteContext) NewStream(timeout time.Duration) (*Stream, error) {
 	return s, nil
 }
 
-// Abort aborts the contexts the RemoteContext uses, thus effectively
-// causes all operations that use this RemoteContext to terminate.
+// Abort cancels current operations. The context can be used again afterwards.
 func (rc *RemoteContext) Abort() {
+	rc.abort(false)
+}
+
+// Retire cancels current operations and permanently rejects new streams.
+func (rc *RemoteContext) Retire() {
+	rc.abort(true)
+}
+
+func (rc *RemoteContext) abort(retire bool) {
+	rc.lifecycleLock.Lock()
+	if retire {
+		rc.aborted = true
+	}
+	pending := make([]context.CancelFunc, 0, len(rc.pendingStreams))
+	for _, cancel := range rc.pendingStreams {
+		pending = append(pending, cancel)
+	}
+	rc.lifecycleLock.Unlock()
+	for _, cancel := range pending {
+		cancel()
+	}
 	rc.streamsByID.Range(func(_, value any) bool {
 		value.(*Stream).Cancel(errAborted)
 		return true

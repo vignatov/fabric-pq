@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
 	"google.golang.org/grpc/keepalive"
 )
 
@@ -25,7 +26,10 @@ type Config struct {
 
 // LoadConfig loads the chaincode configuration
 func LoadConfig() (Config, error) {
-	var err error
+	strict, err := pqtls.RequiredByEnvironment()
+	if err != nil {
+		return Config{}, err
+	}
 	tlsEnabled, err := strconv.ParseBool(os.Getenv("CORE_PEER_TLS_ENABLED"))
 	if err != nil {
 		return Config{}, errors.New("'CORE_PEER_TLS_ENABLED' must be set to 'true' or 'false'")
@@ -42,6 +46,9 @@ func LoadConfig() (Config, error) {
 	}
 
 	if !tlsEnabled {
+		if strict {
+			return Config{}, errors.New("strict TLS requires CORE_PEER_TLS_ENABLED=true")
+		}
 		return conf, nil
 	}
 
@@ -91,6 +98,12 @@ func LoadConfig() (Config, error) {
 		return Config{}, err
 	}
 
+	if strict {
+		tlscfg, err = pqtls.ClientConfig(tlscfg)
+		if err != nil {
+			return Config{}, err
+		}
+	}
 	conf.TLS = tlscfg
 
 	return conf, nil

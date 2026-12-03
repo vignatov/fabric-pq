@@ -20,7 +20,9 @@ import (
 // admission and publication boundaries before enabling this path.
 type protectedCommitter struct {
 	committer.Committer
-	controller *activation.Channel
+	controller       *activation.Channel
+	onUncertain      func(error) bool
+	nonblockingClose bool
 }
 
 func (c *protectedCommitter) CommitLegacy(data *ledger.BlockAndPvtData, opts *ledger.CommitOptions) error {
@@ -35,17 +37,26 @@ func (c *protectedCommitter) CommitLegacy(data *ledger.BlockAndPvtData, opts *le
 			return c.Committer.CommitLegacy(data, opts)
 		})
 		if err != nil {
+			if errors.Is(err, activation.ErrTransportRecoveryPending) {
+				return errors.Join(fabricerrors.ErrProtectedAdmissionPending, err)
+			}
 			return c.requireRecovery(err)
 		}
 		return nil
 	}
 	_, generation, release, ok := c.controller.Gate.Acquire()
 	if !ok {
+		if c.controller.PeerAdmissionRetryable() {
+			return fabricerrors.ErrProtectedAdmissionPending
+		}
 		return c.requireRecovery(errors.New("protected channel admission is closed"))
 	}
 	defer release()
 	if err := generation.Err(); err != nil {
 		release()
+		if c.controller.PeerAdmissionRetryable() {
+			return fabricerrors.ErrProtectedAdmissionPending
+		}
 		return c.requireRecovery(err)
 	}
 	if err := c.Committer.CommitLegacy(data, opts); err != nil {
@@ -56,8 +67,16 @@ func (c *protectedCommitter) CommitLegacy(data *ledger.BlockAndPvtData, opts *le
 }
 
 func (c *protectedCommitter) requireRecovery(cause error) error {
-	if c.controller != nil && c.controller.Gate != nil {
-		c.controller.Suspend()
+	stopped := false
+	if c.onUncertain != nil {
+		stopped = c.onUncertain(cause)
+	}
+	if !stopped && c.controller != nil && c.controller.Gate != nil {
+		if c.nonblockingClose {
+			c.controller.StopAdmission()
+		} else {
+			c.controller.Suspend()
+		}
 	}
 	return fmt.Errorf("%w: %w", fabricerrors.ErrProtectedChannelRecovery, cause)
 }

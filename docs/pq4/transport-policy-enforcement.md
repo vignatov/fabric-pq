@@ -111,6 +111,36 @@ values. The bounded PQ4.0E integration adds managed startup, native Fabric
 validation and journaled publication. Deployment enforcement and network-wide
 transport require separate evidence. [PQ4.0B gate report](pq4.0b-gate-report.md)
 
+
+### Standalone native clients
+
+For protected use, launch the Fabric peer CLI and discover CLI from a trusted
+environment with `FABRIC_PQ_TLS_PROFILE=pactway-pq-tls-v1`. Supply explicit server CA roots and a
+client certificate and private key through the command's normal TLS
+configuration. The same peer CLI setting covers its orderer connections,
+including fetch and broadcast. An unknown or empty profile value fails before
+application traffic. Omitting the variable keeps ordinary Fabric client
+behavior. The operator must protect the launch environment and credentials
+for a strict client. A remote channel capability cannot select the client's
+profile before its first handshake.
+
+A managed peer derives the Go shim's launch profile from its authenticated
+node policy and sends it alongside the generated chaincode client
+credentials. The Docker launcher exports the variable. The external builder
+also receives it in the run environment and as `tls_profile` in its launch
+configuration. A custom run script must preserve the setting when starting
+the shim. Build protected Go chaincode with this checkout's patched vendored
+shim and the supported Go toolchain. The local module replacement in
+third_party/fabric-chaincode-go contains the used upstream v2.3.0 packages
+and the strict TLS patch, so dependency regeneration preserves the patch.
+An older shim may ignore the environment
+setting. CCAAS uses its own transport and retains its separate scope.
+
+Strict native clients verify the configured server name and trust chain and
+require TLS 1.3, X25519MLKEM768 and an ML-DSA-65 server leaf. They check
+the local client leaf and disable TLS session resumption. This selection
+does not create or update any node's enrollment, channel policy or checkpoint.
+
 ## Candidates
 
 | Candidate | Strength | Unresolved security gap |
@@ -310,3 +340,34 @@ remaining enforcement feasibility work and architecture review are complete.
 If these properties cannot be proved for every required path, stop and request
 architecture review; do not reduce the approved scope or substitute a
 classical-only authentication profile.
+
+## Managed peer TLS leaf rotation
+
+On Unix, the trusted service manager can send SIGHUP to an already
+managed peer after the trusted provisioner has staged both complete key
+pairs at the TLS file paths selected at startup. The process account and
+the file locations must stay under the existing managed provisioning
+boundary. Operating-system signal authorization and filesystem access
+control enforce this boundary. Reload requests enter through the local
+process signal.
+
+For a live reload, the peer verifies the key pairs, strict ML-DSA-65
+leaf profile, validity and certificate usages, and the advertised peer
+hostname on the server leaf. The verification anchors are the configured
+local TLS roots already loaded at startup. Provisioners must finish
+installing all files before signaling. An invalid candidate leaves the
+active identities and connections in service. Presenting the same two
+certificate chains leaves the connections in service as well.
+
+The managed peer queues the rotation with channel transport publication.
+The authenticated activation barrier covers the peer's protected
+channels and the transport fences cover the shared gRPC listener,
+gossip, Gateway endorsement and submission, and peer-to-orderer block
+and header delivery. The fences close old connections and reject
+connection attempts that complete across publication. The delivery
+client binds each new seek to the exact TLS client certificate selected
+for that connection. The worker publishes local credentials while the
+fences are held and rechecks channel evidence before reopening protected
+admission. An uncertain retirement or publication failure requires
+managed recovery. The operations listener and chaincode listener have
+separate credential lifecycles.

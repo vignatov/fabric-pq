@@ -37,6 +37,8 @@ type ConnectionsMgr struct {
 	lock        sync.RWMutex
 	Connections ConnectionsCache
 	dialer      comm.ClientConfig
+	generation  uint64
+	fenced      bool
 }
 
 func (c *ConnectionsMgr) Connect(endpoint string, serverRootCACert [][]byte) (*grpc.ClientConn, error) {
@@ -45,12 +47,17 @@ func (c *ConnectionsMgr) Connect(endpoint string, serverRootCACert [][]byte) (*g
 	}
 
 	c.lock.Lock()
+	if c.fenced {
+		c.lock.Unlock()
+		return nil, errors.New("cluster connection acquisition fenced during trust publication")
+	}
 	conn, alreadyConnected := c.Connections.Lookup(endpoint)
 	if alreadyConnected {
 		c.lock.Unlock()
 		return conn, nil
 	}
-	dialer := c.dialer
+	dialer := c.dialer.Clone()
+	generation := c.generation
 	c.lock.Unlock()
 
 	dialer.SecOpts.ServerRootCAs = serverRootCACert
@@ -60,6 +67,11 @@ func (c *ConnectionsMgr) Connect(endpoint string, serverRootCACert [][]byte) (*g
 	}
 
 	c.lock.Lock()
+	if c.fenced || c.generation != generation {
+		c.lock.Unlock()
+		_ = newConn.Close()
+		return nil, errors.New("cluster connection dial crossed trust generation")
+	}
 	// check again if someother goroutine successful meanwhile
 	conn, alreadyConnected = c.Connections.Lookup(endpoint)
 	if alreadyConnected {
@@ -75,14 +87,44 @@ func (c *ConnectionsMgr) Connect(endpoint string, serverRootCACert [][]byte) (*g
 
 func (c *ConnectionsMgr) Disconnect(endpoint string) {
 	c.lock.Lock()
-	defer c.lock.Unlock()
+	// A dial that started before a membership removal must not repopulate the
+	// cache after the corresponding connection was disconnected.
+	c.generation++
 
 	conn, connected := c.Connections.Lookup(endpoint)
 	if !connected {
+		c.lock.Unlock()
 		return
 	}
-	conn.Close()
 	c.Connections.Remove(endpoint)
+	c.lock.Unlock()
+	_ = conn.Close()
+}
+
+// FenceAndRetire closes the complete shared pool and rejects old or new dials
+// until release. The activation owner must fence protected admission first.
+func (c *ConnectionsMgr) FenceAndRetire() (func(), error) {
+	c.lock.Lock()
+	if c.fenced {
+		c.lock.Unlock()
+		return nil, errors.New("cluster connection manager is already fenced")
+	}
+	c.fenced = true
+	c.generation++
+	retired := make([]*grpc.ClientConn, 0, len(c.Connections))
+	for endpoint, conn := range c.Connections {
+		retired = append(retired, conn)
+		delete(c.Connections, endpoint)
+	}
+	c.lock.Unlock()
+	for _, conn := range retired {
+		_ = conn.Close()
+	}
+	return sync.OnceFunc(func() {
+		c.lock.Lock()
+		c.fenced = false
+		c.lock.Unlock()
+	}), nil
 }
 
 func NewConnectionMgr(dialer comm.ClientConfig) *ConnectionsMgr {

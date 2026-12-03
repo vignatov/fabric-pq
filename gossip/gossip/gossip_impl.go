@@ -69,6 +69,15 @@ type Node struct {
 	gossipMetrics     *metrics.GossipMetrics
 }
 
+// FenceTransport delegates the shared transport fence to the comm module.
+func (g *Node) FenceTransport() (func(), error) {
+	fencer, ok := g.comm.(interface{ FenceTransport() (func(), error) })
+	if !ok {
+		return nil, errors.New("gossip communication does not support transport fencing")
+	}
+	return fencer.FenceTransport()
+}
+
 // New creates a gossip instance attached to a gRPC server
 func New(conf *Config, s *grpc.Server, sa api.SecurityAdvisor,
 	mcs api.MessageCryptoService, selfIdentity api.PeerIdentityType,

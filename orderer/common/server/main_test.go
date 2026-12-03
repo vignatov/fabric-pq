@@ -715,12 +715,55 @@ func TestPQ40EManagedOrdererTrustStagesBeforePublication(t *testing.T) {
 	require.NotContains(t, mgr.ordererRootCAsByChain, testfixture.ChannelID)
 	require.Equal(t, previous, dialer.Config.SecOpts.ServerRootCAs)
 	mgr.clientRootCAs = previous
-	require.NoError(t, mgr.publishManagedTrust(bundle, dialer, previous, []*comm.GRPCServer{listener}))
+	first, err := mgr.prepareManagedTrust(bundle, dialer, previous, []*comm.GRPCServer{listener})
+	require.NoError(t, err)
+	stale, err := mgr.prepareManagedTrust(bundle, dialer, previous, []*comm.GRPCServer{listener})
+	require.NoError(t, err)
+	require.NotContains(t, mgr.appRootCAsByChain, testfixture.ChannelID, "preparation must not publish roots")
+	require.Equal(t, previous, dialer.Config.SecOpts.ServerRootCAs)
+	saved := previous[0][0]
+	previous[0][0] ^= 1
+	require.Equal(t, saved, first.appByChannel["baseline"][0][0], "candidate must own its roots")
+	previous[0][0] = saved
+	require.NoError(t, first.publish())
+	require.ErrorIs(t, stale.publish(), errManagedTrustChanged)
 	require.Contains(t, mgr.appRootCAsByChain, testfixture.ChannelID)
 	require.Contains(t, mgr.ordererRootCAsByChain, testfixture.ChannelID)
 	require.Equal(t, previous, mgr.appRootCAsByChain["baseline"])
 	require.Equal(t, previous, mgr.ordererRootCAsByChain["baseline"])
 	require.Contains(t, dialer.Config.SecOpts.ServerRootCAs, ca.CertBytes())
+	same, err := mgr.prepareManagedTrust(bundle, dialer, previous, []*comm.GRPCServer{listener})
+	require.NoError(t, err)
+	require.False(t, same.rootsChanged, "recovery of the same roots must not appear as a root change")
+	require.False(t, same.channelChanged, "recovery of the same config must not appear as a channel security change")
+}
+
+func TestManagedChannelTrustRootComparison(t *testing.T) {
+	first, err := tlsgen.NewCA()
+	require.NoError(t, err)
+	second, err := tlsgen.NewCA()
+	require.NoError(t, err)
+	a, b := first.CertBytes(), second.CertBytes()
+	base := map[string][][]byte{"one": {a, b}, "two": {a}}
+	cases := []struct {
+		name  string
+		roots map[string][][]byte
+		equal bool
+	}{
+		{"reordered and duplicated", map[string][][]byte{"two": {a, a}, "one": {b, a}}, true},
+		{"removed root", map[string][][]byte{"one": {a}, "two": {a}}, false},
+		{"changed channel assignment", map[string][][]byte{"one": {a, b}, "two": {b}}, false},
+		{"changed channel", map[string][][]byte{"one": {a, b}, "three": {a}}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			equal, err := equalChannelTrustRoots(base, tc.roots)
+			require.NoError(t, err)
+			require.Equal(t, tc.equal, equal)
+		})
+	}
+	_, err = equalChannelTrustRoots(map[string][][]byte{"one": {[]byte("invalid")}}, map[string][][]byte{"one": {a}})
+	require.ErrorContains(t, err, "invalid channel trust root")
 }
 
 func TestRootServerCertAggregation(t *testing.T) {

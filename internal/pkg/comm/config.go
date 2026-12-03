@@ -7,11 +7,14 @@ SPDX-License-Identifier: Apache-2.0
 package comm
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"slices"
 	"time"
 
+	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
 	"github.com/hyperledger/fabric-lib-go/common/flogging"
 	"github.com/hyperledger/fabric-lib-go/common/metrics"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
@@ -181,10 +184,27 @@ func (cc ClientConfig) Dial(address string) (*grpc.ClientConn, error) {
 	return conn, nil
 }
 
-// Clone clones this ClientConfig
+// Clone copies the mutable TLS material while retaining the authenticated
+// policy and verification callback.
 func (cc ClientConfig) Clone() ClientConfig {
-	shallowClone := cc
-	return shallowClone
+	clone := cc
+	clone.SecOpts.Certificate = bytes.Clone(cc.SecOpts.Certificate)
+	clone.SecOpts.Key = bytes.Clone(cc.SecOpts.Key)
+	clone.SecOpts.ServerRootCAs = cloneCertificates(cc.SecOpts.ServerRootCAs)
+	clone.SecOpts.ClientRootCAs = cloneCertificates(cc.SecOpts.ClientRootCAs)
+	clone.SecOpts.CipherSuites = slices.Clone(cc.SecOpts.CipherSuites)
+	return clone
+}
+
+func cloneCertificates(certificates [][]byte) [][]byte {
+	if certificates == nil {
+		return nil
+	}
+	clone := make([][]byte, len(certificates))
+	for i, certificate := range certificates {
+		clone[i] = bytes.Clone(certificate)
+	}
+	return clone
 }
 
 // SecureOptions defines the TLS security parameters for a GRPCServer or
@@ -192,12 +212,16 @@ func (cc ClientConfig) Clone() ClientConfig {
 type SecureOptions struct {
 	// TransportPolicy selects authenticated strict PQ transport when non-nil.
 	TransportPolicy *pqtransport.Policy
+	// RequireStrictTLS is set on standalone clients by their trusted launch environment.
+	RequireStrictTLS bool
 	// VerifyCertificate, if not nil, is called after normal
 	// certificate verification by either a TLS client or server.
 	// If it returns a non-nil error, the handshake is aborted and that error results.
 	VerifyCertificate func(rawCerts [][]byte, verifiedChains [][]*x509.Certificate) error
 	// PEM-encoded X509 public key to be used for TLS communication
 	Certificate []byte
+	// ClientIdentity is an already validated, immutable client key pair.
+	ClientIdentity *tls.Certificate
 	// PEM-encoded private key to be used for TLS communication
 	Key []byte
 	// Set of PEM-encoded X509 certificate authorities used by clients to
@@ -221,9 +245,13 @@ type SecureOptions struct {
 }
 
 func (so SecureOptions) TLSConfig() (*tls.Config, error) {
+	strict := so.TransportPolicy != nil || so.RequireStrictTLS
+	if strict && so.TimeShift != 0 {
+		return nil, errors.New("strict TLS does not allow certificate verification time shifts")
+	}
 	// if TLS is not enabled, return
 	if !so.UseTLS {
-		if so.TransportPolicy != nil {
+		if strict {
 			return nil, errors.New("authenticated PQ transport policy requires TLS")
 		}
 		return nil, nil
@@ -260,12 +288,18 @@ func (so SecureOptions) TLSConfig() (*tls.Config, error) {
 	if so.TransportPolicy != nil {
 		return pqtransport.ClientTLSConfig(tlsConfig, so.TransportPolicy)
 	}
+	if so.RequireStrictTLS {
+		return pqtls.ClientConfig(tlsConfig)
+	}
 	return tlsConfig, nil
 }
 
 // ClientCertificate returns the client certificate that will be used
 // for mutual TLS.
 func (so SecureOptions) ClientCertificate() (tls.Certificate, error) {
+	if so.ClientIdentity != nil {
+		return *so.ClientIdentity, nil
+	}
 	if so.Key == nil || so.Certificate == nil {
 		return tls.Certificate{}, errors.New("both Key and Certificate are required when using mutual TLS")
 	}

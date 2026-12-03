@@ -16,12 +16,23 @@ import (
 
 type DialerAdapter struct {
 	ClientConfig comm.ClientConfig
+	ManagedTLS   *ManagedDeliveryTLS
 }
 
 func (da DialerAdapter) Dial(address string, rootCerts [][]byte) (*grpc.ClientConn, error) {
 	cc := da.ClientConfig
 	cc.SecOpts.ServerRootCAs = rootCerts
-	return cc.Dial(address)
+	return cc.Clone().Dial(address)
+}
+
+func (da DialerAdapter) DialWithBinding(address string, roots [][]byte, fallback []byte) (*grpc.ClientConn, []byte, func(), error) {
+	if da.ManagedTLS == nil {
+		conn, err := da.Dial(address, roots)
+		return conn, fallback, func() {}, err
+	}
+	cc := da.ClientConfig
+	cc.SecOpts.ServerRootCAs = roots
+	return da.ManagedTLS.dial(cc.Clone(), address)
 }
 
 type DeliverAdapter struct{}

@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package blocksprovider
 
 import (
+	"bytes"
 	"context"
 	"math"
 
@@ -16,6 +17,8 @@ import (
 	"github.com/hyperledger/fabric/internal/pkg/identity"
 	"github.com/hyperledger/fabric/protoutil"
 	"github.com/pkg/errors"
+	"google.golang.org/grpc"
+	"google.golang.org/protobuf/proto"
 )
 
 // DeliveryRequester is used to connect to an orderer and request the delivery of various types of block delivery
@@ -100,16 +103,38 @@ func (dr *DeliveryRequester) SeekInfoNewestHeader() (*common.Envelope, error) {
 }
 
 func (dr *DeliveryRequester) Connect(seekInfoEnv *common.Envelope, endpoint *orderers.Endpoint) (orderer.AtomicBroadcast_DeliverClient, func(), error) {
-	conn, err := dr.dialer.Dial(endpoint.Address, endpoint.RootCerts)
+	var conn *grpc.ClientConn
+	var err error
+	binding := dr.tlsCertHash
+	release := func() {}
+	if dialer, ok := dr.dialer.(interface {
+		DialWithBinding(string, [][]byte, []byte) (*grpc.ClientConn, []byte, func(), error)
+	}); ok {
+		conn, binding, release, err = dialer.DialWithBinding(endpoint.Address, endpoint.RootCerts, binding)
+	} else {
+		conn, err = dr.dialer.Dial(endpoint.Address, endpoint.RootCerts)
+	}
 	if err != nil {
 		return nil, nil, errors.WithMessagef(err, "could not dial endpoint '%s'", endpoint.Address)
+	}
+
+	closeConnection := func() {
+		_ = conn.Close()
+		release()
+	}
+	if !bytes.Equal(binding, dr.tlsCertHash) {
+		seekInfoEnv, err = dr.bindSeek(seekInfoEnv, binding)
+		if err != nil {
+			closeConnection()
+			return nil, nil, err
+		}
 	}
 
 	ctx, ctxCancel := context.WithCancel(context.Background())
 
 	deliverClient, err := dr.deliverStreamer.Deliver(ctx, conn)
 	if err != nil {
-		_ = conn.Close()
+		closeConnection()
 		ctxCancel()
 		return nil, nil, errors.WithMessagef(err, "could not create deliver client to endpoints '%s'", endpoint.Address)
 	}
@@ -117,7 +142,7 @@ func (dr *DeliveryRequester) Connect(seekInfoEnv *common.Envelope, endpoint *ord
 	err = deliverClient.Send(seekInfoEnv)
 	if err != nil {
 		_ = deliverClient.CloseSend()
-		_ = conn.Close()
+		closeConnection()
 		ctxCancel()
 		return nil, nil, errors.WithMessagef(err, "could not send deliver seek info handshake to '%s'", endpoint.Address)
 	}
@@ -125,8 +150,34 @@ func (dr *DeliveryRequester) Connect(seekInfoEnv *common.Envelope, endpoint *ord
 	cancelFunc := func() {
 		_ = deliverClient.CloseSend()
 		ctxCancel()
-		_ = conn.Close()
+		closeConnection()
 	}
 
 	return deliverClient, cancelFunc, nil
+}
+
+// bindSeek binds the request to the exact client identity selected for this dial.
+func (dr *DeliveryRequester) bindSeek(envelope *common.Envelope, binding []byte) (*common.Envelope, error) {
+	payload, err := protoutil.UnmarshalPayload(envelope.GetPayload())
+	if err != nil {
+		return nil, err
+	}
+	if payload.GetHeader() == nil {
+		return nil, errors.New("deliver seek envelope is missing its header")
+	}
+	header, err := protoutil.UnmarshalChannelHeader(payload.GetHeader().GetChannelHeader())
+	if err != nil {
+		return nil, err
+	}
+	header.TlsCertHash = binding
+	payload.Header.ChannelHeader = protoutil.MarshalOrPanic(header)
+	raw, err := proto.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	signature, err := dr.signer.Sign(raw)
+	if err != nil {
+		return nil, err
+	}
+	return &common.Envelope{Payload: raw, Signature: signature}, nil
 }

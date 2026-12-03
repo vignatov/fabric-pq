@@ -8,15 +8,19 @@ package cluster
 
 import (
 	"context"
+	"crypto/sha256"
 	"io"
 	"time"
 
 	"github.com/hyperledger/fabric-lib-go/common/flogging"
 	"github.com/hyperledger/fabric-protos-go-apiv2/orderer"
 	"github.com/hyperledger/fabric/common/util"
+	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
 	"github.com/pkg/errors"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/peer"
 )
 
 //go:generate mockery --dir . --name Dispatcher --case underscore --output ./mocks/
@@ -92,10 +96,37 @@ func (s *Service) handleMessage(stream StepStream, addr string, exp *certificate
 		s.Logger.Debugf("Received message from %s(%s): %v", nodeName, addr, requestAsString(request))
 		return s.handleSubmit(submitReq, stream, addr)
 	} else if consensusReq := request.GetConsensusRequest(); consensusReq != nil {
-		return s.Dispatcher.DispatchConsensus(stream.Context(), request.GetConsensusRequest())
+		ctx := stream.Context()
+		if err := s.Dispatcher.DispatchConsensus(ctx, consensusReq); err != nil {
+			return err
+		}
+		s.logConsensusTLS(ctx, addr, consensusReq.GetChannel())
+		return nil
 	}
 
 	return errors.Errorf("message is neither a Submit nor a Consensus request")
+}
+
+// logConsensusTLS ties the negotiated state to a successfully dispatched Raft
+// message without recording its payload.
+func (s *Service) logConsensusTLS(ctx context.Context, addr, channel string) {
+	if !s.StepLogger.IsEnabledFor(zap.DebugLevel) {
+		return
+	}
+	remote, ok := peer.FromContext(ctx)
+	if !ok {
+		return
+	}
+	info, ok := remote.AuthInfo.(credentials.TLSInfo)
+	if !ok || len(info.State.VerifiedChains) == 0 || len(info.State.VerifiedChains[0]) == 0 {
+		return
+	}
+	leaf := info.State.VerifiedChains[0][0]
+	if pqtransport.CheckIdentity(leaf) != nil {
+		return
+	}
+	s.StepLogger.Debugf("Raft consensus RPC tls channel=%s local=%v remote=%s leaf=%x verified=ML-DSA-65 version=%#x group=%v resumed=%t",
+		channel, remote.LocalAddr, addr, sha256.Sum256(leaf.Raw), info.State.Version, info.State.CurveID, info.State.DidResume)
 }
 
 func (s *Service) handleSubmit(request *orderer.SubmitRequest, stream StepStream, addr string) error {

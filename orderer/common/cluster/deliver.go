@@ -21,6 +21,7 @@ import (
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric-protos-go-apiv2/orderer"
 	"github.com/hyperledger/fabric/common/util"
+	"github.com/hyperledger/fabric/internal/pkg/comm"
 	"github.com/hyperledger/fabric/internal/pkg/identity"
 	"github.com/hyperledger/fabric/protoutil"
 	"github.com/pkg/errors"
@@ -196,6 +197,10 @@ func (p *BlockPuller) tryFetchBlock(seq uint64) *common.Block {
 		p.Close()
 		p.Logger.Errorf("[channel: %s] Failed verifying received blocks: %v", p.Channel, err)
 		return nil
+	}
+
+	if len(p.blockBuff) > 0 && p.stream != nil {
+		comm.LogDeliverTransport(p.Logger, p.stream.Context, "block", p.Channel, seq)
 	}
 
 	// At this point, the buffer is full, so shift it and return the first block.

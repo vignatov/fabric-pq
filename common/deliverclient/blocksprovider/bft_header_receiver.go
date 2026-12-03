@@ -13,6 +13,7 @@ import (
 	"github.com/hyperledger/fabric-lib-go/common/flogging"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric-protos-go-apiv2/orderer"
+	"github.com/hyperledger/fabric/internal/pkg/comm"
 	"github.com/hyperledger/fabric/protoutil"
 	"github.com/pkg/errors"
 )
@@ -139,6 +140,10 @@ func (hr *BFTHeaderReceiver) DeliverHeaders() {
 			hr.lastHeader = t.Block
 			hr.lastHeaderTime = time.Now()
 			hr.mutex.Unlock()
+
+			if t.Block.GetData() == nil {
+				comm.LogDeliverTransport(hr.logger, hr.client.Context, "header", hr.chainID, blockNum)
+			}
 
 		default:
 			hr.logger.Warningf("[%s][%s] Received unknown response type: %v", hr.chainID, hr.endpoint, t)

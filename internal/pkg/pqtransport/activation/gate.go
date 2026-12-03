@@ -7,6 +7,7 @@ package activation
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 
 	"github.com/hyperledger/fabric/common/channelconfig"
 )
@@ -17,6 +18,7 @@ type Gate struct {
 	mu       sync.Mutex
 	current  *generation
 	draining *generation
+	barriers *atomic.Int64
 }
 
 type generation struct {
@@ -36,7 +38,7 @@ var closedAdmission = func() <-chan struct{} {
 func (g *Gate) Errored() <-chan struct{} {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.current == nil {
+	if g.current == nil || (g.barriers != nil && g.barriers.Load() != 0) {
 		return closedAdmission
 	}
 	return g.current.ctx.Done()
@@ -45,7 +47,7 @@ func (g *Gate) Errored() <-chan struct{} {
 func (g *Gate) isOpen() bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return g.current != nil
+	return g.current != nil && (g.barriers == nil || g.barriers.Load() == 0)
 }
 
 // Acquire obtains a bundle and a generation context. Callers must release the
@@ -66,7 +68,7 @@ func (g *Gate) AcquireMatching(expected context.Context) (*channelconfig.Bundle,
 func (g *Gate) acquire(expected context.Context, matching bool) (*channelconfig.Bundle, context.Context, func(), bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.current == nil || (matching && g.current.ctx.Done() != expected.Done()) {
+	if g.current == nil || (g.barriers != nil && g.barriers.Load() != 0) || (matching && g.current.ctx.Done() != expected.Done()) {
 		return nil, nil, nil, false
 	}
 	current := g.current
@@ -93,10 +95,20 @@ func (g *Gate) stop() *generation {
 	return g.draining
 }
 
-func (g *Gate) publish(bundle *channelconfig.Bundle) {
+func (g *Gate) bindTransportBarriers(barriers *atomic.Int64) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	g.barriers = barriers
+}
+
+func (g *Gate) publish(bundle *channelconfig.Bundle) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.barriers != nil && g.barriers.Load() != 0 {
+		return false
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	g.draining = nil
 	g.current = &generation{bundle: bundle, ctx: ctx, cancel: cancel}
+	return true
 }

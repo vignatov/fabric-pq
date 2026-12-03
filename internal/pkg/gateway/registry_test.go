@@ -247,6 +247,52 @@ func TestPQ40EGatewayRetiresChangedTLSRoots(t *testing.T) {
 	require.Equal(t, candidate[0].tlsRootCerts, after[0].tlsRootCerts)
 }
 
+func TestProtectedGatewayRetiresOrdererWhenEndpointIsUnchanged(t *testing.T) {
+	test := prepareTest(t, &testDef{config: buildConfig(t, []string{"orderer1"})})
+	registry := test.server.registry
+	bundle, err := createChannelConfigBundle(channelName, []string{"orderer1:7050"})
+	require.NoError(t, err)
+	registry.configUpdate(bundle)
+	old, _, err := registry.orderers(channelName)
+	require.NoError(t, err)
+	require.Len(t, old, 1)
+	_, staged := stageOrdererConfig(bundle)
+	require.Len(t, staged, 1)
+	require.Equal(t, cacheKey(channelName, old[0].endpointConfig), cacheKey(channelName, staged[0]))
+	closed := false
+	old[0].closeConnection = func() error { closed = true; return nil }
+	publication, err := registry.prepareProtectedConfigUpdate(bundle)
+	require.NoError(t, err)
+	require.NoError(t, publication.Retire())
+	require.True(t, closed)
+	publication.Publish()
+	current, _, err := registry.orderers(channelName)
+	require.NoError(t, err)
+	require.Len(t, current, 1)
+	require.NotSame(t, old[0], current[0])
+}
+
+func TestProtectedGatewayRetiresEndorserOutsideRegistryLock(t *testing.T) {
+	test := prepareTest(t, &testDef{config: buildConfig(t, []string{"orderer1"})})
+	registry := test.server.registry
+	key := "protected-endorser"
+	attempts := 0
+	client := &endorser{channel: channelName, closeConnection: func() error {
+		require.True(t, registry.configLock.TryLock(), "connection shutdown must not hold the registry lock")
+		registry.configLock.Unlock()
+		attempts++
+		if attempts == 1 {
+			return errors.New("injected close failure")
+		}
+		return nil
+	}}
+	registry.remoteEndorsers[key] = client
+	require.ErrorContains(t, registry.retireChannelEndorsers(channelName), "injected close failure")
+	require.Same(t, client, registry.remoteEndorsers[key], "failed retirement must remain retryable")
+	require.NoError(t, registry.retireChannelEndorsers(channelName))
+	require.NotContains(t, registry.remoteEndorsers, key)
+}
+
 func TestPQ40EGatewayRetriesFailedConnectionRetirement(t *testing.T) {
 	test := prepareTest(t, &testDef{config: buildConfig(t, []string{"orderer1"})})
 	registry := test.server.registry

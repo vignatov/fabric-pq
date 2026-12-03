@@ -13,8 +13,13 @@ import (
 	"github.com/hyperledger/fabric-lib-go/common/flogging"
 	gp "github.com/hyperledger/fabric-protos-go-apiv2/gateway"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
+	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
 	"github.com/hyperledger/fabric/protoutil"
+	"go.uber.org/zap"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	grpcpeer "google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
@@ -144,7 +149,19 @@ func (gs *Server) processProposal(ctx context.Context, plan *plan, endorser *end
 		logger.Debugw("Sending to endorser:", "MSPID", endorser.mspid, "endpoint", endorser.address)
 		ctx, cancel := context.WithTimeout(ctx, gs.options.EndorsementTimeout) // timeout of individual endorsement
 		defer cancel()
-		response, err := endorser.client.ProcessProposal(ctx, signedProposal)
+		var transport grpcpeer.Peer
+		var options []grpc.CallOption
+		if logger.IsEnabledFor(zap.DebugLevel) {
+			options = append(options, grpc.Peer(&transport))
+		}
+		response, err := endorser.client.ProcessProposal(ctx, signedProposal, options...)
+		if len(options) != 0 && err == nil && response.GetResponse().GetStatus() == 200 {
+			if info, ok := transport.AuthInfo.(credentials.TLSInfo); ok && len(info.State.VerifiedChains) > 0 &&
+				len(info.State.VerifiedChains[0]) > 0 && pqtransport.CheckIdentity(info.State.VerifiedChains[0][0]) == nil {
+				logger.Debugf("Gateway endorsement RPC tls endpoint=%s local=%v verified=ML-DSA-65 version=%#x group=%v resumed=%t",
+					endorser.address, transport.LocalAddr, info.State.Version, info.State.CurveID, info.State.DidResume)
+			}
+		}
 		done <- &ppResponse{response: response, err: err}
 	})
 	select {

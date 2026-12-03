@@ -191,6 +191,16 @@ type GossipService struct {
 	anchorPeerTracker *anchorPeerTracker
 }
 
+// FenceTransport retires gossip connections after protected admission closes.
+// The caller must retain the release until committed trust is published.
+func (g *GossipService) FenceTransport() (func(), error) {
+	fencer, ok := g.gossipSvc.(interface{ FenceTransport() (func(), error) })
+	if !ok {
+		return nil, errors.New("gossip service does not support transport fencing")
+	}
+	return fencer.FenceTransport()
+}
+
 // This is an implementation of api.JoinChannelMessage.
 type joinChannelMessage struct {
 	seqNum              uint64
@@ -335,12 +345,13 @@ func (g *GossipService) NewConfigEventer() ConfigProcessor {
 // Support aggregates functionality of several
 // interfaces required by gossip service
 type Support struct {
-	Validator            txvalidator.Validator
-	Committer            committer.Committer
-	CollectionStore      privdata.CollectionStore
-	IdDeserializeFactory gossipprivdata.IdentityDeserializerFactory
-	CapabilityProvider   gossipprivdata.CapabilityProvider
-	AcquireAdmission     protoext.ChannelAdmission
+	Validator              txvalidator.Validator
+	Committer              committer.Committer
+	CollectionStore        privdata.CollectionStore
+	IdDeserializeFactory   gossipprivdata.IdentityDeserializerFactory
+	CapabilityProvider     gossipprivdata.CapabilityProvider
+	AcquireAdmission       protoext.ChannelAdmission
+	AcquireCommitAdmission protoext.ChannelAdmission
 }
 
 // InitializeChannel allocates the state provider and should be invoked once per channel per execution
@@ -402,6 +413,7 @@ func (g *GossipService) InitializeChannel(
 	blockingMode := !g.serviceConfig.NonBlockingCommitMode
 	stateConfig := state.GlobalConfig()
 	stateConfig.AcquireAdmission = support.AcquireAdmission
+	stateConfig.AcquireCommitAdmission = support.AcquireCommitAdmission
 	g.chains[channelID] = state.NewGossipStateProvider(
 		flogging.MustGetLogger(util.StateLogger),
 		channelID,
@@ -493,6 +505,17 @@ func (g *GossipService) AddPayload(channelID string, payload *gproto.Payload) er
 	g.lock.RLock()
 	defer g.lock.RUnlock()
 	return g.chains[channelID].AddPayload(payload)
+}
+
+// RequireProtectedRecovery prevents further payload admission after a shared
+// transport worker fails asynchronously. An absent channel is not yet serving.
+func (g *GossipService) RequireProtectedRecovery(channelID string) {
+	g.lock.RLock()
+	provider := g.chains[channelID]
+	if recovery, ok := provider.(interface{ RequireProtectedRecovery() }); ok {
+		recovery.RequireProtectedRecovery()
+	}
+	g.lock.RUnlock()
 }
 
 // Stop stops the gossip component

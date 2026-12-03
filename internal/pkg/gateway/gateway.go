@@ -90,6 +90,9 @@ func CreateServer(
 	if err := peerInstance.AddProtectedConfigStage(server.registry.prepareProtectedConfigUpdate); err != nil {
 		return nil, err
 	}
+	if secureOptions.TransportPolicy != nil {
+		server.registry.endpointFactory.managedClient = peerInstance.CredentialSupport
+	}
 	server.acquireAdmission = peerInstance.AcquireChannelAdmission
 	peerInstance.AddConfigCallbacks(server.registry.configUpdate)
 

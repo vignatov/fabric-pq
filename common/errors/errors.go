@@ -12,6 +12,10 @@ import "errors"
 // and the durable ledger and activation state require recovery before replay.
 var ErrProtectedChannelRecovery = errors.New("protected channel requires recovery")
 
+// ErrProtectedAdmissionPending asks block processing to retry after a shared
+// transport publication rather than treating its temporary barrier as failure.
+var ErrProtectedAdmissionPending = errors.New("protected channel admission temporarily unavailable")
+
 // TxValidationError marks that the error is related to
 // validation of a transaction
 type TxValidationError interface {

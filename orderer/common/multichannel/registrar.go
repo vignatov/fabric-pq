@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"sync/atomic"
 
 	"github.com/hyperledger/fabric-lib-go/bccsp"
 	"github.com/hyperledger/fabric-lib-go/common/flogging"
@@ -23,6 +24,7 @@ import (
 	"github.com/hyperledger/fabric/common/ledger/blockledger"
 	"github.com/hyperledger/fabric/common/policies"
 	"github.com/hyperledger/fabric/internal/pkg/identity"
+	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/enrollment"
 	"github.com/hyperledger/fabric/orderer/common/blockcutter"
 	"github.com/hyperledger/fabric/orderer/common/cluster"
@@ -66,10 +68,242 @@ type Registrar struct {
 	clusterDialer               *cluster.PredicateDialer
 	channelParticipationMetrics *Metrics
 
-	joinBlockFileRepo *filerepo.Repo
-	protected         protectedChannels
-	protectedPublish  func(*channelconfig.Bundle) error
-	failedProtected   map[string]types.ChannelInfo
+	joinBlockFileRepo       *filerepo.Repo
+	protected               protectedChannels
+	protectedPublish        func(*channelconfig.Bundle) error
+	baselineConfigCommitted func(*cb.Block, *channelconfig.Bundle)
+	baselineConfigStarting  func(string, *channelconfig.Bundle) (func(*cb.Block, *channelconfig.Bundle, func() error) error, func(), error)
+	baselineStartupPublish  func(*channelconfig.Bundle) error
+	protectedConfigStarting func(*activation.Channel, *channelconfig.Bundle) (func() error, error)
+	failedProtected         map[string]types.ChannelInfo
+	initialized             atomic.Bool
+	initializing            atomic.Bool
+}
+
+// SetBaselineStartupPublisher installs a committed-ledger trust publisher for
+// registrar initialization, before channel loops and listeners are started.
+// It must not re-enter the registrar or protected activation owner.
+func (r *Registrar) SetBaselineStartupPublisher(publish func(*channelconfig.Bundle) error) error {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	if r.protected.managed == nil || publish == nil || r.initialized.Load() || r.initializing.Load() {
+		return errors.New("baseline startup publisher requires an uninitialized managed registrar")
+	}
+	if r.baselineStartupPublish != nil {
+		return errors.New("baseline startup publisher is already installed")
+	}
+	r.baselineStartupPublish = publish
+	return nil
+}
+
+// SetProtectedConfigHandoff installs a nonblocking, authenticated orderer
+// configuration handoff before any channel controller is created.
+func (r *Registrar) SetProtectedConfigHandoff(start func(*activation.Channel, *channelconfig.Bundle) (func() error, error)) error {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	if r.protected.managed == nil || start == nil || r.initialized.Load() || r.initializing.Load() {
+		return errors.New("protected configuration handoff requires an uninitialized managed registrar")
+	}
+	if r.protectedConfigStarting != nil {
+		return errors.New("protected configuration handoff is already installed")
+	}
+	r.protectedConfigStarting = start
+	return nil
+}
+
+// SetBaselineConfigHandoff installs the nonblocking start of a transport
+// transition. Its returned function must enqueue the committed block and its
+// recheck without waiting for transport retirement. Its optional abort releases
+// comparison reservations and leaves barriers for uncertain changes in place.
+func (r *Registrar) SetBaselineConfigHandoff(start func(string, *channelconfig.Bundle) (func(*cb.Block, *channelconfig.Bundle, func() error) error, func(), error)) error {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	if r.protected.managed == nil || start == nil || r.initialized.Load() {
+		return errors.New("baseline configuration handoff requires an uninitialized managed registrar")
+	}
+	if r.baselineConfigStarting != nil {
+		return errors.New("baseline configuration handoff is already installed")
+	}
+	r.baselineConfigStarting = start
+	return nil
+}
+
+// beginBaselineConfig must run before the configuration takes effect. A
+// caller must defer the optional abort across append and validation. The abort
+// releases comparison reservations only; a failed trust transition stays fenced.
+func (r *Registrar) beginBaselineConfig(ledger *ledgerResources, block *cb.Block) (func() error, func(), error) {
+	if r.protected.managed != nil && r.protected.managed.RequiresProtection(ledger.ChannelID()) {
+		return nil, nil, nil
+	}
+	if r.initializing.Load() && r.baselineStartupPublish != nil {
+		return func() error {
+			bundle, recheck, err := r.committedBaselineConfig(ledger, block)
+			if err != nil {
+				return err
+			}
+			if err := recheck(); err != nil {
+				return err
+			}
+			return r.baselineStartupPublish(bundle)
+		}, nil, nil
+	}
+	if r.baselineConfigStarting == nil {
+		return nil, nil, nil
+	}
+	candidate, err := r.baselineBundleFromBlock(ledger, block)
+	if err != nil {
+		return nil, nil, err
+	}
+	complete, abort, err := r.baselineConfigStarting(ledger.ChannelID(), candidate)
+	if err != nil {
+		return nil, nil, err
+	}
+	if complete == nil {
+		if abort != nil {
+			abort()
+		}
+		return nil, nil, errors.New("baseline configuration handoff is missing")
+	}
+	return func() error {
+		if abort != nil {
+			defer abort()
+		}
+		bundle, recheck, err := r.committedBaselineConfig(ledger, block)
+		if err != nil {
+			return err
+		}
+		return complete(block, bundle, recheck)
+	}, abort, nil
+}
+
+// committedBaselineConfig rebuilds resources from the ledger, and supplies a
+// recheck for a worker to call immediately before publishing shared trust.
+func (r *Registrar) committedBaselineConfig(ledger *ledgerResources, block *cb.Block) (*channelconfig.Bundle, func() error, error) {
+	if block.GetHeader() == nil || !protoutil.IsConfigBlock(block) {
+		return nil, nil, errors.New("baseline transport handoff requires a configuration block")
+	}
+	expected := proto.Clone(block).(*cb.Block)
+	recheck := func() error {
+		committed, err := blockledger.GetBlockByNumber(ledger, expected.GetHeader().GetNumber())
+		if err != nil {
+			return errors.Wrap(err, "read baseline transport handoff block")
+		}
+		if !proto.Equal(committed.GetHeader(), expected.GetHeader()) || !proto.Equal(committed.GetData(), expected.GetData()) {
+			return errors.New("baseline transport handoff conflicts with committed block")
+		}
+		return nil
+	}
+	if err := recheck(); err != nil {
+		return nil, nil, err
+	}
+	bundle, err := r.baselineBundleFromBlock(ledger, expected)
+	if err != nil {
+		return nil, nil, err
+	}
+	return bundle, recheck, nil
+}
+
+// baselineBundleFromBlock is private preparation only. The resulting bundle
+// does not authorize publication until the block is checked against ledger.
+func (r *Registrar) baselineBundleFromBlock(ledger *ledgerResources, block *cb.Block) (*channelconfig.Bundle, error) {
+	if block.GetHeader() == nil || !protoutil.IsConfigBlock(block) {
+		return nil, errors.New("baseline transport handoff requires a configuration block")
+	}
+	envelope, err := protoutil.ExtractEnvelope(block, 0)
+	if err != nil {
+		return nil, err
+	}
+	bundle, err := channelconfig.NewBundleFromEnvelope(envelope, r.bccsp)
+	if err != nil {
+		return nil, err
+	}
+	if bundle.ConfigtxValidator().ChannelID() != ledger.ChannelID() {
+		return nil, errors.New("baseline transport handoff conflicts with channel ID")
+	}
+	if err := checkResources(bundle); err != nil {
+		return nil, err
+	}
+	return bundle, nil
+}
+
+// SetBaselineConfigCommitObserver installs a nonblocking post-append handoff
+// before managed registrar initialization. The observer must enqueue work and
+// return without waiting for transport retirement or protected admission.
+func (r *Registrar) SetBaselineConfigCommitObserver(observer func(*cb.Block, *channelconfig.Bundle)) error {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	if r.protected.managed == nil || observer == nil || r.initialized.Load() {
+		return errors.New("baseline configuration observer requires an uninitialized managed registrar")
+	}
+	if r.baselineConfigCommitted != nil {
+		return errors.New("baseline configuration observer is already installed")
+	}
+	r.baselineConfigCommitted = observer
+	return nil
+}
+
+// notifyBaselineConfigCommit checks the on-ledger block before handing it to
+// the nonblocking observer. It never treats an uncommitted join block as an
+// authority for shared trust, and it excludes protected channels.
+func (r *Registrar) notifyBaselineConfigCommit(ledger *ledgerResources, block *cb.Block) error {
+	if r.baselineConfigCommitted == nil || (r.protected.managed != nil && r.protected.managed.RequiresProtection(ledger.ChannelID())) {
+		return nil
+	}
+	if block.GetHeader() == nil || !protoutil.IsConfigBlock(block) {
+		return errors.New("baseline transport handoff requires a configuration block")
+	}
+	committed, err := blockledger.GetBlockByNumber(ledger, block.GetHeader().GetNumber())
+	if err != nil {
+		return errors.Wrap(err, "read baseline transport handoff block")
+	}
+	if !proto.Equal(committed.GetHeader(), block.GetHeader()) || !proto.Equal(committed.GetData(), block.GetData()) {
+		return errors.New("baseline transport handoff conflicts with committed block")
+	}
+	envelope, err := protoutil.ExtractEnvelope(committed, 0)
+	if err != nil {
+		return err
+	}
+	bundle, err := channelconfig.NewBundleFromEnvelope(envelope, r.bccsp)
+	if err != nil {
+		return err
+	}
+	if bundle.ConfigtxValidator().ChannelID() != ledger.ChannelID() {
+		return errors.New("baseline transport handoff conflicts with channel ID")
+	}
+	if err := checkResources(bundle); err != nil {
+		return err
+	}
+	r.baselineConfigCommitted(committed, bundle)
+	return nil
+}
+
+func (r *Registrar) notifyBaselineLatestConfig(ledger *ledgerResources) error {
+	if (r.baselineConfigCommitted == nil && r.baselineConfigStarting == nil && r.baselineStartupPublish == nil) || ledger.Height() == 0 ||
+		(r.protected.managed != nil && r.protected.managed.RequiresProtection(ledger.ChannelID())) {
+		return nil
+	}
+	tip, err := blockledger.GetBlockByNumber(ledger, ledger.Height()-1)
+	if err != nil {
+		return err
+	}
+	index, err := protoutil.GetLastConfigIndexFromBlock(tip)
+	if err != nil {
+		return err
+	}
+	block, err := blockledger.GetBlockByNumber(ledger, index)
+	if err != nil {
+		return err
+	}
+	handoff, _, err := r.beginBaselineConfig(ledger, block)
+	if err != nil {
+		return err
+	}
+	if handoff != nil {
+		if err := handoff(); err != nil {
+			return err
+		}
+	}
+	return r.notifyBaselineConfigCommit(ledger, block)
 }
 
 // ConfigBlockOrPanic retrieves the last configuration block from the given ledger.
@@ -178,7 +412,16 @@ func InitJoinBlockFileRepo(config *localconfig.TopLevel) (*filerepo.Repo, error)
 }
 
 func (r *Registrar) Initialize(consenters map[string]consensus.Consenter) {
+	r.lock.Lock()
+	if r.protected.managed != nil && !r.initialized.CompareAndSwap(false, true) {
+		r.lock.Unlock()
+		logger.Panic("managed registrar cannot be initialized more than once")
+	}
+	r.lock.Unlock()
+	r.initializing.Store(true)
+	defer r.initializing.Store(false)
 	r.init(consenters)
+	r.initializing.Store(false)
 
 	r.lock.Lock()
 	defer r.lock.Unlock()
@@ -350,6 +593,9 @@ func (r *Registrar) initAppChannels(existingChannels []string, channelsWithJoinB
 		}
 
 		if isMember {
+			if err := r.notifyBaselineLatestConfig(ledgerRes); err != nil {
+				logger.Panicf("Error handing off committed config for channel %s: %s", channelID, err)
+			}
 			chainSupport, err := newChainSupport(r, ledgerRes, r.consenters, r.signer, r.blockcutterMetrics, r.bccsp)
 			if err != nil {
 				if r.recordProtectedFailure(channelID, err) {
@@ -618,6 +864,9 @@ func (r *Registrar) createNewChain(configtx *cb.Envelope) *ChainSupport {
 		if err := ledgerResources.Append(blockledger.CreateNextBlock(ledgerResources, []*cb.Envelope{configtx})); err != nil {
 			logger.Panicf("Error appending genesis block to ledger: %s", err)
 		}
+	}
+	if err := r.notifyBaselineLatestConfig(ledgerResources); err != nil {
+		logger.Panicf("Error handing off committed config for channel %s: %s", channelID, err)
 	}
 	cs, err := newChainSupport(r, ledgerResources, r.consenters, r.signer, r.blockcutterMetrics, r.bccsp)
 	if err != nil {
@@ -1001,6 +1250,9 @@ func (r *Registrar) createAsMember(ledgerRes *ledgerResources, configBlock *cb.B
 			return nil, types.ChannelInfo{}, errors.WithMessage(err, "failed to append join block to the ledger")
 		}
 	}
+	if err := r.notifyBaselineLatestConfig(ledgerRes); err != nil {
+		return nil, types.ChannelInfo{}, err
+	}
 	chain, err := newChainSupport(
 		r,
 		ledgerRes,
@@ -1032,6 +1284,9 @@ func (r *Registrar) createFollower(
 	joinBlock *cb.Block,
 	channelID string,
 ) (*follower.Chain, types.ChannelInfo, error) {
+	if err := r.notifyBaselineLatestConfig(ledgerRes); err != nil {
+		return nil, types.ChannelInfo{}, err
+	}
 	fLog := flogging.MustGetLogger("orderer.common.follower")
 	blockPullerCreator, err := follower.NewBlockPullerCreator(
 		channelID, fLog, r.signer, r.clusterDialer, r.config.General.Cluster, r.bccsp,
@@ -1047,6 +1302,12 @@ func (r *Registrar) createFollower(
 		follower.Options{
 			Logger:     fLog,
 			Activation: r.activationFor(ledgerRes),
+			BaselineConfigStarting: func(block *cb.Block) (func() error, func(), error) {
+				return r.beginBaselineConfig(ledgerRes, block)
+			},
+			BaselineConfigCommitted: func(block *cb.Block) error {
+				return r.notifyBaselineConfigCommit(ledgerRes, block)
+			},
 		},
 		blockPullerCreator,
 		r,

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/go-viper/mapstructure/v2"
+	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
 	"github.com/hyperledger/fabric-lib-go/bccsp"
 	"github.com/hyperledger/fabric-lib-go/bccsp/factory"
 	"github.com/hyperledger/fabric-lib-go/common/flogging"
@@ -90,6 +91,19 @@ type CommonClient struct {
 }
 
 func newCommonClient(address string, clientConfig comm.ClientConfig) (*CommonClient, error) {
+	strict, err := pqtls.RequiredByEnvironment()
+	if err != nil {
+		return nil, err
+	}
+	if strict {
+		clientConfig.SecOpts.RequireStrictTLS = true
+		if !clientConfig.SecOpts.RequireClientCert {
+			return nil, errors.New("strict TLS requires a configured client certificate and key")
+		}
+		if _, err := clientConfig.SecOpts.TLSConfig(); err != nil {
+			return nil, err
+		}
+	}
 	return &CommonClient{
 		clientConfig: clientConfig,
 		address:      address,

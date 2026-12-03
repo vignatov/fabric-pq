@@ -7,6 +7,7 @@ package peer
 import (
 	"errors"
 	"path/filepath"
+	"sync/atomic"
 
 	cb "github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric/common/channelconfig"
@@ -128,11 +129,26 @@ type protectedLifecycle struct {
 	serving    *Channel
 	validation *Channel
 	committer  committer.Committer
+	callbacks  []channelconfig.BundleActor
+	transition atomic.Bool
 }
 
 // recover installs the committed resources before opening the serving gate.
 func (l *protectedLifecycle) recover() error {
 	return l.serving.activation.RecoverPeer()
+}
+
+// publishBundle resets private validation state and installs the authenticated
+// serving resources. The caller holds the resource registration barrier.
+func (l *protectedLifecycle) publishBundle(bundle *channelconfig.Bundle) {
+	l.validation.applyLock.Lock()
+	l.validation.bundleSource.Update(bundle)
+	l.validation.applyLock.Unlock()
+	if l.serving.bundleSource == nil {
+		l.serving.bundleSource = channelconfig.NewBundleSource(bundle, l.callbacks...)
+	} else {
+		l.serving.bundleSource.Update(bundle)
+	}
 }
 
 func (p *Peer) newProtectedLifecycle(controller *activation.Channel, l ledger.PeerLedger, initial *channelconfig.Bundle, native committer.Committer, actors ...channelconfig.BundleActor) (*protectedLifecycle, error) {
@@ -146,6 +162,10 @@ func (p *Peer) newProtectedLifecycle(controller *activation.Channel, l ledger.Pe
 	validation := &Channel{ledger: l, cryptoProvider: p.CryptoProvider, resources: initial}
 	validation.bundleSource = channelconfig.NewBundleSource(initial, validation.bundleUpdate)
 	callbacks := append([]channelconfig.BundleActor{serving.bundleUpdate}, actors...)
+	lifecycle := &protectedLifecycle{
+		serving: serving, validation: validation, callbacks: callbacks,
+		committer: &protectedCommitter{Committer: native, controller: controller},
+	}
 	err := controller.InstallPublisherWithBarrier(func(bundle *channelconfig.Bundle) (func(), error) {
 		release, err := p.beginProtectedPublication(bundle)
 		if err != nil {
@@ -153,21 +173,11 @@ func (p *Peer) newProtectedLifecycle(controller *activation.Channel, l ledger.Pe
 		}
 		// Validation may have applied a candidate that did not commit. Reset
 		// it to the authenticated ledger bundle before serving can reopen.
-		validation.applyLock.Lock()
-		validation.bundleSource.Update(bundle)
-		validation.applyLock.Unlock()
-		if serving.bundleSource == nil {
-			serving.bundleSource = channelconfig.NewBundleSource(bundle, callbacks...)
-		} else {
-			serving.bundleSource.Update(bundle)
-		}
+		lifecycle.publishBundle(bundle)
 		return release, nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &protectedLifecycle{
-		serving: serving, validation: validation,
-		committer: &protectedCommitter{Committer: native, controller: controller},
-	}, nil
+	return lifecycle, nil
 }

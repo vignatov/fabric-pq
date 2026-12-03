@@ -62,20 +62,25 @@ func (cs *CredentialSupport) GetClientCertificate() tls.Certificate {
 // GetPeerCredentials returns gRPC transport credentials for use by gRPC
 // clients which communicate with remote peer endpoints.
 func (cs *CredentialSupport) GetPeerCredentials() credentials.TransportCredentials {
-	return credentials.NewTLS(cs.peerTLSConfig())
+	config, _ := cs.peerTLSConfig(false)
+	return credentials.NewTLS(config)
 }
 
 // GetStrictPeerCredentials uses the current trust snapshot while imposing the
 // authenticated floor used by the shared peer listener.
 func (cs *CredentialSupport) GetStrictPeerCredentials(policy *pqtransport.Policy) (credentials.TransportCredentials, error) {
-	config, err := pqtransport.ClientTLSConfig(cs.peerTLSConfig(), policy)
+	base, err := cs.peerTLSConfig(true)
+	if err != nil {
+		return nil, err
+	}
+	config, err := pqtransport.ClientTLSConfig(base, policy)
 	if err != nil {
 		return nil, err
 	}
 	return credentials.NewTLS(config), nil
 }
 
-func (cs *CredentialSupport) peerTLSConfig() *tls.Config {
+func (cs *CredentialSupport) peerTLSConfig(strict bool) (*tls.Config, error) {
 	cs.mutex.RLock()
 	defer cs.mutex.RUnlock()
 
@@ -86,16 +91,23 @@ func (cs *CredentialSupport) peerTLSConfig() *tls.Config {
 	}
 
 	certPool := x509.NewCertPool()
+	if strict && len(appRootCAs) == 0 {
+		return nil, errors.New("strict peer TLS requires server trust anchors")
+	}
 	for _, appRootCA := range appRootCAs {
 		if !certPool.AppendCertsFromPEM(appRootCA) {
+			if strict {
+				return nil, errors.New("invalid strict peer TLS server trust anchor")
+			}
 			commLogger.Warningf("Failed adding certificates to peer's client TLS trust pool")
 		}
 	}
 
-	return &tls.Config{
-		Certificates: []tls.Certificate{cs.clientCert},
-		RootCAs:      certPool,
+	config := &tls.Config{RootCAs: certPool}
+	if !strict || len(cs.clientCert.Certificate) != 0 {
+		config.Certificates = []tls.Certificate{cs.clientCert}
 	}
+	return config, nil
 }
 
 func (cs *CredentialSupport) AppRootCAsByChain() [][]byte {

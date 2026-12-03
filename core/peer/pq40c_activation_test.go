@@ -22,6 +22,7 @@ import (
 	pb "github.com/hyperledger/fabric-protos-go-apiv2/peer"
 	"github.com/hyperledger/fabric/common/channelconfig"
 	"github.com/hyperledger/fabric/common/crypto/tlsgen"
+	fabricerrors "github.com/hyperledger/fabric/common/errors"
 	"github.com/hyperledger/fabric/common/semaphore"
 	"github.com/hyperledger/fabric/core/committer"
 	validatorv20 "github.com/hyperledger/fabric/core/committer/txvalidator/v20"
@@ -66,7 +67,19 @@ func TestPQ40ECreateChannelRecoversProtectedResources(t *testing.T) {
 	t.Cleanup(cleanup)
 	t.Cleanup(p.GossipService.Stop)
 	p.ProtectedRegistry = registry
-	p.Initialize(nil, nil, nil, nil, nil, nil, 1)
+	ca, err := tlsgen.NewMLDSA65CA()
+	require.NoError(t, err)
+	pair, err := ca.NewServerCertKeyPair("127.0.0.1")
+	require.NoError(t, err)
+	p.ServerConfig = comm.ServerConfig{SecOpts: comm.SecureOptions{
+		UseTLS: true, Certificate: pair.Cert, Key: pair.Key, TransportPolicy: registry.TransportPolicy(),
+	}}
+	p.CredentialSupport = comm.NewCredentialSupport()
+	server, err := comm.NewGRPCServer("127.0.0.1:0", p.ServerConfig)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = server.Listener().Close() })
+	p.Initialize(nil, server, nil, nil, nil, nil, 1)
+	require.NotNil(t, p.transportWorker)
 
 	badGenesis := proto.CloneOf(genesis)
 	badGenesis.Header.DataHash = nil
@@ -76,12 +89,31 @@ func TestPQ40ECreateChannelRecoversProtectedResources(t *testing.T) {
 	require.Empty(t, ids)
 
 	published := false
+	coordinating := false
+	retiredUnderFences := false
 	require.NoError(t, p.AddProtectedConfigStage(func(bundle *channelconfig.Bundle) (ProtectedConfigPublication, error) {
 		require.Equal(t, testfixture.ChannelID, bundle.ConfigtxValidator().ChannelID())
-		return ProtectedConfigPublication{Publish: func() {
-			require.Nil(t, p.Channel(testfixture.ChannelID))
-			published = true
-		}}, nil
+		return ProtectedConfigPublication{
+			Retire: func() error {
+				if coordinating {
+					_, err := p.server.FenceAndRetireConnections()
+					require.ErrorContains(t, err, "already fenced")
+					_, err = p.GossipService.FenceTransport()
+					require.ErrorContains(t, err, "unavailable for fencing")
+					retiredUnderFences = true
+				}
+				return nil
+			},
+			Publish: func() {
+				if !coordinating {
+					require.Nil(t, p.Channel(testfixture.ChannelID))
+				} else {
+					_, err := p.Channel(testfixture.ChannelID).activation.StagePeerTransport()
+					require.ErrorContains(t, err, "cannot stage transport while admission is fenced")
+				}
+				published = true
+			},
+		}, nil
 	}))
 	require.NoError(t, p.CreateChannel(testfixture.ChannelID, genesis, nil, nil, nil))
 	require.True(t, published)
@@ -90,8 +122,122 @@ func TestPQ40ECreateChannelRecoversProtectedResources(t *testing.T) {
 	require.NotNil(t, channel.activation)
 	_, generation, release, ok := channel.AcquireEndorsement()
 	require.True(t, ok)
-	defer release()
+	release()
 	require.NotNil(t, generation.Done())
+
+	// Exercise the installed protected commit handoff, including the durable
+	// checkpoint and shared live-fence worker rather than a test publisher.
+	base, err := RetrievePersistedChannelConfig(channel.Ledger())
+	require.NoError(t, err)
+	update := fixture.Update(t, base)
+	authorization, err := json.Marshal(fixture.Authorize(t, 1, base, update.GetConfig()))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(state, fmt.Sprintf("approval-%x-2", channelDigest)), authorization, 0o600))
+	block := protoutil.NewBlock(1, protoutil.BlockHeaderHash(genesis.GetHeader()))
+	block.Data.Data = [][]byte{protoutil.MarshalOrPanic(fixture.Envelope(t, update))}
+	block.Header.DataHash = protoutil.ComputeBlockDataHash(block.GetData())
+	block.Metadata.Metadata[cb.BlockMetadataIndex_LAST_CONFIG] = protoutil.MarshalOrPanic(&cb.Metadata{Value: protoutil.MarshalOrPanic(&cb.LastConfig{Index: 1})})
+	lifecycle := p.transportLifecycles.channels[testfixture.ChannelID]
+	require.NotNil(t, lifecycle)
+	managedLifecycle := lifecycle
+	validator := &validatorv20.TxValidator{
+		ChannelID: testfixture.ChannelID, Semaphore: semaphore.New(1), ChannelResources: lifecycle.validation,
+		LedgerResources: channel.Ledger(), CryptoProvider: fixture.Crypto,
+	}
+	require.NoError(t, validator.Validate(block))
+	require.Equal(t, byte(pb.TxValidationCode_VALID), block.GetMetadata().GetMetadata()[cb.BlockMetadataIndex_TRANSACTIONS_FILTER][0])
+	coordinating = true
+	_, heldGeneration, heldRelease, admitted := channel.AcquireEndorsement()
+	require.True(t, admitted)
+	heldRelease = sync.OnceFunc(heldRelease)
+	defer heldRelease()
+	commitResult := make(chan error, 1)
+	go func() {
+		commitResult <- lifecycle.committer.CommitLegacy(&ledger.BlockAndPvtData{Block: block}, &ledger.CommitOptions{})
+	}()
+	select {
+	case err := <-commitResult:
+		require.NoError(t, err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("protected config commit waited for an outstanding admission lease")
+	}
+	require.Error(t, heldGeneration.Err())
+	require.False(t, channel.activation.Ready())
+	ordinary, err := protoutil.CreateSignedEnvelope(cb.HeaderType_MESSAGE, testfixture.ChannelID, fixture.Fabric, &cb.Config{}, 0, 0)
+	require.NoError(t, err)
+	pendingBlock := protoutil.NewBlock(2, protoutil.BlockHeaderHash(block.GetHeader()))
+	pendingBlock.Data.Data = [][]byte{protoutil.MarshalOrPanic(ordinary)}
+	pendingBlock.Header.DataHash = protoutil.ComputeBlockDataHash(pendingBlock.GetData())
+	err = lifecycle.committer.CommitLegacy(&ledger.BlockAndPvtData{Block: pendingBlock}, &ledger.CommitOptions{})
+	require.ErrorIs(t, err, fabricerrors.ErrProtectedAdmissionPending)
+	heldRelease()
+	require.Eventually(t, func() bool { return channel.activation.Ready() && channel.Sequence() == 1 }, 10*time.Second, 20*time.Millisecond)
+	require.True(t, retiredUnderFences)
+
+	barrier := channel.activation.Store.BeginTransportAdmission()
+	barrier.Drain()
+	committed, ok := channel.Resources().(*channelconfig.Bundle)
+	require.True(t, ok)
+	validation := &Channel{}
+	validation.bundleSource = channelconfig.NewBundleSource(committed, validation.bundleUpdate)
+	lifecycle = &protectedLifecycle{serving: channel, validation: validation}
+	stale := proto.CloneOf(committed.ConfigtxValidator().ConfigProto())
+	stale.Sequence++
+	err = p.publishPeerTransport(peerTransportJob{channel: testfixture.ChannelID, barrier: barrier, expected: stale}, []*protectedLifecycle{lifecycle})
+	require.ErrorContains(t, err, "committed configuration changed after handoff")
+	require.False(t, channel.activation.Ready())
+	barrier.Release()
+	worker, err := newPeerTransportWorker(func() (*activation.TransportAdmissionBarrier, error) {
+		return channel.activation.Store.BeginTransportAdmission(), nil
+	}, func(job peerTransportJob) error {
+		return p.publishPeerTransport(job, []*protectedLifecycle{lifecycle})
+	}, func(_ string, err error) { t.Errorf("peer transport worker failed: %s", err) })
+	require.NoError(t, err)
+	handoff, err := worker.start(testfixture.ChannelID, committed, nil, true)
+	require.NoError(t, err)
+	require.NoError(t, handoff())
+	require.True(t, retiredUnderFences)
+	require.True(t, channel.activation.Ready())
+
+	// An uncertain native commit must poison the shared worker and notify
+	// protected gossip, while leaving the durable configuration unchanged.
+	current, err := RetrievePersistedChannelConfig(channel.Ledger())
+	require.NoError(t, err)
+	next := fixture.Update(t, current)
+	approval, err := json.Marshal(fixture.Authorize(t, 2, current, next.GetConfig()))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(state, fmt.Sprintf("approval-%x-3", channelDigest)), approval, 0o600))
+	nextBlock := protoutil.NewBlock(2, protoutil.BlockHeaderHash(block.GetHeader()))
+	nextBlock.Data.Data = [][]byte{protoutil.MarshalOrPanic(fixture.Envelope(t, next))}
+	nextBlock.Header.DataHash = protoutil.ComputeBlockDataHash(nextBlock.GetData())
+	nextBlock.Metadata.Metadata[cb.BlockMetadataIndex_LAST_CONFIG] = protoutil.MarshalOrPanic(&cb.Metadata{Value: protoutil.MarshalOrPanic(&cb.LastConfig{Index: 2})})
+	require.NoError(t, validator.Validate(nextBlock))
+	require.Equal(t, byte(pb.TxValidationCode_VALID), nextBlock.GetMetadata().GetMetadata()[cb.BlockMetadataIndex_TRANSACTIONS_FILTER][0])
+	guarded := managedLifecycle.committer.(*protectedCommitter)
+	originalCommitter := guarded.Committer
+	guarded.Committer = failedBaselineCommitter{Committer: originalCommitter}
+	defer func() { guarded.Committer = originalCommitter }()
+	_, _, heldRelease, admitted = channel.AcquireEndorsement()
+	require.True(t, admitted)
+	heldRelease = sync.OnceFunc(heldRelease)
+	defer heldRelease()
+	failedCommit := make(chan error, 1)
+	go func() {
+		failedCommit <- guarded.CommitLegacy(&ledger.BlockAndPvtData{Block: nextBlock}, &ledger.CommitOptions{})
+	}()
+	select {
+	case err = <-failedCommit:
+	case <-time.After(10 * time.Second):
+		t.Fatal("uncertain protected commit waited for an outstanding admission lease")
+	}
+	require.ErrorIs(t, err, fabricerrors.ErrProtectedChannelRecovery)
+	heldRelease()
+	require.ErrorContains(t, p.transportWorker.check(), "injected native commit failure")
+	require.ErrorIs(t, p.GossipService.AddPayload(testfixture.ChannelID, nil), fabricerrors.ErrProtectedChannelRecovery)
+	require.False(t, channel.activation.Ready())
+	committedState, err := RetrievePersistedChannelConfig(channel.Ledger())
+	require.NoError(t, err)
+	require.EqualValues(t, 1, committedState.GetSequence())
 }
 
 func TestPQ40CPeerActivation(t *testing.T) {
@@ -103,7 +249,7 @@ func TestPQ40B1PeerActivation(t *testing.T) {
 }
 
 func testPeerActivation(t *testing.T, transportCapability bool) {
-	for _, scenario := range []string{"authorized", "staged authorized", "staged publish retry", "staged missing operator", "missing operator", "invalid policy signature", "skipped operator generation", "wrong network", "wrong channel", "missing Fabric signature", "committed without preparation", "mismatching join"} {
+	for _, scenario := range []string{"authorized", "staged authorized", "staged transport handoff", "staged transport start failure", "staged publish retry", "staged recovery handoff", "staged missing operator", "missing operator", "invalid policy signature", "skipped operator generation", "wrong network", "wrong channel", "missing Fabric signature", "committed without preparation", "mismatching join"} {
 		t.Run(scenario, func(t *testing.T) {
 			fixture := testfixture.New(t)
 			genesis := testfixture.Genesis(t)
@@ -179,7 +325,7 @@ func testPeerActivation(t *testing.T, transportCapability bool) {
 			var published []uint64
 			var tlsPublished []uint64
 			var tlsPeer *Peer
-			failPublish := scenario == "staged publish retry"
+			failPublish := scenario == "staged publish retry" || scenario == "staged recovery handoff"
 			if scenario == "staged authorized" || failPublish {
 				ca, err := tlsgen.NewCA()
 				require.NoError(t, err)
@@ -256,7 +402,7 @@ func testPeerActivation(t *testing.T, transportCapability bool) {
 			case "authorized":
 				require.NoError(t, controller.Apply(block, auth, commit))
 				require.Equal(t, []uint64{0, 1}, published)
-			case "staged authorized", "staged publish retry", "staged missing operator":
+			case "staged authorized", "staged transport handoff", "staged transport start failure", "staged publish retry", "staged recovery handoff", "staged missing operator":
 				if scenario != "staged missing operator" {
 					encoded, err := json.Marshal(auth)
 					require.NoError(t, err)
@@ -270,13 +416,86 @@ func testPeerActivation(t *testing.T, transportCapability bool) {
 					}
 				})
 				guarded := &protectedCommitter{Committer: native, controller: &controller}
+				transportPublished := false
+				if scenario == "staged missing operator" {
+					controller.StartPeerTransport = func(*channelconfig.Bundle) (func() error, error) {
+						t.Fatal("unauthorized update reached peer transport handoff")
+						return nil, nil
+					}
+				}
+				if scenario == "staged transport start failure" {
+					controller.StartPeerTransport = func(*channelconfig.Bundle) (func() error, error) {
+						// An uncertain handoff deliberately leaves its barrier held.
+						store.BeginTransportAdmission()
+						return nil, errors.New("injected peer handoff failure")
+					}
+				}
+				if scenario == "staged transport handoff" {
+					controller.StartPeerTransport = func(bundle *channelconfig.Bundle) (func() error, error) {
+						require.Equal(t, uint64(1), bundle.ConfigtxValidator().Sequence())
+						barrier := store.BeginTransportAdmission()
+						return func() error {
+							barrier.Drain()
+							candidate, err := controller.StagePeerTransport()
+							if err != nil {
+								return err
+							}
+							return candidate.CoordinateAfterBarrier(barrier, func(*channelconfig.Bundle) (func(*channelconfig.Bundle) error, error) {
+								return func(*channelconfig.Bundle) error { transportPublished = true; return nil }, nil
+							}, func() (func(), error) { return func() {}, nil })
+						}, nil
+					}
+				}
 				err := guarded.CommitLegacy(&ledger.BlockAndPvtData{Block: block}, &ledger.CommitOptions{})
+				if scenario == "staged transport start failure" {
+					require.ErrorContains(t, err, "injected peer handoff failure")
+					require.False(t, controller.Ready())
+					info, infoErr := lgr.GetBlockchainInfo()
+					require.NoError(t, infoErr)
+					require.Equal(t, uint64(1), info.GetHeight(), "failed handoff must not commit the candidate")
+					return
+				}
+				if scenario == "staged transport handoff" {
+					require.NoError(t, err)
+					require.True(t, transportPublished)
+					require.False(t, controller.Ready())
+					require.Equal(t, []uint64{0}, published)
+					require.NoError(t, controller.Recover(true))
+					require.Equal(t, []uint64{0, 1}, published)
+					break
+				}
 				if scenario == "staged publish retry" {
 					require.ErrorContains(t, err, "injected cache retirement failure")
 					require.False(t, controller.Ready())
 					require.Equal(t, []uint64{0}, published)
 					require.Equal(t, []uint64{0}, tlsPublished)
 					require.NoError(t, controller.Recover(true))
+				}
+				if scenario == "staged recovery handoff" {
+					require.ErrorContains(t, err, "injected cache retirement failure")
+					var barrier *activation.TransportAdmissionBarrier
+					controller.StartPeerRecoveryTransport = func(bundle *channelconfig.Bundle) (func() error, error) {
+						require.Equal(t, uint64(1), bundle.ConfigtxValidator().Sequence())
+						require.Equal(t, []uint64{0}, published)
+						require.Equal(t, []uint64{0}, tlsPublished)
+						barrier = store.BeginTransportAdmission()
+						return func() error {
+							candidate, err := controller.StagePeerTransport()
+							if err == nil {
+								require.Equal(t, uint64(1), candidate.Bundle().ConfigtxValidator().Sequence())
+							}
+							return err
+						}, nil
+					}
+					require.NoError(t, controller.RecoverPeer())
+					require.False(t, controller.Ready())
+					require.Equal(t, []uint64{0}, published)
+					require.Equal(t, []uint64{0}, tlsPublished)
+					barrier.Drain()
+					barrier.Release()
+					controller.StartPeerRecoveryTransport = nil
+					require.NoError(t, controller.Recover(true))
+					err = nil
 				}
 				if scenario != "staged missing operator" {
 					if scenario == "staged publish retry" {
@@ -315,7 +534,7 @@ func testPeerActivation(t *testing.T, transportCapability bool) {
 			require.True(t, admitted)
 			defer release()
 			want := uint64(0)
-			if scenario == "authorized" || scenario == "staged authorized" || scenario == "staged publish retry" {
+			if scenario == "authorized" || scenario == "staged authorized" || scenario == "staged transport handoff" || scenario == "staged publish retry" || scenario == "staged recovery handoff" {
 				want = 1
 			}
 			require.Equal(t, want, bundle.ConfigtxValidator().Sequence())

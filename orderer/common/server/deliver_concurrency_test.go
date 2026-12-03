@@ -440,7 +440,11 @@ func requireRejectedUnavailable(t *testing.T, client ab.AtomicBroadcastClient, e
 	t.Helper()
 	probe, err := client.Deliver(context.Background())
 	require.NoError(t, err)
-	require.NoError(t, probe.Send(env))
+	// The server may reject admission before the client sends the seek.
+	// In that case Send reports EOF and Recv yields the rejection status.
+	if err := probe.Send(env); err != nil {
+		require.ErrorIs(t, err, io.EOF)
+	}
 	resp, err := probe.Recv()
 	require.NoError(t, err)
 	require.Equal(t, cb.Status_SERVICE_UNAVAILABLE, resp.GetStatus())

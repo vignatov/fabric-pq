@@ -8,6 +8,7 @@ package chaincode
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
 	"github.com/hyperledger/fabric-lib-go/common/flogging"
 	pb "github.com/hyperledger/fabric-protos-go-apiv2/peer"
 	"github.com/hyperledger/fabric/common/channelconfig"
@@ -29,6 +31,9 @@ import (
 	"github.com/hyperledger/fabric/internal/pkg/comm"
 	"github.com/hyperledger/fabric/protoutil"
 	"github.com/pkg/errors"
+	"go.uber.org/zap/zapcore"
+	"google.golang.org/grpc/credentials"
+	grpcpeer "google.golang.org/grpc/peer"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -1561,6 +1566,9 @@ func (h *Handler) Execute(txParams *ccprovider.TransactionParams, namespace stri
 	var ccresp *pb.ChaincodeMessage
 	select {
 	case ccresp = <-txctx.ResponseNotifier:
+		if ccresp.GetType() == pb.ChaincodeMessage_COMPLETED {
+			h.logShimTransport(ccresp)
+		}
 		// response is sent to user or calling chaincode. ChaincodeMessage_ERROR
 		// are typically treated as error
 	case <-time.After(timeout):
@@ -1571,6 +1579,36 @@ func (h *Handler) Execute(txParams *ccprovider.TransactionParams, namespace stri
 	}
 
 	return ccresp, err
+}
+
+func (h *Handler) logShimTransport(msg *pb.ChaincodeMessage) {
+	if !chaincodeLogger.IsEnabledFor(zapcore.DebugLevel) {
+		return
+	}
+	stream, ok := h.chatStream.(interface{ Context() context.Context })
+	if !ok {
+		return
+	}
+	ctx := stream.Context()
+	if ctx == nil {
+		return
+	}
+	remote, ok := grpcpeer.FromContext(ctx)
+	if !ok {
+		return
+	}
+	info, ok := remote.AuthInfo.(credentials.TLSInfo)
+	if !ok || len(info.State.VerifiedChains) == 0 || len(info.State.VerifiedChains[0]) == 0 ||
+		pqtls.CheckConnection(info.State) != nil {
+		return
+	}
+	leaf := info.State.VerifiedChains[0][0]
+	if pqtls.CheckIdentity(leaf) != nil {
+		return
+	}
+	chaincodeLogger.Debugf("Shim completed transaction tls channel=%s txid=%s package=%s local=%s remote=%s leaf=%x version=%#x group=%v resumed=%t",
+		msg.GetChannelId(), msg.GetTxid(), h.chaincodeID, remote.LocalAddr, remote.Addr, sha256.Sum256(leaf.Raw),
+		info.State.Version, info.State.CurveID, info.State.DidResume)
 }
 
 func (h *Handler) setChaincodeProposal(signedProp *pb.SignedProposal, prop *pb.Proposal, msg *pb.ChaincodeMessage) error {

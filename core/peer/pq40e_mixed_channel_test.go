@@ -301,21 +301,25 @@ func testMixedPeerPublicationFailureAndRestart(t *testing.T, transportCapability
 	_, _, allowed = p.AcquireChannelAdmission(baseline)
 	require.True(t, allowed)
 	require.Zero(t, cache.Load())
-	require.NoError(t, accepts(server, baseCA))
-	require.NoError(t, accepts(server, oldCA))
+	// A failed shared retirement retains the listener fence. Baseline and
+	// protected clients must reconnect only after authenticated recovery.
+	require.Error(t, accepts(server, baseCA))
+	require.Error(t, accepts(server, oldCA))
 	require.Error(t, accepts(server, candidateCA))
-	checkDiscovery(server, false)
 	closed, err := protectedDeliver.Recv()
-	require.NoError(t, err)
-	require.Equal(t, cb.Status_SERVICE_UNAVAILABLE, closed.GetStatus())
+	if err == nil {
+		require.Equal(t, cb.Status_SERVICE_UNAVAILABLE, closed.GetStatus())
+	}
+	_, err = baselineDeliver.Recv()
+	require.Error(t, err, "the shared listener must retire the baseline stream")
 	require.ErrorContains(t, distribute(p, testfixture.ChannelID, "protected-closed"), "admission is closed")
-	require.NoError(t, distribute(p, baseline, "baseline-live"))
 	require.NoError(t, enqueue(p, baseline, baselineBlock))
-	checkBlock(baselineDeliver, baselineBlock)
 	require.Eventually(t, func() bool {
-		height, err := p.Channel(baseline).Ledger().GetBlockchainInfo()
-		return err == nil && height.GetHeight() == 2
+		return errors.Is(enqueue(p, baseline, baselineBlock), fabricerrors.ErrProtectedChannelRecovery)
 	}, 10*time.Second, 50*time.Millisecond)
+	baselineInfo, err := p.Channel(baseline).Ledger().GetBlockchainInfo()
+	require.NoError(t, err)
+	require.EqualValues(t, 1, baselineInfo.GetHeight(), "failed worker must not commit a later baseline config")
 	persisted, err := RetrievePersistedChannelConfig(p.Channel(testfixture.ChannelID).Ledger())
 	require.NoError(t, err)
 	require.EqualValues(t, 1, persisted.GetSequence(), "the protected config must be durable before the injected failure")
@@ -327,7 +331,7 @@ func testMixedPeerPublicationFailureAndRestart(t *testing.T, transportCapability
 	require.NoError(t, generation.Err())
 	release()
 	require.EqualValues(t, 1, p.Channel(testfixture.ChannelID).Sequence())
-	require.EqualValues(t, 1, p.Channel(baseline).Sequence())
+	require.EqualValues(t, 0, p.Channel(baseline).Sequence())
 	require.EqualValues(t, 1, cache.Load())
 	require.NoError(t, accepts(server, baseCA))
 	require.NoError(t, accepts(server, candidateCA))

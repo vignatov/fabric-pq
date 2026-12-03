@@ -180,9 +180,35 @@ func (f Fixture) Envelope(t *testing.T, config *cb.ConfigEnvelope) *cb.Envelope 
 }
 
 func (f Fixture) Provision(t *testing.T, store *activation.Store, config *cb.Config) {
+	f.ProvisionForNode(t, store, config, Node)
+}
+
+// ProvisionForNode creates a test checkpoint bound to an explicit node.
+func (f Fixture) ProvisionForNode(t *testing.T, store *activation.Store, config *cb.Config, node string) {
 	t.Helper()
-	payload, signature := f.sign(t, document(t, 1, config))
+	policy := document(t, 1, config)
+	policy.Node = node
+	payload, signature := f.sign(t, policy)
 	require.NoError(t, store.Provision(pqtransport.Checkpoint{Version: 1, Digest: sha256.Sum256(payload)}, payload, signature))
+}
+
+// AuthorizeForNode signs a test transition for a specific managed node.
+func (f Fixture) AuthorizeForNode(t *testing.T, version uint64, base, next *cb.Config, node string) activation.Authorization {
+	t.Helper()
+	previousPolicy := document(t, version, base)
+	previousPolicy.Node = node
+	previous, err := json.Marshal(previousPolicy)
+	require.NoError(t, err)
+	candidate := document(t, version+1, next)
+	candidate.Node = node
+	payload, signature := f.sign(t, candidate)
+	transition, transitionSignature := f.sign(t, pqtransport.TransitionDocument{
+		Network: Network, Node: node, Channel: ChannelID, Profile: pqtransport.ProfileV1,
+		PreviousVersion: version, PreviousDigest: digest(previous),
+		NewVersion: version + 1, NewPolicyDigest: digest(payload),
+		NewConfigSequence: next.GetSequence(), NewConfigDigest: candidate.Channels[ChannelID].Digest,
+	})
+	return activation.Authorization{Transition: transition, TransitionSignature: transitionSignature, Policy: payload, PolicySignature: signature}
 }
 
 func (f Fixture) Authorize(t *testing.T, version uint64, base, next *cb.Config) activation.Authorization {

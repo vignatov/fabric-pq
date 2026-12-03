@@ -167,6 +167,55 @@ func TestCommServiceBasicAuthentication(t *testing.T) {
 	assertBiDiCommunicationForChannelWithSigner(t, node1, node2, testReq, testChannel)
 }
 
+func TestAuthCommFenceRetiresSharedChannelStreams(t *testing.T) {
+	node1 := newClusterServiceNode(t)
+	defer node1.server.Stop()
+	defer node1.cli.Shutdown()
+	node2 := newClusterServiceNode(t)
+	defer node2.server.Stop()
+	defer node2.cli.Shutdown()
+	nodes := []cluster.RemoteNode{node1.nodeInfo, node2.nodeInfo}
+	identities := []*common.Consenter{
+		{Id: uint32(node1.nodeInfo.ID), Identity: node1.service.NodeIdentity},
+		{Id: uint32(node2.nodeInfo.ID), Identity: node2.service.NodeIdentity},
+	}
+	for _, channel := range []string{testChannel, testChannel2} {
+		node1.cli.Configure(channel, nodes)
+		node2.service.ConfigureNodeCerts(channel, identities)
+	}
+	first, err := node1.cli.Remote(testChannel, node2.nodeInfo.ID)
+	require.NoError(t, err)
+	firstStream := assertEventualEstablishStreamWithSigner(t, first)
+	second, err := node1.cli.Remote(testChannel2, node2.nodeInfo.ID)
+	require.NoError(t, err)
+	secondStream := assertEventualEstablishStreamWithSigner(t, second)
+	release, err := node1.cli.FenceAndRetireConnections()
+	require.NoError(t, err)
+	require.True(t, firstStream.Canceled())
+	require.True(t, secondStream.Canceled())
+	_, err = node1.cli.Remote(testChannel, node2.nodeInfo.ID)
+	require.ErrorContains(t, err, "acquisition fenced")
+	release()
+	fresh, err := node1.cli.Remote(testChannel, node2.nodeInfo.ID)
+	require.NoError(t, err)
+	require.NotSame(t, first, fresh)
+	require.False(t, assertEventualEstablishStreamWithSigner(t, fresh).Canceled())
+}
+
+func TestAuthCommFenceFailureKeepsAcquisitionClosed(t *testing.T) {
+	node := newClusterServiceNode(t)
+	defer node.server.Stop()
+	defer node.cli.Shutdown()
+	node.cli.Configure(testChannel, []cluster.RemoteNode{node.nodeInfo})
+	release, err := node.cli.Connections.FenceAndRetire()
+	require.NoError(t, err)
+	defer release()
+	_, err = node.cli.FenceAndRetireConnections()
+	require.ErrorContains(t, err, "already fenced")
+	_, err = node.cli.Remote(testChannel, node.nodeInfo.ID)
+	require.ErrorContains(t, err, "acquisition fenced")
+}
+
 func TestCommServiceMultiChannelAuth(t *testing.T) {
 	// Scenario: node 1 knows node 2 only in channel "foo"
 	// and knows node 3 only in channel "bar".

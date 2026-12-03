@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/hyperledger/fabric-lib-go/common/flogging"
+	cb "github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation"
 )
 
@@ -28,14 +29,23 @@ const (
 
 // Options contains some configuration options relevant to the follower.Chain.
 type Options struct {
-	Activation            *activation.Channel
-	Logger                *flogging.FabricLogger
-	PullRetryMinInterval  time.Duration
-	PullRetryMaxInterval  time.Duration
-	HeightPollMinInterval time.Duration
-	HeightPollMaxInterval time.Duration
-	Cert                  []byte
-	TimeAfter             TimeAfter // If nil, time.After is selected
+	Activation *activation.Channel
+	// BaselineConfigStarting runs before a pulled config block is appended.
+	// It must not wait for transport retirement. The returned handoff runs
+	// only after append and verifier/endpoint updates have succeeded. If an
+	// intervening step fails, the optional abort releases comparison reservations.
+	// The worker retains barriers for uncertain changes until recovery.
+	BaselineConfigStarting func(*cb.Block) (func() error, func(), error)
+	// BaselineConfigCommitted must only enqueue work. It runs after a pulled
+	// configuration was appended and installed into the follower verifier.
+	BaselineConfigCommitted func(*cb.Block) error
+	Logger                  *flogging.FabricLogger
+	PullRetryMinInterval    time.Duration
+	PullRetryMaxInterval    time.Duration
+	HeightPollMinInterval   time.Duration
+	HeightPollMaxInterval   time.Duration
+	Cert                    []byte
+	TimeAfter               TimeAfter // If nil, time.After is selected
 }
 
 func (o *Options) applyDefaults() {

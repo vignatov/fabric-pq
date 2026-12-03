@@ -195,6 +195,7 @@ func (d *deliverServiceImpl) createBlockDelivererCFT(chainID string, ledgerInfo 
 		UpdatableBlockVerifier: ubv,
 		VerificationHeight:     height,
 		Dialer: blocksprovider.DialerAdapter{
+			ManagedTLS: d.conf.DeliverServiceConfig.ManagedTLS,
 			ClientConfig: comm.ClientConfig{
 				DialTimeout:    d.conf.DeliverServiceConfig.ConnectionTimeout,
 				KaOpts:         d.conf.DeliverServiceConfig.KeepaliveOptions,
@@ -262,6 +263,7 @@ func (d *deliverServiceImpl) createBlockDelivererBFT(chainID string, ledgerInfo 
 		Ledger:                 ledgerInfo,
 		UpdatableBlockVerifier: ubv,
 		Dialer: blocksprovider.DialerAdapter{
+			ManagedTLS: d.conf.DeliverServiceConfig.ManagedTLS,
 			ClientConfig: comm.ClientConfig{
 				DialTimeout:    d.conf.DeliverServiceConfig.ConnectionTimeout,
 				KaOpts:         d.conf.DeliverServiceConfig.KeepaliveOptions,

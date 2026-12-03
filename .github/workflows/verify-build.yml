@@ -117,6 +117,93 @@ jobs:
         name: Test Orderer Config Activation Ordering
       - run: go vet -mod=vendor ./internal/pkg/pqtransport ./internal/pkg/comm ./integration/pq4/feasibility
         name: Vet Focused Components
+  pq40b2-transport:
+    name: PQ4.0B.2 Transport Lifecycle (gate incomplete)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GOFIPS140: "off"
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: 1.27.4
+      - name: Record test provenance
+        run: |
+          git rev-parse HEAD
+          go version
+          uname -a
+          printf 'GOFIPS140=%s\n' "$GOFIPS140"
+      - name: Test transport lifecycle and managed orderer boundaries
+        run: |
+          go test -mod=vendor -race -count=1 \
+            ./internal/pkg/pqtransport/activation \
+            ./internal/pkg/pqtransport/activation/testfixture \
+            ./internal/pkg/comm \
+            ./orderer/common/cluster \
+            ./orderer/common/follower \
+            ./orderer/common/multichannel \
+            ./orderer/common/server \
+            ./orderer/consensus/etcdraft \
+            ./core/peer \
+            ./gossip/comm \
+            ./gossip/gossip/channel \
+            ./gossip/privdata \
+            ./internal/pkg/gateway \
+            ./common/deliverclient/blocksprovider \
+            ./integration/pq4/feasibility
+      - name: Build managed peer, orderer and discover for process tests
+        run: |
+          go build -mod=vendor -o "$RUNNER_TEMP/peer" ./cmd/peer
+          go build -mod=vendor -o "$RUNNER_TEMP/orderer" ./cmd/orderer
+          go build -mod=vendor -o "$RUNNER_TEMP/discover" ./cmd/discover
+          sha256sum "$RUNNER_TEMP/peer" "$RUNNER_TEMP/orderer" "$RUNNER_TEMP/discover"
+      - name: Test standalone strict TLS clients and managed shim registration
+        run: |
+          PQ40E_MANAGED_PEER="$RUNNER_TEMP/peer" PQ40B2_MANAGED_DISCOVER="$RUNNER_TEMP/discover" \
+            go test -mod=vendor -race -count=1 -v -timeout=6m \
+              -run '^TestPQ40B2(StandaloneClientTransport|NativeChaincodeRegistrationTransport)$' ./internal/peer/node
+          go test -mod=vendor -race -count=1 -run '^TestPQ40B2BuilderStrictTLSProfile$' ./core/container/externalbuilder
+      - name: Test managed transactions, live trust rotation and fail-closed recovery
+        run: |
+          PQ40E_MANAGED_PEER="$RUNNER_TEMP/peer" PQ40E_MANAGED_ORDERER="$RUNNER_TEMP/orderer" \
+            go test -mod=vendor -race -count=1 -v -timeout=18m \
+              -run '^TestPQ40B2(Managed(ThreeOrderers|SeparateRaftListener|LeaderCertificateRotation|TwoOrganizationTransaction|TopologyTrustRotation|PeerTLSRotation|GossipDialRevocation|ConcurrentMixedTransportUpdates|TrustPublicationFailure)|BaselineListenerRejectsCapabilityChannels)$' ./cmd/pq-launcher
+      - name: Test native SmartBFT consensus and peer delivery transport
+        run: |
+          PQ40E_MANAGED_ORDERER="$RUNNER_TEMP/orderer" PQ40E_MANAGED_PEER="$RUNNER_TEMP/peer" \
+            go test -mod=vendor -race -count=1 -v -timeout=10m \
+              -run '^TestPQ40B2ManagedSmartBFT(ConsensusTransport|PeerDeliveryTransport)$' ./cmd/pq-launcher
+      - name: Test Go 1.25.2 shim profile selection
+        working-directory: third_party/fabric-chaincode-go
+        env:
+          GOTOOLCHAIN: go1.25.2
+        run: |
+          go version
+          go test -count=1 -v ./shim/internal -run '^TestLegacyToolchainTLSProfile$'
+      - name: Test deployed Go chaincode shim transport with Docker
+        run: |
+          docker build --tag pq40b2-n22-ccenv:go1.27.4 - <<'DOCKERFILE'
+          FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34
+          RUN mkdir -p /chaincode/input /chaincode/output
+          ENV GOFIPS140=off GOTOOLCHAIN=local CGO_ENABLED=0
+          DOCKERFILE
+          runtime=debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+          docker pull "$runtime"
+          PQ40E_MANAGED_PEER="$RUNNER_TEMP/peer" PQ40E_MANAGED_ORDERER="$RUNNER_TEMP/orderer" \
+            PQ40B2_DOCKER_BUILDER=pq40b2-n22-ccenv:go1.27.4 PQ40B2_DOCKER_RUNTIME="$runtime" \
+            go test -mod=vendor -race -count=1 -v -timeout=18m \
+              -run '^TestPQ40B2ManagedDockerChaincode$' ./cmd/pq-launcher
+      - name: Vet affected packages
+        if: ${{ !cancelled() }}
+        run: |
+          go vet -mod=vendor ./internal/pkg/pqtransport/activation ./internal/pkg/comm \
+            ./orderer/common/cluster ./orderer/common/follower ./orderer/common/multichannel \
+            ./orderer/common/server ./orderer/consensus/etcdraft ./core/peer ./gossip/comm \
+            ./gossip/gossip/channel ./gossip/privdata ./internal/pkg/gateway \
+            ./common/deliverclient/blocksprovider ./integration/pq4/feasibility
   pq40c-activation:
     name: PQ4.0C Activation Proof
     runs-on: ubuntu-24.04
@@ -232,7 +319,7 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e0 # v7.0.0
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: 1.27.4
       - name: Record provenance test environment

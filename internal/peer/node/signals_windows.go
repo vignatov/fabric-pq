@@ -12,6 +12,6 @@ import (
 	"os"
 )
 
-func addPlatformSignals(sigs map[os.Signal]func()) map[os.Signal]func() {
+func addPlatformSignals(sigs map[os.Signal]func(), _ func()) map[os.Signal]func() {
 	return sigs
 }

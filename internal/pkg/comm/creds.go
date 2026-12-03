@@ -8,6 +8,7 @@ package comm
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -16,7 +17,10 @@ import (
 	"time"
 
 	"github.com/hyperledger/fabric-lib-go/common/flogging"
+	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
+	"go.uber.org/zap/zapcore"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/peer"
 )
 
 var (
@@ -28,7 +32,7 @@ var (
 	alpnProtoStr = []string{"h2"}
 
 	// Logger for TLS client connections
-	tlsClientLogger = flogging.MustGetLogger("comm.tls")
+	tlsLogger = flogging.MustGetLogger("comm.tls")
 )
 
 // NewServerTransportCredentials returns a new initialized
@@ -45,7 +49,7 @@ func NewServerTransportCredentials(
 	}
 
 	if logger == nil {
-		logger = tlsClientLogger
+		logger = tlsLogger
 	}
 
 	return &serverCreds{
@@ -113,7 +117,12 @@ func (sc *serverCreds) ServerHandshake(rawConn net.Conn) (net.Conn, credentials.
 		return nil, nil, err
 	}
 	l.Debugf("Server TLS handshake completed in %s", time.Since(start))
-	return conn, credentials.TLSInfo{State: conn.ConnectionState()}, nil
+	state := conn.ConnectionState()
+	if tlsLogger.IsEnabledFor(zapcore.DebugLevel) && len(state.VerifiedChains) > 0 {
+		tlsLogger.Debugf("Verified server-side TLS client remote=%s local=%s leaf=%x version=%#x group=%v resumed=%t",
+			conn.RemoteAddr(), conn.LocalAddr(), sha256.Sum256(state.VerifiedChains[0][0].Raw), state.Version, state.CurveID, state.DidResume)
+	}
+	return conn, credentials.TLSInfo{State: state}, nil
 }
 
 // Info provides the ProtocolInfo of this TransportCredentials.
@@ -150,14 +159,22 @@ func (dtc *DynamicClientCredentials) latestConfig() *tls.Config {
 }
 
 func (dtc *DynamicClientCredentials) ClientHandshake(ctx context.Context, authority string, rawConn net.Conn) (net.Conn, credentials.AuthInfo, error) {
-	l := tlsClientLogger.With("remote address", rawConn.RemoteAddr().String())
+	l := tlsLogger.With("remote address", rawConn.RemoteAddr().String())
 	creds := credentials.NewTLS(dtc.latestConfig())
 	start := time.Now()
 	conn, auth, err := creds.ClientHandshake(ctx, authority, rawConn)
 	if err != nil {
 		l.Errorf("Client TLS handshake failed after %s with error: %s", time.Since(start), err)
 	} else {
-		l.Debugf("Client TLS handshake completed in %s", time.Since(start))
+		if info, ok := auth.(credentials.TLSInfo); ok {
+			l.Debugf("Client TLS handshake completed in %s version=%#x group=%v", time.Since(start), info.State.Version, info.State.CurveID)
+			if l.IsEnabledFor(zapcore.DebugLevel) && len(info.State.VerifiedChains) > 0 {
+				l.Debugf("Verified client-side TLS peer remote=%s leaf=%x version=%#x group=%v resumed=%t",
+					rawConn.RemoteAddr(), sha256.Sum256(info.State.VerifiedChains[0][0].Raw), info.State.Version, info.State.CurveID, info.State.DidResume)
+			}
+		} else {
+			l.Debugf("Client TLS handshake completed in %s", time.Since(start))
+		}
 	}
 	return conn, auth, err
 }
@@ -177,4 +194,31 @@ func (dtc *DynamicClientCredentials) Clone() credentials.TransportCredentials {
 func (dtc *DynamicClientCredentials) OverrideServerName(name string) error {
 	dtc.TLSConfig.ServerName = name
 	return nil
+}
+
+// LogDeliverTransport correlates a verified block or header with its authenticated gRPC connection.
+// Call it only after the receiver has accepted the response.
+func LogDeliverTransport(logger *flogging.FabricLogger, streamContext func() context.Context, content, channel string, number uint64) {
+	if !logger.IsEnabledFor(zapcore.DebugLevel) {
+		return
+	}
+	ctx := streamContext()
+	if ctx == nil {
+		return
+	}
+	remote, ok := peer.FromContext(ctx)
+	if !ok {
+		return
+	}
+	info, ok := remote.AuthInfo.(credentials.TLSInfo)
+	if !ok || len(info.State.VerifiedChains) == 0 || len(info.State.VerifiedChains[0]) == 0 ||
+		info.State.Version != tls.VersionTLS13 || info.State.CurveID != tls.X25519MLKEM768 || info.State.DidResume {
+		return
+	}
+	leaf := info.State.VerifiedChains[0][0]
+	if pqtransport.CheckIdentity(leaf) != nil {
+		return
+	}
+	logger.Debugf("Native Deliver %s tls channel=%s block=%d remote=%s local=%s leaf=%x verified=ML-DSA-65 version=%#x group=%v resumed=%t",
+		content, channel, number, remote.Addr, remote.LocalAddr, sha256.Sum256(leaf.Raw), info.State.Version, info.State.CurveID, info.State.DidResume)
 }

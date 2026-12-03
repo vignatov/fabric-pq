@@ -455,18 +455,15 @@ func GetServerConfig() (comm.ServerConfig, error) {
 	return serverConfig, nil
 }
 
-// GetClientCertificate returns the TLS certificate to use for gRPC client
-// connections
-func GetClientCertificate() (tls.Certificate, error) {
-	cert := tls.Certificate{}
-
-	keyPath := viper.GetString("peer.tls.clientKey.file")
-	certPath := viper.GetString("peer.tls.clientCert.file")
+// ClientTLSPaths resolves the configured client identity or the server fallback.
+func ClientTLSPaths() (certPath, keyPath string, err error) {
+	keyPath = viper.GetString("peer.tls.clientKey.file")
+	certPath = viper.GetString("peer.tls.clientCert.file")
 
 	if keyPath != "" || certPath != "" {
 		// need both keyPath and certPath to be set
 		if keyPath == "" || certPath == "" {
-			return cert, errors.New("peer.tls.clientKey.file and " +
+			return "", "", errors.New("peer.tls.clientKey.file and " +
 				"peer.tls.clientCert.file must both be set or must both be empty")
 		}
 		keyPath = config.GetPath("peer.tls.clientKey.file")
@@ -479,33 +476,30 @@ func GetClientCertificate() (tls.Certificate, error) {
 		if keyPath != "" || certPath != "" {
 			// need both keyPath and certPath to be set
 			if keyPath == "" || certPath == "" {
-				return cert, errors.New("peer.tls.key.file and " +
+				return "", "", errors.New("peer.tls.key.file and " +
 					"peer.tls.cert.file must both be set or must both be empty")
 			}
 			keyPath = config.GetPath("peer.tls.key.file")
 			certPath = config.GetPath("peer.tls.cert.file")
 		} else {
-			return cert, errors.New("must set either " +
+			return "", "", errors.New("must set either " +
 				"[peer.tls.key.file and peer.tls.cert.file] or " +
 				"[peer.tls.clientKey.file and peer.tls.clientCert.file]" +
 				"when peer.tls.clientAuthEnabled is set to true")
 		}
 	}
-	// get the keypair from the file system
-	clientKey, err := os.ReadFile(keyPath)
+	return certPath, keyPath, nil
+}
+
+// GetClientCertificate returns the TLS certificate to use for gRPC client connections.
+func GetClientCertificate() (tls.Certificate, error) {
+	certPath, keyPath, err := ClientTLSPaths()
 	if err != nil {
-		return cert, errors.WithMessage(err,
-			"error loading client TLS key")
+		return tls.Certificate{}, err
 	}
-	clientCert, err := os.ReadFile(certPath)
+	cert, err := tls.LoadX509KeyPair(certPath, keyPath)
 	if err != nil {
-		return cert, errors.WithMessage(err,
-			"error loading client TLS certificate")
-	}
-	cert, err = tls.X509KeyPair(clientCert, clientKey)
-	if err != nil {
-		return cert, errors.WithMessage(err,
-			"error parsing client TLS key pair")
+		return tls.Certificate{}, errors.WithMessage(err, "load client TLS key pair")
 	}
 	return cert, nil
 }

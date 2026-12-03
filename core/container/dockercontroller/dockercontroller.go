@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
 	"github.com/hyperledger/fabric-lib-go/common/flogging"
 	pb "github.com/hyperledger/fabric-protos-go-apiv2/peer"
 	"github.com/hyperledger/fabric/common/util"
@@ -227,6 +228,9 @@ func (vm *DockerVM) GetEnv(ccid string, tlsConfig *ccintf.TLSConfig) []string {
 		envs = append(envs, "CORE_TLS_CLIENT_KEY_FILE="+TLSClientKeyFile)
 		envs = append(envs, "CORE_TLS_CLIENT_CERT_FILE="+TLSClientCertFile)
 		envs = append(envs, "CORE_PEER_TLS_ROOTCERT_FILE="+TLSClientRootCertFile)
+		if tlsConfig.Profile != "" {
+			envs = append(envs, pqtls.ProfileEnv+"="+tlsConfig.Profile)
+		}
 	} else {
 		envs = append(envs, "CORE_PEER_TLS_ENABLED=false")
 	}
