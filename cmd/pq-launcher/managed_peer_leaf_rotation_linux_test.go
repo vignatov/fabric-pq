@@ -58,7 +58,11 @@ func verifyManagedLivePeerLeaves(t *testing.T, peers []*managedOrgPeer, ca tlsge
 	}
 
 	staged := stageManagedPeerTLSLeaves(t, peers, ca)
-	for _, peer := range peers {
+	publicationOffsets := make([]int64, len(peers))
+	for i, peer := range peers {
+		log, err := os.Stat(peer.logPath)
+		require.NoError(t, err)
+		publicationOffsets[i] = log.Size()
 		require.NoError(t, peer.process.Signal(syscall.SIGHUP))
 	}
 	gatewayOffsets := make([]int, len(peers))
@@ -85,6 +89,14 @@ func verifyManagedLivePeerLeaves(t *testing.T, peers []*managedOrgPeer, ca tlsge
 	for i, peer := range peers {
 		require.Equal(t, staged[i].pid, peer.process.Pid)
 		require.NoError(t, peer.process.Signal(syscall.Signal(0)))
+		// Retirement closes the old sockets while the listener is still fenced.
+		// Wait for the worker to reopen admission before dialing the replacement.
+		require.Eventually(t, func() bool {
+			log, err := os.ReadFile(peer.logPath)
+			offset := publicationOffsets[i]
+			return err == nil && int64(len(log)) >= offset &&
+				strings.Contains(string(log[offset:]), "Published managed peer TLS rotation")
+		}, 15*time.Second, 50*time.Millisecond, "%s did not finish publishing its rotated TLS identity", peer.mspID)
 		config := peer.clientTLS.Clone()
 		config.Certificates = []tls.Certificate{staged[i].client}
 		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 2 * time.Second}, "tcp", peer.address, config)

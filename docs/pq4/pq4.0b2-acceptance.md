@@ -1398,14 +1398,77 @@ reason. The corrected assertion verifies that exact response. Logs are
 under `/home/r14/pq40b2-review` in `n10-native-final.log` and
 `n10-policy-packages.log`.
 
+### Exact review commit and Linux CI
+
+The signed-off review commit is
+`2b418abfba06c376e34131bf9c77ba1fe46edaf1` on
+`codex/pq40b2-strict-transport`. Local runs started from clean, detached
+copies of that SHA on Ubuntu 24.04.5 WSL2 with Go 1.27.4. Git's tracked
+tree stayed unchanged by module and vendor regeneration. This evidence
+record was written after the commit.
+
+The local Linux runs below preceded the authorized push. GitHub Actions
+started both required workflows on the exact branch SHA after publication.
+[Verify Build](https://github.com/vignatov/fabric-pq/actions/runs/46995873186)
+and [PQ3 Isolated Network](https://github.com/vignatov/fabric-pq/actions/runs/46995873060)
+are the hosted evidence for this commit.
+
+| Linux check | Result |
+| --- | --- |
+| Basic Checks | Module and vendor regeneration passed. Lint reported 41 findings and exceeded its timeout. Command reference, metrics, filename and Swagger targets passed separately. |
+| PQ4 feasibility, B component, B.1 capability, C activation, E.1 provenance and E.2 snapshot | Passed locally. The separate unsupported-binary compatibility check passed both native cases. |
+| E.3 controlled provisioning | Passed on retry. The first run reached evidence writing and hit Git's root ownership check. The scoped retry recorded the exact SHA and a clean tree. |
+| PQ4.0D and B.2 broad runs | Failed on Raft assertion timeouts. The follower and snapshot timeouts also reproduced on the parent commit. Native Raft restart and membership promotion passed in the D job. |
+| B.2 managed processes | The broader selection failed R09, topology rotation and P14. R09 and topology rotation passed focused retries. The P14 retry passed in a separate Linux network namespace with a non-loopback test interface. Standalone strict clients, managed shim registration, native SmartBFT and the deployed Docker Go shim passed. |
+| PQ4.0E bootstrap | Its shared launcher suite hit R09 and P14 failures. The separately scoped native B.1 restart job passed, including N10. |
+| Full unit tests | Passed on the exact Linux commit. |
+| Both isolated PQ3 profiles | Temporary and permanent acceptance passed, and both protected evidence packages verified. The job-summary command passed when given a local summary path. |
+| Full integration matrix | The Raft group completed with 35 passes and one failure at 42 TPS against a threshold above 500. The private-data group passed 14 of 14 specs. The purge/end-to-end group failed, including 60-second chaincode-install timeouts. The ledger group completed with six passes and three failures. Lifecycle, SmartBFT, discovery/gossip/devmode/pluggable, and Gateway/Idemix/PKCS#11/configtx/configtxlator passed locally. SBE/NWO/MSP also failed locally. The local matrix completed. |
+
+Linux logs are under `/home/r14/pq40b2-review` with prefix
+`local-ci-2b418abfb-`. The parent-control logs start with
+`local-ci-parent-`.
+
+### Hosted Linux results for the exact review commit
+
+GitHub Actions verified the published SHA
+`2b418abfba06c376e34131bf9c77ba1fe46edaf1` in both push workflows.
+Verify Build concluded **failure** in both attempts. The second attempt
+reran the bootstrap job. PQ3 Isolated Network concluded **success**.
+[Verify Build attempt 1](https://github.com/vignatov/fabric-pq/actions/runs/46995873186/attempts/1)
+[Verify Build attempt 2](https://github.com/vignatov/fabric-pq/actions/runs/46995873186/attempts/2)
+[PQ3 Isolated Network](https://github.com/vignatov/fabric-pq/actions/runs/46995873060)
+
+| Hosted Linux check | Result |
+| --- | --- |
+| Basic Checks | **Failed.** Module and vendor regeneration passed. Lint reported 41 findings, including 23 protobuf getter findings, six formatting findings and three vet findings. [Basic Checks log](https://github.com/vignatov/fabric-pq/actions/runs/46995873186/job/143875008277) |
+| Unit Tests and integration matrix | **Skipped by GitHub Actions.** Both jobs require successful Basic Checks. The matrix did not run. [Unit Tests](https://github.com/vignatov/fabric-pq/actions/runs/46995873186/job/143876432082) [Integration Tests](https://github.com/vignatov/fabric-pq/actions/runs/46995873186/job/143876430590) |
+| PQ4.0B.2 Transport Lifecycle | **Passed.** The dedicated job passed live peer leaf rotation (P14), managed trust publication failure and recovery (R09), native SmartBFT consensus and peer delivery, and deployed Docker Go shim execution (N22). [Transport Lifecycle log](https://github.com/vignatov/fabric-pq/actions/runs/46995873186/job/143875007959) |
+| PQ4.0E Bootstrap and Admission | **Failed twice.** `TestPQ40B2ManagedPeerTLSRotation` got EOF at the first post-rotation TLS dial at line 91 in both attempts. The remaining managed service and vet steps were skipped in this job. [First attempt](https://github.com/vignatov/fabric-pq/actions/runs/46995873186/job/143875008263) [Focused retry](https://github.com/vignatov/fabric-pq/actions/runs/46995873186/job/143882472454) |
+| PQ4 feasibility, B components, B.1 capability, C activation, D Raft, E.1 provenance and E.2 snapshot | **Passed.** The B.1 native peer and orderer tests verified and persisted the authenticated policy conflict for N10. [B.1 capability log](https://github.com/vignatov/fabric-pq/actions/runs/46995873186/job/143875008418) |
+| PQ4.0E.3 controlled provisioning | **Passed.** The downloaded acceptance JSON confirmed the exact commit, `worktree_clean=true`, job `pq40e3-provisioning-gate` and hosted attempt 1. [Provisioning job](https://github.com/vignatov/fabric-pq/actions/runs/46995873186/job/143875008339) |
+| PQ3 isolated acceptance | **Passed.** The temporary and permanent enrollment profiles, unsupported-binary compatibility, and both protected evidence packages verified. The workflow retained the sanitized report. [PQ3 acceptance log](https://github.com/vignatov/fabric-pq/actions/runs/46995873060/job/143875006839) |
+
+### Lint and P14 fixture follow-up
+
+The follow-up addresses the 41 hosted lint findings. The P14 fixture
+captures each peer's log position before sending SIGHUP and waits for the
+corresponding publication-complete event before its fresh TLS handshake.
+Socket retirement can finish while the listener is still fenced. The
+fixture preserves the retirement, process identity, replacement leaf,
+strict TLS, and post-rotation application assertions.
+
+
 ### Remaining review blockers
 
-1. **Final-head CI and provenance.** Publish an immutable review commit and
-   run Basic Checks, the full unit and integration groups, the focused
-   PQ4 lifecycle and compatibility jobs, controlled provisioning, and
-   both isolated PQ3 profiles on that exact revision. The local run covers
-   the focused suite. The earlier full CI failure and later narrower
-   Docker timing pass remain historical evidence from different revisions.
+1. **Lint and hosted regression.** Resolve the Basic Checks findings and
+   obtain hosted unit and integration results for the resulting review
+   revision.
+2. **Hosted bootstrap consistency.** Diagnose the post-rotation EOF and
+   obtain a passing bootstrap run. The dedicated B.2 pass supplies P14
+   coverage in that job.
+3. **Independent security acceptance.** The gate assessment remains open.
+
 PQ4.0B.2 remains **INCOMPLETE** for independent security acceptance.
 Full CCAAS, orderer administration, and production certification are
 deferred under the existing milestone scope.

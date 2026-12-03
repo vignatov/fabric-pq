@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -660,12 +661,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		}
 		require.Eventually(t, func() bool {
 			transports, _ := readAcceptedRaft(receiver, offset)
-			for _, observed := range transports {
-				if observed == expected {
-					return true
-				}
-			}
-			return false
+			return slices.Contains(transports, expected)
 		}, 8*time.Second, 50*time.Millisecond, "no accepted strict Raft Step dispatch on probe connection %v", expected)
 		return step, expected
 	}

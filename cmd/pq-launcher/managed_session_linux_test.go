@@ -74,7 +74,7 @@ func verifyManagedPeerTLSNegatives(t *testing.T, endpoint string, clientTLS *tls
 			}
 			_ = conn.Close()
 		}
-		require.Error(t, err, "managed peer accepted %s", probe.name)
+		require.Errorf(t, err, "managed peer accepted %s", probe.name)
 		require.Contains(t, strings.ToLower(err.Error()), probe.cause)
 		t.Logf("managed peer listener refused %s: %v", probe.name, err)
 	}

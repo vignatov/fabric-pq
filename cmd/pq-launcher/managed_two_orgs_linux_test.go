@@ -84,7 +84,7 @@ func prepareManagedOrganizations(t *testing.T, config *cb.Config, fixture testfi
 	require.NoError(t, err)
 	crypto, err := sw.NewDefaultSecurityLevelWithKeystore(keyStore)
 	require.NoError(t, err)
-	local, err := msp.New(&msp.BCCSPNewOpts{NewBaseOpts: msp.NewBaseOpts{Version: msp.MSPv3_0}}, crypto)
+	local, err := msp.New(&msp.BCCSPNewOpts{Version: msp.MSPv3_0}, crypto)
 	require.NoError(t, err)
 	adminConfig, err := msp.GetLocalMspConfig(adminMSP, nil, "SecondOrg")
 	require.NoError(t, err)
@@ -500,8 +500,8 @@ func readManagedGossipCache(node, remote *managedOrgPeer, offset int) (gossipCac
 		link := gossipTLSLink{
 			local: strings.TrimPrefix(fields[1], "local="), remote: strings.TrimPrefix(fields[2], "remote="), leaf: strings.TrimPrefix(fields[3], "leaf="),
 		}
-		if !(link.local == node.address && link.leaf == hex.EncodeToString(remote.clientHash[:])) &&
-			!(link.remote == remote.gossipAddress && link.leaf == hex.EncodeToString(remote.serverHash[:])) {
+		if (link.local != node.address || link.leaf != hex.EncodeToString(remote.clientHash[:])) &&
+			(link.remote != remote.gossipAddress || link.leaf != hex.EncodeToString(remote.serverHash[:])) {
 			continue
 		}
 		switch fields[0] {
@@ -594,7 +594,7 @@ func verifyGossipClientTrust(t *testing.T, peers []*managedOrgPeer, previous, re
 			return rejected == nil || status.Code(rejected) == codes.Unavailable &&
 				strings.Contains(rejected.Error(), "certificate")
 		}, 10*time.Second, 200*time.Millisecond, "%s did not report certificate rejection: %v", node.mspID, rejected)
-		require.ErrorContains(t, rejected, "certificate", "%s accepted the revoked CA", node.mspID)
+		require.ErrorContainsf(t, rejected, "certificate", "%s accepted the revoked CA", node.mspID)
 		require.Eventually(t, func() bool { return ping(node, replacement) == nil },
 			10*time.Second, 200*time.Millisecond, "%s must accept the replacement CA", node.mspID)
 		t.Logf("%s rejected the old gossip client CA and accepted its replacement", node.mspID)

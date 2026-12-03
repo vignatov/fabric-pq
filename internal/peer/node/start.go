@@ -1373,7 +1373,6 @@ func initGossipService(
 	peerInstance *peer.Peer,
 	certs *gossipcommon.TLSCertificates,
 ) (*gossipservice.GossipService, error) {
-
 	localMSP := mgmt.GetLocalMSP(factory.GetDefault())
 	deserManager := peergossip.NewDeserializersManager(localMSP)
 	messageCryptoService := peergossip.NewMCS(

@@ -158,14 +158,14 @@ func (dr *DeliveryRequester) Connect(seekInfoEnv *common.Envelope, endpoint *ord
 
 // bindSeek binds the request to the exact client identity selected for this dial.
 func (dr *DeliveryRequester) bindSeek(envelope *common.Envelope, binding []byte) (*common.Envelope, error) {
-	payload, err := protoutil.UnmarshalPayload(envelope.Payload)
+	payload, err := protoutil.UnmarshalPayload(envelope.GetPayload())
 	if err != nil {
 		return nil, err
 	}
-	if payload.Header == nil {
+	if payload.GetHeader() == nil {
 		return nil, errors.New("deliver seek envelope is missing its header")
 	}
-	header, err := protoutil.UnmarshalChannelHeader(payload.Header.ChannelHeader)
+	header, err := protoutil.UnmarshalChannelHeader(payload.GetHeader().GetChannelHeader())
 	if err != nil {
 		return nil, err
 	}

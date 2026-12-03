@@ -46,7 +46,7 @@ func contradictoryManagedPolicy(t *testing.T, ledger, binary string, args []stri
 	caps := &cb.Capabilities{}
 	require.NoError(t, proto.Unmarshal(value.GetValue(), caps))
 	require.Contains(t, caps.GetCapabilities(), capabilities.PactwayPQTransportV1)
-	delete(caps.Capabilities, capabilities.PactwayPQTransportV1)
+	delete(caps.GetCapabilities(), capabilities.PactwayPQTransportV1)
 	value.Value = protoutil.MarshalOrPanic(caps)
 
 	root := t.TempDir()

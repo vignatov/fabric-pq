@@ -85,8 +85,7 @@ func TestPQ40B2RaftElectionWhileTransportFenced(t *testing.T) {
 		Consenters: members,
 		Options:    &raftprotos.Options{TickInterval: "25ms", ElectionTick: 20, HeartbeatTick: 2, MaxInflightBlocks: 16},
 	}
-	config.GetChannelGroup().GetGroups()[channelconfig.OrdererGroupKey].GetValues()[channelconfig.ConsensusTypeKey].Value =
-		protoutil.MarshalOrPanic(&orderer.ConsensusType{Type: "etcdraft", Metadata: protoutil.MarshalOrPanic(metadata)})
+	config.GetChannelGroup().GetGroups()[channelconfig.OrdererGroupKey].GetValues()[channelconfig.ConsensusTypeKey].Value = protoutil.MarshalOrPanic(&orderer.ConsensusType{Type: "etcdraft", Metadata: protoutil.MarshalOrPanic(metadata)})
 	genesis.Data.Data[0] = protoutil.MarshalOrPanic(fixture.Envelope(t, &cb.ConfigEnvelope{Config: config}))
 	genesis.Header.DataHash = protoutil.ComputeBlockDataHash(genesis.GetData())
 	anchorName := fmt.Sprintf("genesis-%x", sha256.Sum256([]byte(testfixture.ChannelID)))

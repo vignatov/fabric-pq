@@ -457,7 +457,6 @@ func GetServerConfig() (comm.ServerConfig, error) {
 
 // ClientTLSPaths resolves the configured client identity or the server fallback.
 func ClientTLSPaths() (certPath, keyPath string, err error) {
-
 	keyPath = viper.GetString("peer.tls.clientKey.file")
 	certPath = viper.GetString("peer.tls.clientCert.file")
 

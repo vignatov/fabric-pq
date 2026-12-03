@@ -24,6 +24,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"testing"
 	"time"
@@ -250,7 +251,7 @@ func testManagedOrdererRestart(t *testing.T, transportCapability bool) {
 				value := incompatible.GetChannelGroup().GetValues()[channelconfig.CapabilitiesKey]
 				caps := &cb.Capabilities{}
 				require.NoError(t, proto.Unmarshal(value.GetValue(), caps))
-				delete(caps.Capabilities, capabilities.PactwayPQTransportV1)
+				delete(caps.GetCapabilities(), capabilities.PactwayPQTransportV1)
 				value.Value = protoutil.MarshalOrPanic(caps)
 				downgrade := fixture.UpdateChannelTo(t, testfixture.ChannelID, base, incompatible)
 				probe, err := atomicBroadcast.Broadcast(ctx)
@@ -294,8 +295,10 @@ func testManagedOrdererRestart(t *testing.T, transportCapability bool) {
 			if peerBinary := os.Getenv("PQ40E_MANAGED_PEER"); peerBinary != "" {
 				endpoint := "127.0.0.1:" + mainPort
 				out := filepath.Join(root, "cli.block")
-				flags := []string{"-o", endpoint, "-c", testfixture.ChannelID, "--tls", "--clientauth",
-					"--cafile", caFile, "--certfile", write("cli.crt", clientKey.Cert), "--keyfile", write("cli.key", clientKey.Key)}
+				flags := []string{
+					"-o", endpoint, "-c", testfixture.ChannelID, "--tls", "--clientauth",
+					"--cafile", caFile, "--certfile", write("cli.crt", clientKey.Cert), "--keyfile", write("cli.key", clientKey.Key),
+				}
 				runCLI := func(operation string, args ...string) {
 					t.Helper()
 					ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
@@ -612,7 +615,7 @@ func testManagedPeerRestart(t *testing.T, transportCapability bool) {
 		ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, binary, args...)
-		cmd.Env = append(env[:len(env):len(env)], "FABRIC_LOGGING_SPEC=comm.tls=debug:info", pqtls.ProfileEnv+"="+pqtls.ProfileV1)
+		cmd.Env = append(slices.Clip(env), "FABRIC_LOGGING_SPEC=comm.tls=debug:info", pqtls.ProfileEnv+"="+pqtls.ProfileV1)
 		output, err := cmd.CombinedOutput()
 		return string(output), err
 	}

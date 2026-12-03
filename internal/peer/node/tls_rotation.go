@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -26,7 +27,7 @@ func managedTLSLoader(host string, options comm.SecureOptions) (func() (tls.Cert
 	roots := x509.NewCertPool()
 	for _, pem := range append(slices.Clone(options.ServerRootCAs), options.ClientRootCAs...) {
 		if !roots.AppendCertsFromPEM(pem) {
-			return nil, fmt.Errorf("invalid startup TLS anchor for managed peer rotation")
+			return nil, errors.New("invalid startup TLS anchor for managed peer rotation")
 		}
 	}
 	return func() (tls.Certificate, tls.Certificate, error) {

@@ -35,6 +35,7 @@ import (
 )
 
 func TestPQ40B2StandaloneClientTransport(t *testing.T) {
+	t.Parallel()
 	peerBinary, discoverBinary := os.Getenv("PQ40E_MANAGED_PEER"), os.Getenv("PQ40B2_MANAGED_DISCOVER")
 	if peerBinary == "" || discoverBinary == "" {
 		t.Skip("set PQ40E_MANAGED_PEER and PQ40B2_MANAGED_DISCOVER to the built binaries")
@@ -183,10 +184,14 @@ func TestPQ40B2StandaloneClientTransport(t *testing.T) {
 				"CORE_PEER_TLS_CLIENTCERT_FILE=" + cert, "CORE_PEER_TLS_CLIENTKEY_FILE=" + key,
 			}
 			ordererArgs := []string{"-o", address, "-c", "activation-proof", "--connTimeout", "400ms"}
-			discoverArgs := []string{"--MSP=SampleOrg", "--userCert=" + filepath.Join(msp, "signcerts", "peer.pem"),
-				"--userKey=" + filepath.Join(msp, "keystore", "key.pem")}
-			shimEnv := []string{"PQ40B2_CHAINCODE_TEST_CHILD=1", "CORE_CHAINCODE_ID_NAME=native-registration",
-				"CORE_PEER_TLS_ROOTCERT_FILE=" + root, "CORE_TLS_CLIENT_CERT_FILE=" + cert, "CORE_TLS_CLIENT_KEY_FILE=" + key}
+			discoverArgs := []string{
+				"--MSP=SampleOrg", "--userCert=" + filepath.Join(msp, "signcerts", "peer.pem"),
+				"--userKey=" + filepath.Join(msp, "keystore", "key.pem"),
+			}
+			shimEnv := []string{
+				"PQ40B2_CHAINCODE_TEST_CHILD=1", "CORE_CHAINCODE_ID_NAME=native-registration",
+				"CORE_PEER_TLS_ROOTCERT_FILE=" + root, "CORE_TLS_CLIENT_CERT_FILE=" + cert, "CORE_TLS_CLIENT_KEY_FILE=" + key,
+			}
 			if tc.noTLS {
 				peerEnv = append(peerEnv, "CORE_PEER_TLS_ENABLED=false", "CORE_PEER_TLS_CLIENTAUTHREQUIRED=false")
 				shimEnv = append(shimEnv, "CORE_PEER_TLS_ENABLED=false")
@@ -222,7 +227,7 @@ func TestPQ40B2StandaloneClientTransport(t *testing.T) {
 					output, err := cmd.CombinedOutput()
 					require.NoError(t, ctx.Err(), "%s", output)
 					if !tc.wantOK {
-						require.Error(t, err, "%s", output)
+						require.Errorf(t, err, "%s", output)
 						if tc.wantError != "" {
 							require.Contains(t, string(output), tc.wantError)
 						}

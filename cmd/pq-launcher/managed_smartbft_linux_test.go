@@ -126,18 +126,18 @@ func testManagedSmartBFTConsensusTransport(t *testing.T, binary, peerBinary stri
 	protected := testfixture.Config(t, protectedGenesis)
 	config := testfixture.Config(t, managedGenesis(t, fixture, ca.CertBytes(), nodes[0].tls.Cert, nodes[0].port))
 	channel := config.GetChannelGroup()
-	delete(channel.Values, channelconfig.OrdererAddressesKey)
+	delete(channel.GetValues(), channelconfig.OrdererAddressesKey)
 	caps := &cb.Capabilities{}
-	require.NoError(t, proto.Unmarshal(channel.Values[channelconfig.CapabilitiesKey].Value, caps))
+	require.NoError(t, proto.Unmarshal(channel.GetValues()[channelconfig.CapabilitiesKey].GetValue(), caps))
 	caps.Capabilities[capabilities.ChannelV3_0] = &cb.Capability{}
 	channel.Values[channelconfig.CapabilitiesKey].Value = protoutil.MarshalOrPanic(caps)
-	ordererGroup := channel.Groups["Orderer"]
-	require.Len(t, ordererGroup.Groups, 1)
-	for name, org := range ordererGroup.Groups {
+	ordererGroup := channel.GetGroups()["Orderer"]
+	require.Len(t, ordererGroup.GetGroups(), 1)
+	for name, org := range ordererGroup.GetGroups() {
 		mspConfig, err := msp.GetVerifyingMspConfig(nodes[0].mspDir, mspID, "bccsp")
 		require.NoError(t, err)
 		fabric := &mb.FabricMSPConfig{}
-		require.NoError(t, proto.Unmarshal(mspConfig.Config, fabric))
+		require.NoError(t, proto.Unmarshal(mspConfig.GetConfig(), fabric))
 		fabric.TlsRootCerts = [][]byte{ca.CertBytes()}
 		mspConfig.Config = protoutil.MarshalOrPanic(fabric)
 		org.Values["MSP"].Value = protoutil.MarshalOrPanic(mspConfig)
@@ -149,7 +149,7 @@ func testManagedSmartBFTConsensusTransport(t *testing.T, binary, peerBinary stri
 		org.Policies["Writers"].Policy = &cb.Policy{
 			Type: int32(cb.Policy_SIGNATURE), Value: protoutil.MarshalOrPanic(writers),
 		}
-		delete(ordererGroup.Groups, name)
+		delete(ordererGroup.GetGroups(), name)
 		ordererGroup.Groups[mspID] = org
 		break
 	}
@@ -170,10 +170,10 @@ func testManagedSmartBFTConsensusTransport(t *testing.T, binary, peerBinary stri
 	// channel shares the strict cluster transport, while retaining its own
 	// consensus and channel policy.
 	protectedOrderer := protected.GetChannelGroup().GetGroups()["Orderer"]
-	for org := range protectedOrderer.Groups {
-		delete(protectedOrderer.Groups, org)
+	for org := range protectedOrderer.GetGroups() {
+		delete(protectedOrderer.GetGroups(), org)
 	}
-	protectedOrderer.Groups[mspID] = proto.CloneOf(ordererGroup.Groups[mspID])
+	protectedOrderer.Groups[mspID] = proto.CloneOf(ordererGroup.GetGroups()[mspID])
 	protectedOrderer.Policies["BlockValidation"].Policy = &cb.Policy{
 		Type: int32(cb.Policy_SIGNATURE), Value: protoutil.MarshalOrPanic(policydsl.SignedByMspMember(mspID)),
 	}
@@ -182,7 +182,7 @@ func testManagedSmartBFTConsensusTransport(t *testing.T, binary, peerBinary stri
 	}}
 	for _, c := range consenters {
 		raftConfig.Consenters = append(raftConfig.Consenters, &raftpb.Consenter{
-			Host: c.Host, Port: c.Port, ClientTlsCert: c.ClientTlsCert, ServerTlsCert: c.ServerTlsCert,
+			Host: c.GetHost(), Port: c.GetPort(), ClientTlsCert: c.GetClientTlsCert(), ServerTlsCert: c.GetServerTlsCert(),
 		})
 	}
 	protectedOrderer.Values["ConsensusType"].Value = protoutil.MarshalOrPanic(&ab.ConsensusType{Type: "etcdraft", Metadata: protoutil.MarshalOrPanic(raftConfig)})
@@ -214,7 +214,7 @@ func testManagedSmartBFTConsensusTransport(t *testing.T, binary, peerBinary stri
 		require.NoError(t, err)
 		fixture.ProvisionForNode(t, store, protected, n.id)
 		hash := hex.EncodeToString(channelHash[:])
-		anchor, err := json.Marshal(hex.EncodeToString(protoutil.BlockHeaderHash(protectedGenesis.Header)))
+		anchor, err := json.Marshal(hex.EncodeToString(protoutil.BlockHeaderHash(protectedGenesis.GetHeader())))
 		require.NoError(t, err)
 		write(state, "genesis-"+hash, anchor)
 
@@ -263,8 +263,10 @@ func testManagedSmartBFTConsensusTransport(t *testing.T, binary, peerBinary stri
 	clientCert := mustManagedKeyPair(t, pair)
 	roots := x509.NewCertPool()
 	require.True(t, roots.AppendCertsFromPEM(ca.CertBytes()))
-	clientTLS := &tls.Config{RootCAs: roots, Certificates: []tls.Certificate{clientCert}, MinVersion: tls.VersionTLS13,
-		MaxVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}}
+	clientTLS := &tls.Config{
+		RootCAs: roots, Certificates: []tls.Certificate{clientCert}, MinVersion: tls.VersionTLS13,
+		MaxVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768},
+	}
 	clientHash := sha256.Sum256(clientCert.Certificate[0])
 	transport := &http.Transport{TLSClientConfig: clientTLS}
 	t.Cleanup(transport.CloseIdleConnections)
@@ -299,8 +301,10 @@ func testManagedSmartBFTConsensusTransport(t *testing.T, binary, peerBinary stri
 		deliveryPeer = &managedOrgPeer{
 			mspID: "SampleOrg", node: "smartbft-delivery-peer", mspDir: configtest.GetDevMspDir(), adminMSPDir: configtest.GetDevMspDir(),
 			address: address, gossipAddress: address, operations: "127.0.0.1:" + port(), chaincode: "127.0.0.1:" + port(), admin: fixture.Fabric,
-			extraEnv: []string{"FABRIC_LOGGING_SPEC=BlockReceiver=debug:BFTHeaderReceiver=debug:info",
-				"CORE_PEER_DELIVERYCLIENT_POLICY=cluster"},
+			extraEnv: []string{
+				"FABRIC_LOGGING_SPEC=BlockReceiver=debug:BFTHeaderReceiver=debug:info",
+				"CORE_PEER_DELIVERYCLIENT_POLICY=cluster",
+			},
 		}
 		transitions := [][2]*cb.Config{{protected, fixture.Update(t, protected).GetConfig()}}
 		deliveryPeer.start(t, peerBinary, fixture, protectedGenesis, ca, transitions)
@@ -337,9 +341,9 @@ func testManagedSmartBFTConsensusTransport(t *testing.T, binary, peerBinary stri
 	for i := range nodes {
 		stream, block := managedDeliver(t, clients[i], fixture, smartBFTChannel, 1, clientHash[:])
 		require.NoError(t, stream.CloseSend())
-		require.NoError(t, verifyBlock(block.Header, block.Metadata))
+		require.NoError(t, verifyBlock(block.GetHeader(), block.GetMetadata()))
 		require.True(t, proto.Equal(update.GetConfig(), testfixture.Config(t, block)))
-		hash := protoutil.BlockHeaderHash(block.Header)
+		hash := protoutil.BlockHeaderHash(block.GetHeader())
 		if i == 0 {
 			digest = hash
 		}
