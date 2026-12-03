@@ -3,12 +3,14 @@
 package etcdraft
 
 import (
+	"context"
 	"errors"
 	"testing"
 
 	cb "github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric-protos-go-apiv2/orderer/etcdraft"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation"
+	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation/testfixture"
 	"github.com/hyperledger/fabric/orderer/consensus/mocks"
 	"github.com/hyperledger/fabric/protoutil"
 	"github.com/stretchr/testify/require"
@@ -76,7 +78,7 @@ func TestTransportFenceQueuedReplayRemainsRetryable(t *testing.T) {
 	release, err := store.FenceTransportAdmission()
 	require.NoError(t, err)
 	release()
-	require.NoError(t, c.reconcileReplay(&replayProgress{commit: 5, read: 5, last: 5, transportEpoch: old}))
+	require.NoError(t, c.reconcileReplay(&replayProgress{commit: 5, read: 5, last: 5, transportEpoch: old}, nil))
 	require.False(t, channel.Ready())
 }
 
@@ -91,12 +93,66 @@ func TestPQ40DRequiresNativeReplayProgress(t *testing.T) {
 		confState:    &raftpb.ConfState{Voters: []uint64{1}},
 		appliedIndex: 5,
 	}
-	require.NoError(t, c.reconcileReplay(&replayProgress{commit: 5, last: 5}))
-	require.NoError(t, c.reconcileReplay(&replayProgress{commit: 5, read: 6, last: 5}))
-	require.NoError(t, c.reconcileReplay(&replayProgress{commit: 6, read: 5, last: 6}))
-	require.NoError(t, c.reconcileReplay(&replayProgress{commit: 5, read: 5, last: 6}))
+	require.NoError(t, c.reconcileReplay(&replayProgress{commit: 5, last: 5}, nil))
+	require.NoError(t, c.reconcileReplay(&replayProgress{commit: 5, read: 6, last: 5}, nil))
+	require.NoError(t, c.reconcileReplay(&replayProgress{commit: 6, read: 5, last: 6}, nil))
+	require.NoError(t, c.reconcileReplay(&replayProgress{commit: 5, read: 5, last: 6}, nil))
 	require.False(t, c.activation.Ready())
-	require.ErrorIs(t, c.reconcileReplay(&replayProgress{commit: 5, read: 5, last: 5}), durable)
+	require.ErrorIs(t, c.reconcileReplay(&replayProgress{commit: 5, read: 5, last: 5}, nil), durable)
+}
+
+func TestRetiredConfigProposalRequiresSettledFreshReplay(t *testing.T) {
+	fixture := testfixture.New(t)
+	genesis := testfixture.Genesis(t)
+	store, err := activation.OpenStore(t.TempDir(), nil)
+	require.NoError(t, err)
+	fixture.Provision(t, store, testfixture.Config(t, genesis))
+	channel := fixture.Channel(store, activation.Ledger{
+		LatestConfig: func() (*cb.Block, error) { return genesis, nil },
+		Block:        func(uint64) (*cb.Block, error) { return genesis, nil },
+		Sync:         func() error { return nil },
+	})
+	require.NoError(t, channel.Recover(true))
+	_, generation, releaseLease, ok := channel.Gate.Acquire()
+	require.True(t, ok)
+	releaseLease()
+	oldEpoch := channel.TransportEpoch()
+	releaseFence, err := store.FenceTransportAdmission()
+	require.NoError(t, err)
+	require.ErrorIs(t, generation.Err(), context.Canceled)
+	releaseFence()
+
+	c := &Chain{
+		activation: &channel, appliedIndex: 5, configInflight: true,
+		opts:      Options{BlockMetadata: &etcdraft.BlockMetadata{ConsenterIds: []uint64{1}}},
+		confState: &raftpb.ConfState{Voters: []uint64{1}},
+	}
+	current := replayProgress{commit: 5, read: 5, last: 5, transportEpoch: channel.TransportEpoch()}
+	old := current
+	old.transportEpoch = oldEpoch
+	require.NoError(t, c.reconcileReplay(&old, generation))
+	require.True(t, c.configInflight, "a stale quorum observation cannot retire the proposal")
+	require.False(t, channel.Ready())
+
+	unsettled := current
+	unsettled.last++
+	require.NoError(t, c.reconcileReplay(&unsettled, generation))
+	require.True(t, c.configInflight, "an unapplied Raft entry must settle before recovery")
+	require.False(t, channel.Ready())
+
+	c.confChangeInProgress = &raftpb.ConfChange{NodeId: new(uint64(2))}
+	require.NoError(t, c.reconcileReplay(&current, generation))
+	require.True(t, c.configInflight, "a committed membership change still has to apply")
+	require.False(t, channel.Ready())
+	c.confChangeInProgress = nil
+
+	require.NoError(t, c.reconcileReplay(&current, t.Context()))
+	require.True(t, c.configInflight, "a current proposal must still finish")
+	require.False(t, channel.Ready())
+
+	require.NoError(t, c.reconcileReplay(&current, generation))
+	require.False(t, c.configInflight, "settled fresh replay must retire the stale proposal")
+	require.True(t, channel.Ready())
 }
 
 func TestPQ40DConfChangeRequiresFabricMembership(t *testing.T) {

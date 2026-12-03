@@ -1103,7 +1103,7 @@ func (c *Chain) run() {
 
 			err := c.apply(app.entries)
 			if err == nil && app.replay != nil {
-				err = c.reconcileReplay(app.replay)
+				err = c.reconcileReplay(app.replay, proposalGeneration)
 			}
 			if app.ack != nil {
 				if err != nil {

@@ -100,19 +100,24 @@ func containsConfiguration(entries []*raftpb.Entry) bool {
 	return false
 }
 
-func (c *Chain) reconcileReplay(progress *replayProgress) error {
+func (c *Chain) reconcileReplay(progress *replayProgress, proposalGeneration context.Context) error {
 	if err := c.publishAppliedComm(); err != nil {
 		return err
 	}
 	if c.activation.Ready() {
 		return nil
 	}
+	// A canceled transport generation can discard a locally queued config
+	// before Raft appends it. Only reconciled quorum progress can retire that
+	// speculative flag. Committed membership changes still have to apply.
+	retiredProposal := proposalGeneration != nil && proposalGeneration.Err() != nil
 	// Wait for retained entries to commit or be replaced. A fresh join may
 	// temporarily have a ledger index ahead of its local Raft storage.
 	if progress.read == 0 || progress.commit < progress.read ||
 		c.appliedIndex != progress.commit || progress.last != progress.commit ||
 		progress.commit < c.snapshotPending ||
-		c.configInflight || !sameVoters(c.confState.GetVoters(), c.opts.BlockMetadata.GetConsenterIds()) {
+		c.confChangeInProgress != nil || (c.configInflight && !retiredProposal) ||
+		!sameVoters(c.confState.GetVoters(), c.opts.BlockMetadata.GetConsenterIds()) {
 		return nil
 	}
 	c.snapshotPending = 0
@@ -127,6 +132,9 @@ func (c *Chain) reconcileReplay(progress *replayProgress) error {
 			return nil
 		}
 		return err
+	}
+	if retiredProposal {
+		c.configInflight = false
 	}
 	c.statusReportMutex.Lock()
 	c.status = types.StatusActive

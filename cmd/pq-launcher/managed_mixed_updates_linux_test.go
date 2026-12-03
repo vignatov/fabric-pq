@@ -42,16 +42,12 @@ func submitManagedMixedUpdates(t *testing.T, fixture testfixture.Fixture, config
 	var clients [2]ab.AtomicBroadcastClient
 	var seeks [2]*cb.Envelope
 	channels := [2]string{testfixture.ChannelID, mixedBaselineChannel}
-	hash := sha256.Sum256(config.Certificates[0].Certificate[0])
 	for i, endpoint := range endpoints {
 		conn, err := grpc.NewClient(endpoint, grpc.WithTransportCredentials(credentials.NewTLS(config.Clone())))
 		require.NoError(t, err)
 		defer conn.Close()
 		clients[i] = ab.NewAtomicBroadcastClient(conn)
-		position := &ab.SeekPosition{Type: &ab.SeekPosition_Specified{Specified: &ab.SeekSpecified{Number: expected[i].GetSequence()}}}
-		seeks[i], err = protoutil.CreateSignedEnvelopeWithTLSBinding(cb.HeaderType_DELIVER_SEEK_INFO, channels[i], fixture.Fabric,
-			&ab.SeekInfo{Start: position, Stop: position, Behavior: ab.SeekInfo_FAIL_IF_NOT_READY}, 0, 0, hash[:])
-		require.NoError(t, err)
+		seeks[i] = managedConfigBlockSeek(t, fixture, config, channels[i], expected[i].GetSequence())
 	}
 	var wg sync.WaitGroup
 	var results [2]error
@@ -59,7 +55,7 @@ func submitManagedMixedUpdates(t *testing.T, fixture testfixture.Fixture, config
 	for i, client := range clients {
 		wg.Go(func() {
 			<-begin
-			results[i] = commitManagedMixedUpdate(ctx, client, channels[i], updates[i], seeks[i], expected[i])
+			results[i] = commitManagedConfig(ctx, client, channels[i], expected[i].GetSequence(), updates[i], seeks[i], expected[i])
 		})
 	}
 	close(begin)
@@ -69,35 +65,50 @@ func submitManagedMixedUpdates(t *testing.T, fixture testfixture.Fixture, config
 	t.Log("both signed config blocks were durable at the orderers while managed peers were paused")
 }
 
-func commitManagedMixedUpdate(ctx context.Context, client ab.AtomicBroadcastClient, channel string, update, seek *cb.Envelope, expected *cb.Config) error {
+func managedConfigBlockSeek(t *testing.T, fixture testfixture.Fixture, config *tls.Config, channel string, number uint64) *cb.Envelope {
+	t.Helper()
+	hash := sha256.Sum256(config.Certificates[0].Certificate[0])
+	position := &ab.SeekPosition{Type: &ab.SeekPosition_Specified{Specified: &ab.SeekSpecified{Number: number}}}
+	seek, err := protoutil.CreateSignedEnvelopeWithTLSBinding(cb.HeaderType_DELIVER_SEEK_INFO, channel, fixture.Fabric,
+		&ab.SeekInfo{Start: position, Stop: position, Behavior: ab.SeekInfo_FAIL_IF_NOT_READY}, 0, 0, hash[:])
+	require.NoError(t, err)
+	return seek
+}
+
+func commitManagedConfig(ctx context.Context, client ab.AtomicBroadcastClient, channel string, number uint64,
+	update, seek *cb.Envelope, expected *cb.Config,
+) error {
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	var lastErr error
-	var acknowledged, ambiguous bool
+	var earlierAttemptMayHaveCommitted, rejected bool
+	var nextSubmit time.Time
 	for {
-		if !acknowledged {
-			response, err := broadcastManagedMixedUpdate(ctx, client, update)
+		if !rejected && !time.Now().Before(nextSubmit) {
+			response, err := broadcastManagedConfig(ctx, client, update)
 			switch {
 			case err == nil && response.GetStatus() == cb.Status_SUCCESS:
-				acknowledged = true
+				// An acknowledgement precedes commitment, and the leader may
+				// change in between. Give Raft time to commit before retrying.
+				earlierAttemptMayHaveCommitted = true
+				nextSubmit = time.Now().Add(2 * time.Second)
 			case err == nil:
 				lastErr = fmt.Errorf("broadcast status %s: %s", response.GetStatus(), response.GetInfo())
 				switch response.GetStatus() {
 				case cb.Status_SERVICE_UNAVAILABLE:
-					ambiguous = true
+					earlierAttemptMayHaveCommitted = true
 				case cb.Status_BAD_REQUEST:
-					// BroadcastChannelSupport can reject a request before
-					// ProcessMessage acquires its protected admission lease.
+					// The registrar can reject a request before Broadcast
+					// acquires its protected admission lease.
 					if response.GetInfo() == types.ErrProtectedAdmissionClosed.Error() {
-						ambiguous = true
 						break
 					}
-					if !ambiguous {
+					if !earlierAttemptMayHaveCommitted {
 						return lastErr
 					}
-					// The update may already have advanced the config sequence.
-					// Require its exact committed block before accepting this result.
-					acknowledged = true
+					// An earlier attempt may have advanced the config
+					// sequence. Require its exact committed block.
+					rejected = true
 				default:
 					return lastErr
 				}
@@ -105,19 +116,18 @@ func commitManagedMixedUpdate(ctx context.Context, client ab.AtomicBroadcastClie
 				lastErr = err
 				switch status.Code(err) {
 				case codes.Unavailable, codes.Canceled, codes.DeadlineExceeded:
-					ambiguous = true
+					earlierAttemptMayHaveCommitted = true
 				default:
 					if !errors.Is(err, io.EOF) {
 						return err
 					}
-					ambiguous = true
+					earlierAttemptMayHaveCommitted = true
 				}
 			}
 		}
 
-		// A shared fence can interrupt an acknowledgement after submission.
 		// Check the ledger before retrying the same signed config update.
-		block := readManagedMixedConfig(ctx, client, seek)
+		block := readManagedConfigBlock(ctx, client, seek)
 		if block != nil {
 			envelope, err := protoutil.ExtractEnvelope(block, 0)
 			if err != nil {
@@ -128,7 +138,7 @@ func commitManagedMixedUpdate(ctx context.Context, client ab.AtomicBroadcastClie
 			if err != nil {
 				return err
 			}
-			if block.GetHeader().GetNumber() != expected.GetSequence() || header.GetChannelId() != channel || !proto.Equal(expected, actual.GetConfig()) {
+			if block.GetHeader().GetNumber() != number || header.GetChannelId() != channel || !proto.Equal(expected, actual.GetConfig()) {
 				return fmt.Errorf("orderer delivered a different config block for %s", channel)
 			}
 			return nil
@@ -141,7 +151,7 @@ func commitManagedMixedUpdate(ctx context.Context, client ab.AtomicBroadcastClie
 	}
 }
 
-func broadcastManagedMixedUpdate(ctx context.Context, client ab.AtomicBroadcastClient, update *cb.Envelope) (*ab.BroadcastResponse, error) {
+func broadcastManagedConfig(ctx context.Context, client ab.AtomicBroadcastClient, update *cb.Envelope) (*ab.BroadcastResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	stream, err := client.Broadcast(ctx)
@@ -154,7 +164,7 @@ func broadcastManagedMixedUpdate(ctx context.Context, client ab.AtomicBroadcastC
 	return stream.Recv()
 }
 
-func readManagedMixedConfig(ctx context.Context, client ab.AtomicBroadcastClient, seek *cb.Envelope) *cb.Block {
+func readManagedConfigBlock(ctx context.Context, client ab.AtomicBroadcastClient, seek *cb.Envelope) *cb.Block {
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	stream, err := client.Deliver(ctx)

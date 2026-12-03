@@ -1652,3 +1652,43 @@ specific response while waiting for recovery. Other bad requests still
 require evidence of the exact committed update after an ambiguous
 submission.
 [Hosted lifecycle admission response](https://github.com/vignatov/fabric-pq/actions/runs/47093739943/job/144209119022)
+
+### Linux verification of the review follow-up
+
+On local Ubuntu 24.04 with Go 1.27.4, the focused race tests passed for
+the orderer server, registrar, block writer and follower. They exercised
+unchanged reservation cleanup, failed ledger rechecks, append and
+verifier errors, and retention of admission on an incomplete change.
+Both lint invocations reported zero issues.
+
+The final mixed-channel fixture passed three race-enabled process runs
+with real peer and orderer binaries in 127.85 seconds total. Both
+peers logged overlapping reservations in the last run and each
+serialized the two publications. The tested Linux source matches
+`fa3e12555fed838250df358f6318a897682ff134`.
+
+### Raft replay after a canceled config proposal
+
+Hosted Linux logs showed a baseline trust update committing while shared
+transport retirement canceled a protected config proposal. The leader
+had created protected block 3 and marked a config in flight, but never
+appended that block to Raft. The speculative flag then prevented the
+fresh replay required to reopen protected admission. The same hosted
+run family recorded a leader change after acknowledgement and before
+the topology rotation block committed. The held Raft Step subsequently
+reached its test deadline, which gives no evidence of retirement.
+[Mixed-channel recovery failure](https://github.com/vignatov/fabric-pq/actions/runs/47095626084/job/144215691581)
+[Topology rotation failure](https://github.com/vignatov/fabric-pq/actions/runs/47095617039/job/144215659312)
+
+The Raft owner now retires the speculative flag only when the proposal
+generation is canceled, a fresh transport-epoch quorum read has settled,
+the durable Raft log is fully applied, and no committed membership
+change is pending. Authentication, checkpoint reconciliation and
+ordinary admission publication still go through the existing replay
+path. `TestRetiredConfigProposalRequiresSettledFreshReplay` checks
+that stale observations, unapplied entries, live proposals and pending
+membership changes cannot clear the flag or reopen admission. The
+managed tests now confirm the exact committed Fabric config even after
+an acknowledged proposal is lost during a leadership change. The
+topology test still requires the held Step to close with
+`Unavailable`, and verifies recovery over a fresh strict connection.

@@ -530,6 +530,17 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		t.Helper()
 		broadcastTo(nodes[0], envelope)
 	}
+	broadcastCommitted := func(update *cb.ConfigEnvelope, number uint64) {
+		t.Helper()
+		conn, err := grpc.NewClient("127.0.0.1:"+nodes[0].port, grpc.WithTransportCredentials(credentials.NewTLS(clientTLS.Clone())))
+		require.NoError(t, err)
+		defer conn.Close()
+		ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+		defer cancel()
+		seek := managedConfigBlockSeek(t, fixture, clientTLS, testfixture.ChannelID, number)
+		require.NoError(t, commitManagedConfig(ctx, ab.NewAtomicBroadcastClient(conn), testfixture.ChannelID, number,
+			update.GetLastUpdate(), seek, update.GetConfig()))
+	}
 	checkBlock := func(number, sequence uint64) []*cb.Block {
 		t.Helper()
 		blocks := make([]*cb.Block, 0, len(nodes))
@@ -561,7 +572,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 	defer stable.Close()
 	stable.Connect()
 	require.Eventually(t, func() bool { return stable.GetState() == connectivity.Ready }, 10*time.Second, 50*time.Millisecond)
-	broadcast(update.GetLastUpdate())
+	broadcastCommitted(update, 1)
 	checkBlock(1, 1)
 	_, unchangedBlock := managedDeliver(t, ab.NewAtomicBroadcastClient(stable), fixture, testfixture.ChannelID, 1, clientHash[:])
 	require.Equal(t, uint64(1), testfixture.Config(t, unchangedBlock).GetSequence())
@@ -733,6 +744,8 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 				t.Logf("checking native block delivery for %s before rotation", peer.mspID)
 				previousDelivery[i] = verifyNativeDeliverTransport(t, peer.logPath, rotationNumber-1, ordererDelivery)
 			}
+			stagedPeerLeaves := stageManagedPeerTLSLeaves(t, peers, ca)
+			verifyManagedPeerLeavesStillActive(t, peers, stagedPeerLeaves)
 			ordererDeliver := make([]func(), len(nodes))
 			raftStreams := make([]ab.Cluster_StepClient, len(nodes))
 			raftHeld := make([]raftTransport, len(nodes))
@@ -766,9 +779,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 				}
 				require.Positive(t, captured, "no established authenticated native Raft socket at %s", node.raftPort)
 			}
-			stagedPeerLeaves := stageManagedPeerTLSLeaves(t, peers, ca)
-			verifyManagedPeerLeavesStillActive(t, peers, stagedPeerLeaves)
-			broadcast(rotationUpdate.GetLastUpdate())
+			broadcastCommitted(rotationUpdate, rotationNumber)
 			var rotated *cb.Block
 			for i, node := range nodes {
 				_, err := raftStreams[i].Recv()
