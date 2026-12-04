@@ -30,8 +30,8 @@ func openDirectory(path string) (*os.File, error) {
 			return nil, err
 		}
 		owned := stat.Uid == uint32(os.Geteuid()) || stat.Uid == 0
-		private := stat.Mode&0777 == 0700
-		protected := stat.Mode&0022 == 0 || (stat.Uid == 0 && stat.Mode&unix.S_ISVTX != 0)
+		private := stat.Mode&0o777 == 0o700
+		protected := stat.Mode&0o022 == 0 || (stat.Uid == 0 && stat.Mode&unix.S_ISVTX != 0)
 		if !owned || !protected || (i == len(parts)-1 && !private) {
 			unix.Close(fd)
 			return nil, errors.New("unsafe service credential directory ownership or permissions")
@@ -59,11 +59,11 @@ func openPrivateAt(dir *os.File, name string, directory bool) (*os.File, error) 
 		f.Close()
 		return nil, errors.New("unsafe service credential ownership")
 	}
-	mode := stat.Mode & (unix.S_IFMT | 0777)
-	if directory && mode == unix.S_IFDIR|0700 {
+	mode := stat.Mode & (unix.S_IFMT | 0o777)
+	if directory && mode == unix.S_IFDIR|0o700 {
 		return f, nil
 	}
-	if !directory && mode == unix.S_IFREG|0600 && stat.Nlink == 1 {
+	if !directory && mode == unix.S_IFREG|0o600 && stat.Nlink == 1 {
 		return f, nil
 	}
 	f.Close()

@@ -137,25 +137,42 @@ func TestPQ40B3OsnadminClientTransport(t *testing.T) {
 	assertStrictState(t, *response.TLS, true)
 	assertStrictState(t, <-verified, true)
 
-	_, err = osnadmin.ListAllChannels(good.URL, nil, client)
-	require.ErrorContains(t, err, "trust anchors")
-	_, err = osnadmin.ListAllChannels(good.URL, ca.pool, tls.Certificate{})
-	require.ErrorContains(t, err, "missing TLS endpoint certificate")
-	_, err = osnadmin.ListAllChannels(good.URL, ca.pool, ca.classicalLeaf(t, x509.ExtKeyUsageClientAuth))
-	require.ErrorContains(t, err, "not ML-DSA-65")
-	_, err = osnadmin.ListAllChannels("http://"+good.Listener.Addr().String(), ca.pool, client)
-	require.ErrorContains(t, err, "requires a valid HTTPS host and port")
-	_, err = osnadmin.Fetch(good.URL, "example", "newest", ca.pool, client, time.Second)
-	require.ErrorContains(t, err, "rejects TLS handshake time shifts")
-
 	classical := base.Clone()
 	classical.Certificates = []tls.Certificate{ca.classicalLeaf(t, x509.ExtKeyUsageServerAuth)}
 	weak := start(classical, func(http.ResponseWriter, *http.Request) { t.Error("strict client dispatched to a classical server") })
-	_, err = osnadmin.ListAllChannels(weak.URL, ca.pool, client)
-	require.ErrorContains(t, err, "not ML-DSA-65")
 	redirect := start(base, func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "http://"+good.Listener.Addr().String(), http.StatusFound)
 	})
-	_, err = osnadmin.ListAllChannels(redirect.URL, ca.pool, client)
-	require.ErrorContains(t, err, "refuses redirects")
+	for _, tc := range []struct {
+		reason  string
+		request func() (*http.Response, error)
+	}{
+		{"trust anchors", func() (*http.Response, error) { return osnadmin.ListAllChannels(good.URL, nil, client) }},
+		{"missing TLS endpoint certificate", func() (*http.Response, error) {
+			return osnadmin.ListAllChannels(good.URL, ca.pool, tls.Certificate{})
+		}},
+		{"not ML-DSA-65", func() (*http.Response, error) {
+			return osnadmin.ListAllChannels(good.URL, ca.pool, ca.classicalLeaf(t, x509.ExtKeyUsageClientAuth))
+		}},
+		{"requires a valid HTTPS host and port", func() (*http.Response, error) {
+			return osnadmin.ListAllChannels("http://"+good.Listener.Addr().String(), ca.pool, client)
+		}},
+		{"rejects TLS handshake time shifts", func() (*http.Response, error) {
+			return osnadmin.Fetch(good.URL, "example", "newest", ca.pool, client, time.Second)
+		}},
+		{"not ML-DSA-65", func() (*http.Response, error) {
+			return osnadmin.ListAllChannels(weak.URL, ca.pool, client)
+		}},
+		{"refuses redirects", func() (*http.Response, error) {
+			return osnadmin.ListAllChannels(redirect.URL, ca.pool, client)
+		}},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			resp, err := tc.request()
+			if resp != nil {
+				require.NoError(t, resp.Body.Close())
+			}
+			require.ErrorContains(t, err, tc.reason)
+		})
+	}
 }

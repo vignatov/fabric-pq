@@ -139,9 +139,6 @@ func (cc ClientConfig) DialOptions() ([]grpc.DialOption, error) {
 			grpc.WithBlock(),
 			grpc.FailOnNonTempDialError(true),
 		)
-		if cc.SecOpts.TransportPolicy != nil || cc.SecOpts.RequireStrictTLS {
-			dialOpts = append(dialOpts, grpc.WithReturnConnectionError())
-		}
 	}
 	// set send/recv message size to package defaults
 	maxRecvMsgSize := DefaultMaxRecvMsgSize
@@ -172,16 +169,23 @@ func (cc ClientConfig) DialOptions() ([]grpc.DialOption, error) {
 }
 
 func (cc ClientConfig) Dial(address string) (*grpc.ClientConn, error) {
-	return cc.DialContext(context.Background(), address)
+	return cc.dial(context.Background(), address, false)
 }
 
 // DialContext ties the outbound handshake to the caller's admission lifetime.
 func (cc ClientConfig) DialContext(parent context.Context, address string) (*grpc.ClientConn, error) {
+	return cc.dial(parent, address, true)
+}
+
+func (cc ClientConfig) dial(parent context.Context, address string, reportConnectionError bool) (*grpc.ClientConn, error) {
 	dialOpts, err := cc.DialOptions()
 	if err != nil {
 		return nil, err
 	}
 
+	if reportConnectionError && !cc.AsyncConnect {
+		dialOpts = append(dialOpts, grpc.WithReturnConnectionError())
+	}
 	ctx, cancel := context.WithTimeout(parent, cc.DialTimeout)
 	defer cancel()
 

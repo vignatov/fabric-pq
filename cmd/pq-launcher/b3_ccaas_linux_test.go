@@ -51,7 +51,7 @@ func b3Package(t *testing.T, connection []byte) []byte {
 		gz := gzip.NewWriter(&buf)
 		tw := tar.NewWriter(gz)
 		for i := 0; i < len(parts); i += 2 {
-			require.NoError(t, tw.WriteHeader(&tar.Header{Name: string(parts[i]), Mode: 0600, Size: int64(len(parts[i+1]))}))
+			require.NoError(t, tw.WriteHeader(&tar.Header{Name: string(parts[i]), Mode: 0o600, Size: int64(len(parts[i+1]))}))
 			_, err := tw.Write(parts[i+1])
 			require.NoError(t, err)
 		}
@@ -82,7 +82,7 @@ func (c *b3CCAAS) stage(t *testing.T, name, packageID string) b3CCAASSnapshot {
 	require.NoError(t, err)
 	b3StageServer(t, c.serverDir, name, server, ca, client)
 	dir := filepath.Join(c.peerDir, name)
-	require.NoError(t, os.Mkdir(dir, 0700))
+	require.NoError(t, os.Mkdir(dir, 0o700))
 	b3Write(t, dir, "client-cert.pem", client.Cert)
 	b3Write(t, dir, "client-key.pem", client.Key)
 	b3Write(t, dir, "server-roots.pem", ca.CertBytes())

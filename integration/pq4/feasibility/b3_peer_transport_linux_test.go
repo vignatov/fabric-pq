@@ -38,14 +38,14 @@ func TestPQ40B3ManagedCCAASClient(t *testing.T) {
 	setup := func(t *testing.T, address, name string, cert tls.Certificate, roots authority) (*servicecred.Directory, map[string]string) {
 		t.Helper()
 		path := filepath.Join(t.TempDir(), "private")
-		require.NoError(t, os.Mkdir(path, 0700))
+		require.NoError(t, os.Mkdir(path, 0o700))
 		dir, err := servicecred.Open(path)
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = dir.Close() })
-		require.NoError(t, os.WriteFile(filepath.Join(path, "peer.pem"), peerCert, 0600))
-		require.NoError(t, os.WriteFile(filepath.Join(path, "peer-key.pem"), peerKey, 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(path, "peer.pem"), peerCert, 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(path, "peer-key.pem"), peerKey, 0o600))
 		require.NoError(t, os.WriteFile(filepath.Join(path, "server-ca.pem"),
-			pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: roots.cert.Raw}), 0600))
+			pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: roots.cert.Raw}), 0o600))
 		return dir, map[string]string{
 			"address": address, "server_name": name, "server_leaf": fmt.Sprintf("%x", sha256.Sum256(cert.Certificate[0])),
 			"server_roots": "server-ca.pem", "certificate": "peer.pem", "private_key": "peer-key.pem", "path": path,
@@ -57,7 +57,7 @@ func TestPQ40B3ManagedCCAASClient(t *testing.T) {
 		delete(values, "path")
 		data, err := json.Marshal(map[string]any{"connections": map[string]any{id: values}})
 		require.NoError(t, err)
-		require.NoError(t, os.WriteFile(filepath.Join(path, "peer.json"), data, 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(path, "peer.json"), data, 0o600))
 	}
 	for _, tc := range []struct{ name, field, reason string }{
 		{"B3-N02", "server_roots", "load CCAAS server roots"},

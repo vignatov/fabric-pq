@@ -18,14 +18,19 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
+	cb "github.com/hyperledger/fabric-protos-go-apiv2/common"
+	ab "github.com/hyperledger/fabric-protos-go-apiv2/orderer"
 	"github.com/hyperledger/fabric/common/crypto/tlsgen"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation/testfixture"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 )
 
 type b3AdminSnapshot struct {
@@ -42,7 +47,7 @@ type b3AdminCredentials struct {
 func b3Write(t *testing.T, dir, name string, data []byte) string {
 	t.Helper()
 	path := filepath.Join(dir, name)
-	require.NoError(t, os.WriteFile(path, data, 0600))
+	require.NoError(t, os.WriteFile(path, data, 0o600))
 	return path
 }
 
@@ -55,14 +60,14 @@ func b3Select(t *testing.T, root, marker, slot string) {
 func b3PrivateDir(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "secrets")
-	require.NoError(t, os.Mkdir(path, 0700))
+	require.NoError(t, os.Mkdir(path, 0o700))
 	return path
 }
 
 func b3StageServer(t *testing.T, root, name string, pair *tlsgen.CertKeyPair, clientCA tlsgen.CA, client *tlsgen.CertKeyPair) string {
 	t.Helper()
 	dir := filepath.Join(root, name)
-	require.NoError(t, os.Mkdir(dir, 0700))
+	require.NoError(t, os.Mkdir(dir, 0o700))
 	b3Write(t, dir, "server-cert.pem", pair.Cert)
 	b3Write(t, dir, "server-key.pem", pair.Key)
 	b3Write(t, dir, "client-roots.pem", clientCA.CertBytes())
@@ -124,6 +129,27 @@ func (c *b3AdminSnapshot) clientTLS(t *testing.T) *tls.Config {
 
 func (c *b3AdminSnapshot) checkCLI(t *testing.T, address string) {
 	t.Helper()
+	output, err := c.runCLI(t, address, true)
+	require.NoError(t, err, "%s", output)
+	require.Contains(t, string(output), "Status: 200")
+	require.Contains(t, string(output), testfixture.ChannelID)
+	require.Contains(t, string(output), "active")
+	evidence := fmt.Sprintf("Verified admin HTTPS server address=%s server_leaf=%s client_leaf=%s version=0x304 group=X25519MLKEM768 resumed=false",
+		address, b3Leaf(t, c.server), b3Leaf(t, c.client))
+	require.Contains(t, string(output), evidence)
+	t.Logf("B3-P06 B3-P07 osnadmin list %s", evidence)
+}
+
+func (c *b3AdminSnapshot) checkClassicalRejected(t *testing.T, address string) {
+	t.Helper()
+	output, err := c.runCLI(t, address, false)
+	require.Error(t, err)
+	require.Contains(t, string(output), "remote error: tls: handshake failure")
+	t.Logf("B3-N15 orderer admin refused native osnadmin with classical-only exchange address=%s", address)
+}
+
+func (c *b3AdminSnapshot) runCLI(t *testing.T, address string, strict bool) ([]byte, error) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Getenv("PQ40B3_OSNADMIN"), "channel", "list", "-o", address,
@@ -131,27 +157,15 @@ func (c *b3AdminSnapshot) checkCLI(t *testing.T, address string) {
 		"--ca-file", filepath.Join(c.dir, "server-roots.pem"),
 		"--client-cert", filepath.Join(c.dir, "client-cert.pem"),
 		"--client-key", filepath.Join(c.dir, "client-key.pem"))
-	cmd.Env = append(os.Environ(), pqtls.ProfileEnv+"="+pqtls.ProfileV1, "FABRIC_LOGGING_SPEC=osnadmin.tls=debug:info")
-	output, err := cmd.CombinedOutput()
-	require.NoError(t, err, "%s", output)
-	require.Contains(t, string(output), "Status: 200")
-	require.Contains(t, string(output), testfixture.ChannelID)
-	require.Contains(t, string(output), "active")
-	t.Logf("B3-P06 B3-P07 osnadmin list address=%s server_leaf=%s client_leaf=%s", address, b3Leaf(t, c.server), b3Leaf(t, c.client))
-}
-
-func (c *b3AdminSnapshot) checkClassicalRejected(t *testing.T, address string) {
-	t.Helper()
-	config := c.clientTLS(t)
-	config.CurvePreferences = []tls.CurveID{tls.X25519}
-	transport := &http.Transport{TLSClientConfig: config, DisableKeepAlives: true}
-	defer transport.CloseIdleConnections()
-	reply, err := (&http.Client{Transport: transport, Timeout: 3 * time.Second}).Get("https://" + address + "/participation/v1/channels")
-	if reply != nil {
-		reply.Body.Close()
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(value string) bool {
+		return strings.HasPrefix(value, pqtls.ProfileEnv+"=")
+	})
+	if strict {
+		cmd.Env = append(cmd.Env, pqtls.ProfileEnv+"="+pqtls.ProfileV1, "FABRIC_LOGGING_SPEC=osnadmin.tls=debug:info")
+	} else {
+		cmd.Env = append(cmd.Env, "GODEBUG=tlsmlkem=0")
 	}
-	require.ErrorContains(t, err, "remote error: tls: handshake failure")
-	t.Logf("B3-N15 orderer admin refused classical-only exchange address=%s", address)
+	return cmd.CombinedOutput()
 }
 
 func (c *b3AdminSnapshot) checkRejected(t *testing.T, address string, pair *tlsgen.CertKeyPair) {
@@ -188,4 +202,32 @@ func (c *b3AdminSnapshot) holdConnection(t *testing.T, address string) *tls.Conn
 	verifyManagedTLSState(t, "B3 admin held connection "+address, &state, server.Certificate[0])
 	require.NoError(t, conn.SetDeadline(time.Time{}))
 	return conn
+}
+
+// b3Broadcast tolerates explicit refusal while the surviving quorum elects a
+// leader. A failed transport after sending is ambiguous and fails the test.
+func b3Broadcast(t *testing.T, address, retired string, config *tls.Config, tx *cb.Envelope) {
+	t.Helper()
+	conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(credentials.NewTLS(config.Clone())))
+	require.NoError(t, err)
+	defer conn.Close()
+	require.Eventually(t, func() bool {
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		defer cancel()
+		stream, err := ab.NewAtomicBroadcastClient(conn).Broadcast(ctx)
+		require.NoError(t, err)
+		require.NoError(t, stream.Send(tx))
+		result, err := stream.Recv()
+		require.NoError(t, err)
+		if result.GetStatus() == cb.Status_SERVICE_UNAVAILABLE {
+			info := result.GetInfo()
+			if strings.Contains(info, "no Raft leader") ||
+				(retired != "" && strings.Contains(info, "dial tcp "+retired+": connect: connection refused")) {
+				t.Logf("retrying during Raft leader election: %s", info)
+				return false
+			}
+		}
+		require.Equal(t, cb.Status_SUCCESS, result.GetStatus(), result.GetInfo())
+		return true
+	}, 15*time.Second, 150*time.Millisecond)
 }

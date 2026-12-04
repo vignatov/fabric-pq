@@ -34,14 +34,15 @@ func ValidateServerName(name string) error {
 	if name == "" || len(name) > 253 {
 		return errors.New("invalid TLS server name")
 	}
-	for _, label := range strings.Split(name, ".") {
+	for label := range strings.SplitSeq(name, ".") {
 		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
 			return errors.New("invalid TLS server name")
 		}
 		for _, c := range label {
-			if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-') {
-				return errors.New("invalid TLS server name")
+			if c == '-' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') {
+				continue
 			}
+			return errors.New("invalid TLS server name")
 		}
 	}
 	return nil

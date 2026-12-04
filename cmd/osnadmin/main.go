@@ -18,14 +18,13 @@ import (
 	"os"
 	"strconv"
 
+	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric/internal/osnadmin"
+	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
 	"github.com/hyperledger/fabric/protoutil"
 	"google.golang.org/protobuf/proto"
 	"gopkg.in/alecthomas/kingpin.v2"
-
-	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
-	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
 )
 
 func main() {

@@ -701,8 +701,9 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 	if len(peers) != 0 {
 		if peerMode == managedPeerCCAAS {
 			submitter := 0
+			var retiringRaftAddress string
 			invoke := exerciseB3CCAAS(t, peerBinary, fixture, peers, genesis, ca, transitions, func(tx *cb.Envelope) {
-				broadcastTo(nodes[submitter], tx)
+				b3Broadcast(t, "127.0.0.1:"+nodes[submitter].port, retiringRaftAddress, clientTLS, tx)
 			}, port)
 			for _, node := range nodes {
 				verifyManagedOperations(t, "127.0.0.1:"+node.operations, clientTLS)
@@ -729,7 +730,9 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 				}
 				require.NoError(t, held.Close())
 				submitter = (i + 1) % len(nodes)
+				retiringRaftAddress = "127.0.0.1:" + node.raftPort
 				offlineBlock := invoke(fmt.Sprintf("admin-roll-offline-%d", i))
+				retiringRaftAddress = ""
 				old := node.b3Admin.current
 				node.b3Admin.activate(t)
 				if i == 1 {
