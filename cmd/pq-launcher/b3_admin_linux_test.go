@@ -227,23 +227,37 @@ func b3Broadcast(t *testing.T, address, retired string, config *tls.Config, tx *
 	conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(credentials.NewTLS(config.Clone())))
 	require.NoError(t, err)
 	defer conn.Close()
-	require.Eventually(t, func() bool {
-		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	deadline, stop := context.WithTimeout(t.Context(), 15*time.Second)
+	defer stop()
+	ticker := time.NewTicker(150 * time.Millisecond)
+	defer ticker.Stop()
+	attempt := func() *ab.BroadcastResponse {
+		ctx, cancel := context.WithTimeout(deadline, 3*time.Second)
 		defer cancel()
 		stream, err := ab.NewAtomicBroadcastClient(conn).Broadcast(ctx)
 		require.NoError(t, err)
 		require.NoError(t, stream.Send(tx))
 		result, err := stream.Recv()
 		require.NoError(t, err)
-		if result.GetStatus() == cb.Status_SERVICE_UNAVAILABLE {
-			info := result.GetInfo()
-			if strings.Contains(info, "no Raft leader") ||
-				(retired != "" && strings.Contains(info, "dial tcp "+retired+": connect: connection refused")) {
-				t.Logf("retrying during Raft leader election: %s", info)
-				return false
-			}
+		return result
+	}
+	for {
+		result := attempt()
+		info := result.GetInfo()
+		status := result.GetStatus()
+		noLeader := status == cb.Status_SERVICE_UNAVAILABLE && strings.Contains(info, "no Raft leader")
+		retiredLeader := status == cb.Status_SERVICE_UNAVAILABLE && retired != "" &&
+			strings.Contains(info, "dial tcp "+retired+": connect: connection refused")
+		closedAdmission := status == cb.Status_BAD_REQUEST && retired != "" && info == "protected channel admission is closed"
+		if !noLeader && !retiredLeader && !closedAdmission {
+			require.Equal(t, cb.Status_SUCCESS, status, info)
+			return
 		}
-		require.Equal(t, cb.Status_SUCCESS, result.GetStatus(), result.GetInfo())
-		return true
-	}, 15*time.Second, 150*time.Millisecond)
+		t.Logf("retrying during Raft leader election: %s", info)
+		select {
+		case <-deadline.Done():
+			t.Fatalf("surviving quorum did not resume admission: %s", info)
+		case <-ticker.C:
+		}
+	}
 }

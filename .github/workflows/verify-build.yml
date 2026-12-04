@@ -244,6 +244,7 @@ jobs:
           go vet -mod=vendor ./cmd/osnadmin ./internal/osnadmin ./common/fabhttp \
             ./internal/pkg/pqtransport/... ./core/chaincode/extcc ./core/container/externalbuilder
       - name: Exercise deployed CCAAS and three-orderer rolling admin rotation
+        shell: bash
         run: |
           PQ40E_MANAGED_PEER="$RUNNER_TEMP/b3/peer" PQ40E_MANAGED_ORDERER="$RUNNER_TEMP/b3/orderer" \
             PQ40B3_OSNADMIN="$RUNNER_TEMP/b3/osnadmin" PQ40B3_CHAINCODE="$RUNNER_TEMP/b3/ccaas" \
