@@ -140,6 +140,20 @@ func (c *b3AdminSnapshot) checkCLI(t *testing.T, address string) {
 	t.Logf("B3-P06 B3-P07 osnadmin list address=%s server_leaf=%s client_leaf=%s", address, b3Leaf(t, c.server), b3Leaf(t, c.client))
 }
 
+func (c *b3AdminSnapshot) checkClassicalRejected(t *testing.T, address string) {
+	t.Helper()
+	config := c.clientTLS(t)
+	config.CurvePreferences = []tls.CurveID{tls.X25519}
+	transport := &http.Transport{TLSClientConfig: config, DisableKeepAlives: true}
+	defer transport.CloseIdleConnections()
+	reply, err := (&http.Client{Transport: transport, Timeout: 3 * time.Second}).Get("https://" + address + "/participation/v1/channels")
+	if reply != nil {
+		reply.Body.Close()
+	}
+	require.ErrorContains(t, err, "remote error: tls: handshake failure")
+	t.Logf("B3-N15 orderer admin refused classical-only exchange address=%s", address)
+}
+
 func (c *b3AdminSnapshot) checkRejected(t *testing.T, address string, pair *tlsgen.CertKeyPair) {
 	t.Helper()
 	config := c.clientTLS(t)

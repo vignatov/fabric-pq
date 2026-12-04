@@ -126,6 +126,15 @@ func Main() {
 		if _, err := adminTransport.Config(); err != nil {
 			logger.Panicf("Managed orderer participation admin rejected: %s", err)
 		}
+		if adminTransport.PreparedConfig != nil {
+			checkpoint, err := transportPolicy.Checkpoint()
+			if err != nil {
+				logger.Panicf("Managed orderer admin checkpoint rejected: %s", err)
+			}
+			logger.Infof("Authenticated managed admin startup policy address=%s checkpoint=%d digest=%x profile=%s server_leaf=%x",
+				conf.Admin.ListenAddress, checkpoint.Version, checkpoint.Digest, transportPolicy.Profile(),
+				sha256.Sum256(adminTransport.PreparedConfig.Certificates[0].Certificate[0]))
+		}
 	} else if err := multichannel.CheckProtectedStartup(conf.General.PQActivation); err != nil {
 		logger.Panicf("Protected startup rejected before listener initialization: %s", err)
 	}

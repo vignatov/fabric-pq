@@ -10,6 +10,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -168,6 +169,7 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 		}
 		peer.start(t, peerBinary, fixture, genesis, ca, transitions)
 		verifyManagedOperations(t, peer.operations, peer.clientTLS)
+		verifyB3NativeRegistrationRejectsCCAAS(t, peer.chaincode, identity.client)
 	}
 	t.Logf("B3-P01 B3-P02 authenticated peers and independent CCAAS services ready package=%s", packageID)
 	proposal := func(signer msp.SigningIdentity, channel, name string, args ...[]byte) (*pb.Proposal, *pb.SignedProposal, string) {
@@ -214,6 +216,7 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 		require.Equal(t, packageID, result.GetPackageId())
 	}
 	const name = "b3-assets"
+	waitManagedBilateralGossip(t, peers, 3)
 	exerciseManagedLifecycleTransaction(t, peers, fixture, submit, name, packageID)
 	invoke := func(key string) uint64 {
 		p, req, txID := proposal(fixture.Fabric, testfixture.ChannelID, name, []byte("InitAsset"), []byte(key), []byte("strict-ccaas"))
@@ -249,7 +252,7 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 	b3WaitLog(t, logs[0], "CCAAS Disconnect package="+packageID)
 	stops[0]()
 	b3Select(t, first.serverDir, "active", "snapshot-next")
-	nextLog, _ := first.start(t, packageID)
+	nextLog, stopNext := first.start(t, packageID)
 	b3Select(t, first.peerDir, "active", "snapshot-next")
 	b3Select(t, first.peerDir, "ready", "snapshot-next")
 	b3WaitLog(t, peers[0].logPath, "Published managed CCAAS snapshot snapshot-next")
@@ -257,6 +260,70 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 	require.NoError(t, os.Remove(filepath.Join(first.peerDir, "ready")))
 	invoke("b3-rotated-ccaas")
 	b3WaitLog(t, nextLog, fmt.Sprintf("client_leaf=%s version=0x304 group=X25519MLKEM768 resumed=false", b3Leaf(t, next.client)))
-	t.Logf("B3-P08 B3-R01 B3-R02 retired old CCAAS connection and endorsed with replacement leaf=%s", b3Leaf(t, next.server))
+	t.Logf("B3-P08 B3-R02 retired old CCAAS connection and endorsed with replacement leaf=%s", b3Leaf(t, next.server))
+
+	// Select an authorized replacement while the independent service keeps
+	// its previous leaf. The fresh handshake must reject that live endpoint.
+	third := first.stage(t, "snapshot-third", packageID)
+	b3Select(t, first.peerDir, "staged", "snapshot-third")
+	require.NoError(t, peers[0].process.Signal(syscall.SIGHUP))
+	b3WaitLog(t, peers[0].logPath, "Fenced managed CCAAS transports for staged snapshot snapshot-third")
+	b3WaitLog(t, nextLog, "CCAAS Disconnect package="+packageID)
+	b3Select(t, first.peerDir, "active", "snapshot-third")
+	b3Select(t, first.peerDir, "ready", "snapshot-third")
+	b3WaitLog(t, peers[0].logPath, "unknown authority")
+	b3WaitLog(t, peers[0].logPath, "Managed CCAAS credential handoff failed")
+	peers[0].stop()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	restart := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPQ40EManagedOrdererRestart$")
+	restart.Env = peers[0].launchEnvironment
+	requireManagedStartupRejected(t, restart, "GOFIPS140=off", "service credential handoff requires supervised recovery")
+	invalid := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPQ40EManagedOrdererRestart$")
+	invalid.Env = peers[0].launchEnvironment
+	requireManagedStartupRejected(t, invalid, "PQ40E_MANIFEST="+filepath.Join(first.peerDir, "missing"), "read enrollment manifest")
+
+	stopNext()
+	b3Select(t, first.serverDir, "active", "snapshot-third")
+	thirdLog, _ := first.start(t, packageID)
+	require.NoError(t, os.Remove(filepath.Join(first.peerDir, "staged")))
+	require.NoError(t, os.Remove(filepath.Join(first.peerDir, "ready")))
+	peers[0].launch()
+	peers[0].waitForConfig(t, testfixture.ChannelID, uint64(len(transitions)-1))
+	// The ledger must retain the asset endorsed before the interrupted handoff.
+	_, query, _ := proposal(fixture.Fabric, testfixture.ChannelID, name, []byte("Get"), []byte("b3-rotated-ccaas"))
+	response, err := send(peers[0], query)
+	require.NoError(t, err)
+	require.Equal(t, int32(200), response.GetResponse().GetStatus(), "%s", response.GetResponse().GetMessage())
+	require.Equal(t, "strict-ccaas", string(response.GetResponse().GetPayload()))
+	invoke("b3-recovered-ccaas")
+	b3WaitLog(t, thirdLog, fmt.Sprintf("client_leaf=%s version=0x304 group=X25519MLKEM768 resumed=false", b3Leaf(t, third.client)))
+	t.Log("B3-P10 B3-N12 B3-N19 B3-R01 B3-R05 B3-R06 B3-R08 rejected stale CCAAS trust, refused interrupted startup, recovered the previous ledger and committed again")
 	return invoke
+}
+
+func verifyB3NativeRegistrationRejectsCCAAS(t *testing.T, address string, pair *tlsgen.CertKeyPair) {
+	t.Helper()
+	cert := mustManagedKeyPair(t, pair)
+	config := &tls.Config{
+		// This negative probe exercises the peer's client trust boundary. The
+		// independently generated native registration CA is private to Fabric.
+		InsecureSkipVerify: true,
+		MinVersion:         tls.VersionTLS13, MaxVersion: tls.VersionTLS13,
+		CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}, NextProtos: []string{"h2"},
+		GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return &cert, nil },
+	}
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 3 * time.Second}, "tcp", address, config)
+	if conn != nil {
+		defer conn.Close()
+	}
+	if err == nil {
+		require.Equal(t, tls.X25519MLKEM768, conn.ConnectionState().CurveID)
+		require.NoError(t, pqtls.CheckIdentity(conn.ConnectionState().PeerCertificates[0]))
+		require.NoError(t, conn.SetReadDeadline(time.Now().Add(3*time.Second)))
+		_, err = conn.Read(make([]byte, 1))
+	}
+	require.ErrorContains(t, err, "remote error: tls:")
+	t.Logf("B3-P12 native registration address=%s rejected the provisioned CCAAS client", address)
 }

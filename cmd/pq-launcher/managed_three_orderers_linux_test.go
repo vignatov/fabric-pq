@@ -373,6 +373,14 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		node.done = make(chan error, 1)
 		go func(cmd *exec.Cmd, done chan error) { done <- cmd.Wait() }(node.cmd, node.done)
 	}
+	if peerMode == managedPeerCCAAS {
+		ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPQ40EManagedOrdererRestart$")
+		cmd.Env = append(os.Environ(), nodes[0].env...)
+		requireManagedStartupRejected(t, cmd, "ORDERER_ADMIN_TLS_ENABLED=false", "prepared HTTP credentials require an authenticated strict mutual TLS policy")
+		cancel()
+		t.Log("B3-N16 managed orderer refused to start with admin TLS disabled")
+	}
 	if separateClusterListener {
 		for _, rejected := range []struct{ setting, reason string }{
 			{"ORDERER_GENERAL_CLUSTER_LISTENPORT=0", "should be defined altogether"},
@@ -692,13 +700,17 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 
 	if len(peers) != 0 {
 		if peerMode == managedPeerCCAAS {
-			invoke := exerciseB3CCAAS(t, peerBinary, fixture, peers, genesis, ca, transitions, broadcast, port)
+			submitter := 0
+			invoke := exerciseB3CCAAS(t, peerBinary, fixture, peers, genesis, ca, transitions, func(tx *cb.Envelope) {
+				broadcastTo(nodes[submitter], tx)
+			}, port)
 			for _, node := range nodes {
 				verifyManagedOperations(t, "127.0.0.1:"+node.operations, clientTLS)
 			}
 			for i, node := range nodes {
 				address := "127.0.0.1:" + node.admin
 				node.b3Admin.current.checkCLI(t, address)
+				node.b3Admin.current.checkClassicalRejected(t, address)
 				node.b3Admin.current.checkRejected(t, address, node.b3Admin.current.unlisted)
 				held := node.b3Admin.current.holdConnection(t, address)
 				require.NoError(t, node.cmd.Process.Signal(syscall.SIGTERM))
@@ -716,6 +728,8 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 					require.False(t, networkError.Timeout(), "old admin connection did not retire")
 				}
 				require.NoError(t, held.Close())
+				submitter = (i + 1) % len(nodes)
+				offlineBlock := invoke(fmt.Sprintf("admin-roll-offline-%d", i))
 				old := node.b3Admin.current
 				node.b3Admin.activate(t)
 				if i == 1 {
@@ -740,7 +754,8 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 					require.Equal(t, number, block.GetHeader().GetNumber())
 					require.NoError(t, conn.Close())
 				}
-				t.Logf("B3-P09 B3-R03 B3-R07 orderer=%d strict admin rotated, old connection retired, quorum block=%d", i, number)
+				require.Greater(t, number, offlineBlock)
+				t.Logf("B3-P09 B3-R03 B3-R07 orderer=%d strict admin rotated, old connection retired, quorum blocks=%d,%d", i, offlineBlock, number)
 			}
 			return
 		}

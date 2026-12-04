@@ -72,11 +72,11 @@ func LoadSnapshot(dir *servicecred.Directory) (*Snapshot, error) {
 		}
 		_, roots, err := dir.LoadRoots(conn.ServerRoots)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("load CCAAS server roots: %w", err)
 		}
 		client, _, _, err := dir.LoadKeyPair(conn.KeyPair, x509.ExtKeyUsageClientAuth)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("load CCAAS client identity: %w", err)
 		}
 		connections[id] = connectionCredential{address: conn.Address, serverName: conn.ServerName, client: client, roots: roots, serverLeaf: serverLeaf}
 	}

@@ -139,6 +139,9 @@ func (cc ClientConfig) DialOptions() ([]grpc.DialOption, error) {
 			grpc.WithBlock(),
 			grpc.FailOnNonTempDialError(true),
 		)
+		if cc.SecOpts.TransportPolicy != nil || cc.SecOpts.RequireStrictTLS {
+			dialOpts = append(dialOpts, grpc.WithReturnConnectionError())
+		}
 	}
 	// set send/recv message size to package defaults
 	maxRecvMsgSize := DefaultMaxRecvMsgSize

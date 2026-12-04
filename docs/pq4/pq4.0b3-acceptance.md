@@ -13,7 +13,11 @@ The milestone remains open for independent review. This report distinguishes tes
 | B3-N15–N17 | Native strict HTTP client components exercise weak server identity and missing or classical local credentials. The process fixture rejects a same-CA unlisted identity and a revoked admin identity after rolling restart. |
 | B3-N18–N20 | The fixture observes CCAAS and admin socket retirement. The focused fence test checks the pending-work race. An older-Go shim test exercises explicit strict refusal. Partial publication must preserve the existing protected gate. |
 | B3-R01–R04 | Process CCAAS credential replacement observes stream retirement and a fresh invocation. Admin rolling restart checks the old socket and identity. Generation-race component evidence supplements the process tests. |
-| B3-R05–R08 | Require process evidence for failed CCAAS adoption, restart reconciliation, admin restart and interrupted-publication recovery. The existing B.2 journal and replay cases remain separate regression evidence. |
+| B3-R05–R08 | The process test attempts publication while the old CCAAS service still listens, requires a cryptographic rejection, tests a blocked restart, and reconciles the prior ledger through managed startup. The existing B.2 journal and replay cases remain separate regression evidence. |
+
+## Validation history
+
+The first push run on `228c16175cca34826dc80d478a91998c3db04656` reached managed CCAAS startup and negative install checks. Basic Checks reported that `x/sys` must be declared direct. The new process test stopped in the reused lifecycle operation because Gateway had yet to discover SecondOrg. These results do not count toward final-head acceptance. [Initial push validation](https://github.com/vignatov/fabric-pq/actions/runs/47426632787)
 
 The `PQ4.0B.3 CCAAS and Admin Transport` hosted job builds all four executables and the stock external builder using Go 1.27.4 on Ubuntu 24.04 with `GOFIPS140=off`. It runs focused race tests, native process tests and the Go 1.25.2 strict-profile refusal check. Required full regression jobs include Basic Checks, unit and nine integration jobs, PQ3 isolated acceptance, B.1 and B.2 transport, and PQ4.0C/D/E recovery and provenance. Record complete results by checkout SHA and run attempt. A skipped or canceled job supplies no pass evidence.
 

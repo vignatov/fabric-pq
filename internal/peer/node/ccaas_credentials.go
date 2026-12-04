@@ -35,6 +35,11 @@ func managedCCAAS(registry *enrollment.Registry) (*extcc.ManagedTransports, erro
 		if err := snapshot.Probe(ctx, registry.TransportPolicy()); err != nil {
 			return nil, err
 		}
+		checkpoint, err := registry.TransportPolicy().Checkpoint()
+		if err != nil {
+			return nil, err
+		}
+		logger.Infof("Authenticated managed CCAAS startup policy checkpoint=%d digest=%x profile=%s", checkpoint.Version, checkpoint.Digest, registry.TransportPolicy().Profile())
 	}
 	return extcc.NewManagedTransports(snapshot), nil
 }

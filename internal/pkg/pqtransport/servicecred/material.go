@@ -28,7 +28,7 @@ func (d *Directory) LoadKeyPair(files KeyPair, usage x509.ExtKeyUsage) (tls.Cert
 	}
 	keyPEM, err := d.Read(files.PrivateKey)
 	if err != nil {
-		return tls.Certificate{}, nil, nil, err
+		return tls.Certificate{}, nil, nil, fmt.Errorf("load service private key: %w", err)
 	}
 	pair, err := tls.X509KeyPair(certPEM, keyPEM)
 	if err != nil {
