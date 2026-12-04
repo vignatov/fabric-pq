@@ -703,7 +703,11 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 
 	if len(peers) != 0 {
 		if peerMode == managedPeerCCAAS {
-			submitter := 0
+			liveLogs := make(map[int]string, len(nodes))
+			for i, member := range nodes {
+				liveLogs[i+1] = member.log.Name()
+			}
+			submitter := b3WaitRaftLeader(t, liveLogs) - 1
 			var retiringRaftAddress string
 			invoke := exerciseB3CCAAS(t, peerBinary, fixture, peers, genesis, ca, transitions, func(tx *cb.Envelope) {
 				b3Broadcast(t, "127.0.0.1:"+nodes[submitter].port, retiringRaftAddress, clientTLS, tx)
@@ -733,7 +737,8 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 					require.False(t, networkError.Timeout(), "old admin connection did not retire")
 				}
 				require.NoError(t, held.Close())
-				submitter = (i + 1) % len(nodes)
+				delete(liveLogs, i+1)
+				submitter = b3WaitRaftLeader(t, liveLogs) - 1
 				retiringRaftAddress = "127.0.0.1:" + node.raftPort
 				offlineBlock := invoke(fmt.Sprintf("admin-roll-offline-%d", i))
 				retiringRaftAddress = ""
@@ -750,6 +755,8 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 				}
 				start(node)
 				waitActive(node)
+				liveLogs[i+1] = node.log.Name()
+				submitter = b3WaitRaftLeader(t, liveLogs) - 1
 				node.b3Admin.current.checkCLI(t, address)
 				node.b3Admin.current.checkListenerEvidence(t, node.log.Name(), address)
 				node.b3Admin.current.checkRejected(t, address, old.client)

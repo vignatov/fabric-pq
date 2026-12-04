@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -260,4 +261,54 @@ func b3Broadcast(t *testing.T, address, retired string, config *tls.Config, tx *
 		case <-ticker.C:
 		}
 	}
+}
+
+func b3WaitRaftLeader(t *testing.T, logs map[int]string) int {
+	t.Helper()
+	var elected int
+	require.Eventually(t, func() bool {
+		agreed := 0
+		readyID := 0
+		for id, path := range logs {
+			leader, accepting := b3RaftLeadership(path)
+			if leader == 0 || (agreed != 0 && agreed != leader) {
+				return false
+			}
+			agreed = leader
+			if id == leader && accepting {
+				readyID = id
+			}
+		}
+		if readyID == 0 {
+			return false
+		}
+		elected = readyID
+		return true
+	}, 20*time.Second, 100*time.Millisecond, "surviving members did not observe a ready Raft leader")
+	t.Logf("Raft quorum reports ready leader %d", elected)
+	return elected
+}
+
+func b3RaftLeadership(log string) (int, bool) {
+	data, err := os.ReadFile(log)
+	if err != nil {
+		return 0, false
+	}
+	const changed = "Raft leader changed: "
+	suffix := string(data)
+	start := strings.LastIndex(suffix, changed)
+	if start < 0 {
+		return 0, false
+	}
+	line, after, _ := strings.Cut(suffix[start:], "\n")
+	_, number, _ := strings.Cut(line, " -> ")
+	fields := strings.Fields(number)
+	if len(fields) == 0 {
+		return 0, false
+	}
+	leader, err := strconv.Atoi(fields[0])
+	if err != nil {
+		return 0, false
+	}
+	return leader, strings.Contains(after, "Start accepting requests as Raft leader")
 }
