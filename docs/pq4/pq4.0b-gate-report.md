@@ -416,3 +416,7 @@ because its binary filenames did not match the authenticated launcher contract;
 dependent unit and integration jobs were skipped. Superseded runs for commits
 `3a7c4ba56`, `f3ad03de5` and `90b87e370` were cancelled while in progress;
 their incomplete jobs are not passes.
+
+## PQ4.0B.3 development implementation
+
+The predecessor [PR #20](https://github.com/vignatov/fabric-pq/pull/20) merged at `095a7500c03e1515811578bf0e492fca71ddda48`. The [B.3 architecture](pq4.0b3-architecture.md) and [acceptance report](pq4.0b3-acceptance.md) track additions and their verification. PQ4.0B.3 remains **INCOMPLETE** pending independent review. PQ4.0B remains **INCOMPLETE** pending separate final cross-milestone acceptance.

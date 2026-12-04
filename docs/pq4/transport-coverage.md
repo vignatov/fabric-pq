@@ -103,3 +103,7 @@ client TLS certificates. Transport and enrollment credentials are distinct.
 - This is a source inventory, not a complete runtime trace. Resolve remaining
   actual-use, external-client, credential-rotation and endpoint-binding
   questions before the architecture gate can pass.
+
+## PQ4.0B.3 coverage
+
+The [B.3 endpoint inventory](pq4.0b3-architecture.md#endpoint-audit) reconciles the CCAAS reader and runtime, independent shim server, orderer participation and native client, operations, native registration, and local diagnostics. [B.3 acceptance](pq4.0b3-acceptance.md) identifies current evidence levels.

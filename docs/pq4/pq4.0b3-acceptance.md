@@ -1,0 +1,22 @@
+# PQ4.0B.3 acceptance — INCOMPLETE
+
+The milestone remains open for independent review. This report distinguishes tests present in source from results on the implementation SHA. The endpoint inventory and trust ownership appear in the [B.3 architecture](pq4.0b3-architecture.md). The [credential guide](pq4.0b3-service-credentials.md) defines the deployment boundary.
+
+| Cases | Evidence source and limit |
+| --- | --- |
+| B3-P01–P07 | The Linux process fixture runs real peer, CCAAS, orderer, and `osnadmin` executables. It checks distinct organization identities, managed readiness, actual CCAAS endorsement and VALID commit, and channel participation over strict admin HTTPS. |
+| B3-P08, P09, P12 | The fixture replaces the CCAAS pair and its trust, exercises a complete three-orderer admin roll, and probes both managed operations roles. Native registration retains the strict B.2 path. Local endpoint deployment restrictions need separate inspection. |
+| B3-P10, P11 | B.3 requires managed restart using the selected service credentials. Existing B.2 suites and the baseline CCAAS and admin compatibility tests provide control cases. |
+| B3-N01, N08, N14 | Real managed install rejects plaintext, malformed server hostname and a package with inline private key material. |
+| B3-N02–N11 | Strict shim and client components exercise client identity, TLS 1.2, classical exchange, hostname and trust failures. Check remaining peer-side cases against the actual managed CCAAS factory before claiming endpoint coverage. |
+| B3-N12, N13 | Managed loader and startup fail closed with missing or inconsistent provisioning. The process fixture checks a pending admin handoff. |
+| B3-N15–N17 | Native strict HTTP client components exercise weak server identity and missing or classical local credentials. The process fixture rejects a same-CA unlisted identity and a revoked admin identity after rolling restart. |
+| B3-N18–N20 | The fixture observes CCAAS and admin socket retirement. The focused fence test checks the pending-work race. An older-Go shim test exercises explicit strict refusal. Partial publication must preserve the existing protected gate. |
+| B3-R01–R04 | Process CCAAS credential replacement observes stream retirement and a fresh invocation. Admin rolling restart checks the old socket and identity. Generation-race component evidence supplements the process tests. |
+| B3-R05–R08 | Require process evidence for failed CCAAS adoption, restart reconciliation, admin restart and interrupted-publication recovery. The existing B.2 journal and replay cases remain separate regression evidence. |
+
+The `PQ4.0B.3 CCAAS and Admin Transport` hosted job builds all four executables and the stock external builder using Go 1.27.4 on Ubuntu 24.04 with `GOFIPS140=off`. It runs focused race tests, native process tests and the Go 1.25.2 strict-profile refusal check. Required full regression jobs include Basic Checks, unit and nine integration jobs, PQ3 isolated acceptance, B.1 and B.2 transport, and PQ4.0C/D/E recovery and provenance. Record complete results by checkout SHA and run attempt. A skipped or canceled job supplies no pass evidence.
+
+Match each process observation to the executable SHA and hash, role, address, authenticated startup/checkpoint reference, public leaf fingerprints, TLS version, hybrid group, chain and hostname checks, application result, and replacement snapshot. Retain only nonsecret evidence. Distinguish weak TLS rejection from generic socket failures and local liveness probes.
+
+This is bounded Linux development evidence. Protected SmartBFT activation, complete trusted-host rollback, quantum-resistant CA chains and production certification remain outside this claim. PQ4.1 remains unauthorized and the overall PQ4.0B gate remains INCOMPLETE pending separate cross-milestone acceptance.

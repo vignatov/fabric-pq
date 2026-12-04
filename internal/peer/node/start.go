@@ -290,6 +290,14 @@ func serve(args []string) error {
 		serverConfig.SecOpts.TransportPolicy = registry.TransportPolicy()
 	}
 
+	if registry != nil && registry.ServiceCredentials() != "" && coreConfig.MetricsProvider == "statsd" {
+		return errors.New("managed service deployment requires local metrics or strict operations polling")
+	}
+	ccaasTransport, err := managedCCAAS(registry)
+	if err != nil {
+		return fmt.Errorf("managed CCAAS startup: %w", err)
+	}
+
 	platformRegistry := platforms.NewRegistry(platforms.SupportedPlatforms...)
 
 	opsSystem := newOperationsSystem(coreConfig, serverConfig.SecOpts.TransportPolicy)
@@ -370,6 +378,10 @@ func serve(args []string) error {
 		CryptoProvider:           factory.GetDefault(),
 		OrdererEndpointOverrides: deliverServiceConfig.OrdererEndpointOverrides,
 		ProtectedRegistry:        registry,
+	}
+
+	if ccaasTransport != nil {
+		peerInstance.ManagedChaincodeFence = ccaasTransport.FenceAndRetire
 	}
 
 	identityDeserializerFactory := func(channelName string) msp.IdentityDeserializer {
@@ -669,6 +681,10 @@ func serve(args []string) error {
 		DurablePath: externalBuilderOutput,
 	}
 
+	if ccaasTransport != nil {
+		externalVM.Managed = true
+		externalVM.ManagedPackage = ccaasTransport.HasPackage
+	}
 	buildRegistry := &container.BuildRegistry{}
 
 	containerRouter := &container.Router{
@@ -728,6 +744,10 @@ func serve(args []string) error {
 		BuildRegistry:             buildRegistry,
 	}
 
+	if registry != nil {
+		lifecycleFunctions.ValidateInstall = externalbuilder.ValidateManagedPackage
+	}
+
 	lifecycleSCC := &lifecycle.SCC{
 		Dispatcher: &dispatcher.Dispatcher{
 			Protobuf: &dispatcher.ProtobufImpl{},
@@ -741,15 +761,18 @@ func serve(args []string) error {
 	}
 
 	chaincodeLauncher := &chaincode.RuntimeLauncher{
-		Metrics:           chaincode.NewLaunchMetrics(opsSystem.Provider),
-		Registry:          chaincodeHandlerRegistry,
-		Runtime:           containerRuntime,
-		StartupTimeout:    chaincodeConfig.StartupTimeout,
-		CertGenerator:     authenticator,
-		CACert:            ca.CertBytes(),
-		TransportPolicy:   serverConfig.SecOpts.TransportPolicy,
-		PeerAddress:       ccEndpoint,
-		ConnectionHandler: &extcc.ExternalChaincodeRuntime{TransportPolicy: serverConfig.SecOpts.TransportPolicy},
+		Metrics:         chaincode.NewLaunchMetrics(opsSystem.Provider),
+		Registry:        chaincodeHandlerRegistry,
+		Runtime:         containerRuntime,
+		StartupTimeout:  chaincodeConfig.StartupTimeout,
+		CertGenerator:   authenticator,
+		CACert:          ca.CertBytes(),
+		TransportPolicy: serverConfig.SecOpts.TransportPolicy,
+		PeerAddress:     ccEndpoint,
+		ConnectionHandler: &extcc.ExternalChaincodeRuntime{
+			TransportPolicy: serverConfig.SecOpts.TransportPolicy,
+			Managed:         ccaasTransport,
+		},
 	}
 
 	// Keep TestQueries working
@@ -1018,6 +1041,12 @@ func serve(args []string) error {
 				case <-stopping:
 					return
 				case <-request:
+					if handled, err := rotateManagedCCAAS(peerInstance, registry, ccaasTransport); handled {
+						if err != nil {
+							logger.Errorf("Managed CCAAS credential handoff failed: %s", err)
+						}
+						continue
+					}
 					server, client, err := load()
 					if err != nil {
 						logger.Warningf("Rejected managed peer TLS rotation: %s", err)

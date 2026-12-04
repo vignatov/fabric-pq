@@ -168,7 +168,7 @@ func (cs *ChaincodeSupport) ExecuteLegacyInit(txParams *ccprovider.TransactionPa
 		return nil, nil, err
 	}
 
-	resp, err := cs.execute(pb.ChaincodeMessage_INIT, txParams, ccName, input, h)
+	resp, err := cs.execute(pb.ChaincodeMessage_INIT, txParams, ccName, input, h, generation)
 	if generation != nil && generation.Err() != nil {
 		return nil, nil, errors.New("protected chaincode generation closed during execution")
 	}
@@ -229,7 +229,7 @@ func (cs *ChaincodeSupport) Invoke(txParams *ccprovider.TransactionParams, chain
 		return nil, err
 	}
 
-	result, err := cs.execute(cctype, txParams, chaincodeName, input, h)
+	result, err := cs.execute(cctype, txParams, chaincodeName, input, h, generation)
 	if generation != nil && generation.Err() != nil {
 		return nil, errors.New("protected chaincode generation closed during execution")
 	}
@@ -304,7 +304,7 @@ func (cs *ChaincodeSupport) CheckInvocation(txParams *ccprovider.TransactionPara
 }
 
 // execute executes a transaction and waits for it to complete until a timeout value.
-func (cs *ChaincodeSupport) execute(cctyp pb.ChaincodeMessage_Type, txParams *ccprovider.TransactionParams, namespace string, input *pb.ChaincodeInput, h *Handler) (*pb.ChaincodeMessage, error) {
+func (cs *ChaincodeSupport) execute(cctyp pb.ChaincodeMessage_Type, txParams *ccprovider.TransactionParams, namespace string, input *pb.ChaincodeInput, h *Handler, generation context.Context) (*pb.ChaincodeMessage, error) {
 	input.Decorations = txParams.ProposalDecorations
 
 	payload, err := proto.Marshal(input)
@@ -320,7 +320,7 @@ func (cs *ChaincodeSupport) execute(cctyp pb.ChaincodeMessage_Type, txParams *cc
 	}
 
 	timeout := cs.executeTimeout(namespace, input)
-	ccresp, err := h.Execute(txParams, namespace, ccMsg, timeout)
+	ccresp, err := h.executeWithGeneration(txParams, namespace, ccMsg, timeout, generation)
 	if err != nil {
 		return nil, errors.WithMessage(err, "error sending")
 	}

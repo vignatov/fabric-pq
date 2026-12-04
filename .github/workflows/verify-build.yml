@@ -204,6 +204,57 @@ jobs:
             ./orderer/common/server ./orderer/consensus/etcdraft ./core/peer ./gossip/comm \
             ./gossip/gossip/channel ./gossip/privdata ./internal/pkg/gateway \
             ./common/deliverclient/blocksprovider ./integration/pq4/feasibility
+  pq40b3-service-transport:
+    name: PQ4.0B.3 CCAAS and Admin Transport (gate incomplete)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GOFIPS140: "off"
+      GOTOOLCHAIN: local
+      PQ40B3_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: 1.27.4
+      - name: Record provenance and build deployed binaries
+        run: |
+          git rev-parse HEAD
+          go version
+          uname -a
+          printf 'GOFIPS140=%s\n' "$GOFIPS140"
+          mkdir -p "$RUNNER_TEMP/b3/builder/bin"
+          go build -mod=vendor -o "$RUNNER_TEMP/b3/peer" ./cmd/peer
+          go build -mod=vendor -o "$RUNNER_TEMP/b3/orderer" ./cmd/orderer
+          go build -mod=vendor -o "$RUNNER_TEMP/b3/osnadmin" ./cmd/osnadmin
+          go build -mod=vendor -o "$RUNNER_TEMP/b3/ccaas" ./integration/pq3
+          for phase in detect build release; do
+            (cd ccaas_builder && go build -trimpath -o "$RUNNER_TEMP/b3/builder/bin/$phase" "./cmd/$phase")
+          done
+          sha256sum "$RUNNER_TEMP"/b3/{peer,orderer,osnadmin,ccaas,builder/bin/*}
+      - name: Race-test strict service components
+        run: |
+          go test -mod=vendor -race -count=1 ./cmd/osnadmin ./internal/osnadmin ./common/fabhttp \
+            ./internal/pkg/pqtransport/... ./core/chaincode/extcc ./core/container/externalbuilder \
+            ./integration/pq4/feasibility
+          go vet -mod=vendor ./cmd/osnadmin ./internal/osnadmin ./common/fabhttp \
+            ./internal/pkg/pqtransport/... ./core/chaincode/extcc ./core/container/externalbuilder
+      - name: Exercise deployed CCAAS and three-orderer rolling admin rotation
+        run: |
+          PQ40E_MANAGED_PEER="$RUNNER_TEMP/b3/peer" PQ40E_MANAGED_ORDERER="$RUNNER_TEMP/b3/orderer" \
+            PQ40B3_OSNADMIN="$RUNNER_TEMP/b3/osnadmin" PQ40B3_CHAINCODE="$RUNNER_TEMP/b3/ccaas" \
+            PQ40B3_BUILDER="$RUNNER_TEMP/b3/builder" \
+            go test -mod=vendor -race -count=1 -v -timeout=12m \
+              -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher
+      - name: Verify older Go shim rejects explicit strict selection
+        working-directory: third_party/fabric-chaincode-go
+        env:
+          GOTOOLCHAIN: go1.25.2
+        run: |
+          go version
+          go test -count=1 -v ./shim ./shim/internal -run '^TestLegacyToolchain(ChaincodeServer|TLSProfile)$'
   pq40c-activation:
     name: PQ4.0C Activation Proof
     runs-on: ubuntu-24.04

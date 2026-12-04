@@ -25,9 +25,17 @@ type TLS struct {
 	ClientCACertFiles  []string
 	TimeShift          time.Duration
 	TransportPolicy    *pqtransport.Policy
+	PreparedConfig     *tls.Config
 }
 
 func (t TLS) Config() (*tls.Config, error) {
+	if t.PreparedConfig != nil {
+		if t.TransportPolicy == nil || !t.Enabled || !t.ClientCertRequired ||
+			t.PreparedConfig.ClientAuth != tls.RequireAndVerifyClientCert || t.TimeShift != 0 {
+			return nil, errors.New("prepared HTTP credentials require an authenticated strict mutual TLS policy")
+		}
+		return pqtransport.ServerTLSConfig(t.PreparedConfig, t.TransportPolicy)
+	}
 	if t.TransportPolicy != nil && (!t.Enabled || !t.ClientCertRequired || len(t.ClientCACertFiles) == 0) {
 		return nil, errors.New("protected HTTP listener requires TLS, client authentication and client roots")
 	}

@@ -38,6 +38,7 @@ import (
 	"github.com/hyperledger/fabric/gossip/protoext"
 	gossipservice "github.com/hyperledger/fabric/gossip/service"
 	"github.com/hyperledger/fabric/internal/pkg/comm"
+	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/enrollment"
 	"github.com/hyperledger/fabric/msp"
 	mspmgmt "github.com/hyperledger/fabric/msp/mgmt"
@@ -304,6 +305,8 @@ type Peer struct {
 	// ProtectedRegistry must be installed by trusted startup before opening
 	// channels, with the ledger manager using the manifest's ledger directory.
 	ProtectedRegistry *enrollment.Registry
+	// ManagedChaincodeFence retires independent chaincode connections during publication.
+	ManagedChaincodeFence activation.TransportFence
 
 	// validationWorkersSemaphore is used to limit the number of concurrent validation
 	// go routines.

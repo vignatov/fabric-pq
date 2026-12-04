@@ -30,6 +30,15 @@ func (p *Peer) RotateTLSIdentity(server, client tls.Certificate, publishClient f
 		publishClient()
 		return nil
 	}
+	return p.PublishLocalTransport(publish, fences...)
+}
+
+// PublishLocalTransport runs a staged local credential replacement under the
+// same barriers and recovery checks as managed peer trust publication.
+func (p *Peer) PublishLocalTransport(publish func() error, fences ...activation.TransportFence) error {
+	if p.transportWorker == nil || publish == nil {
+		return errors.New("local transport publication requires a managed peer transport worker")
+	}
 	job := peerTransportJob{
 		localTLS: true,
 		baseline: func(func() error) (func() error, error) {

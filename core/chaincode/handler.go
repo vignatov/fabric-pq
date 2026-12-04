@@ -494,7 +494,20 @@ func (h *Handler) checkACL(signedProp *pb.SignedProposal, proposal *pb.Proposal,
 	return h.ACLProvider.CheckACL(resources.Peer_ChaincodeToChaincode, ccIns.ChannelID, signedProp)
 }
 
+func (h *Handler) managedPackageID() string {
+	if stream, ok := h.chatStream.(interface{ ManagedPackageID() string }); ok {
+		return stream.ManagedPackageID()
+	}
+	return ""
+}
+
 func (h *Handler) deregister() {
+	if h.managedPackageID() != "" {
+		if registry, ok := h.Registry.(*HandlerRegistry); ok {
+			registry.deregisterHandler(h)
+			return
+		}
+	}
 	h.Registry.Deregister(h.chaincodeID)
 }
 
@@ -645,6 +658,10 @@ func (h *Handler) HandleRegister(msg *pb.ChaincodeMessage) {
 	// we track the chaincode's registration.
 	if chaincodeID.GetName() == "" {
 		h.notifyRegistry(errors.New("error in handling register chaincode, chaincodeID name is empty"))
+		return
+	}
+	if expected := h.managedPackageID(); expected != "" && expected != chaincodeID.GetName() {
+		h.signalStreamError(errors.New("CCAAS stream registered the wrong package ID"))
 		return
 	}
 	h.chaincodeID = chaincodeID.GetName()
@@ -1544,8 +1561,30 @@ func (h *Handler) invokeChaincode(msg *pb.ChaincodeMessage, txContext *Transacti
 }
 
 func (h *Handler) Execute(txParams *ccprovider.TransactionParams, namespace string, msg *pb.ChaincodeMessage, timeout time.Duration) (*pb.ChaincodeMessage, error) {
+	return h.executeWithGeneration(txParams, namespace, msg, timeout, nil)
+}
+
+func (h *Handler) executeWithGeneration(txParams *ccprovider.TransactionParams, namespace string, msg *pb.ChaincodeMessage, timeout time.Duration, generation context.Context) (*pb.ChaincodeMessage, error) {
 	chaincodeLogger.Debugf("Entry")
 	defer chaincodeLogger.Debugf("Exit")
+
+	var retired, fenced <-chan struct{}
+	var transport context.Context
+	if h.managedPackageID() != "" {
+		stream := h.chatStream.(interface{ Context() context.Context })
+		transport = stream.Context()
+		retired = transport.Done()
+		if generation != nil {
+			fenced = generation.Done()
+		}
+		select {
+		case <-retired:
+			return nil, errors.New(ErrorStreamTerminated)
+		case <-fenced:
+			return nil, errors.New("protected CCAAS invocation generation closed")
+		default:
+		}
+	}
 
 	txParams.CollectionStore = h.getCollectionStore(msg.GetChannelId())
 	txParams.IsInitTransaction = msg.GetType() == pb.ChaincodeMessage_INIT
@@ -1561,11 +1600,34 @@ func (h *Handler) Execute(txParams *ccprovider.TransactionParams, namespace stri
 		return nil, err
 	}
 
-	h.serialSendAsync(msg)
+	if transport == nil {
+		h.serialSendAsync(msg)
+	} else {
+		sendContext := transport
+		if generation != nil {
+			sendContext = generation
+		}
+		go func() {
+			if err := h.sendMessage(msg, sendContext); err != nil {
+				h.signalStreamError(err)
+			}
+		}()
+	}
 
 	var ccresp *pb.ChaincodeMessage
 	select {
+	case <-retired:
+		return nil, errors.New(ErrorStreamTerminated)
+	case <-fenced:
+		return nil, errors.New("protected CCAAS invocation generation closed")
 	case ccresp = <-txctx.ResponseNotifier:
+		select {
+		case <-retired:
+			return nil, errors.New(ErrorStreamTerminated)
+		case <-fenced:
+			return nil, errors.New("protected CCAAS invocation generation closed")
+		default:
+		}
 		if ccresp.GetType() == pb.ChaincodeMessage_COMPLETED {
 			h.logShimTransport(ccresp)
 		}

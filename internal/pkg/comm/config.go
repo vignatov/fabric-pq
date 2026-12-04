@@ -169,12 +169,17 @@ func (cc ClientConfig) DialOptions() ([]grpc.DialOption, error) {
 }
 
 func (cc ClientConfig) Dial(address string) (*grpc.ClientConn, error) {
+	return cc.DialContext(context.Background(), address)
+}
+
+// DialContext ties the outbound handshake to the caller's admission lifetime.
+func (cc ClientConfig) DialContext(parent context.Context, address string) (*grpc.ClientConn, error) {
 	dialOpts, err := cc.DialOptions()
 	if err != nil {
 		return nil, err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), cc.DialTimeout)
+	ctx, cancel := context.WithTimeout(parent, cc.DialTimeout)
 	defer cancel()
 
 	conn, err := grpc.DialContext(ctx, address, dialOpts...)

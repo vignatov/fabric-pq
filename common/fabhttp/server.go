@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/hyperledger/fabric-lib-go/common/flogging"
@@ -38,6 +39,7 @@ type Server struct {
 	httpServer *http.Server
 	mux        *http.ServeMux
 	addr       string
+	retiring   atomic.Bool
 }
 
 func NewServer(o Options) *Server {
@@ -87,11 +89,28 @@ func (s *Server) Stop() error {
 	return s.httpServer.Shutdown(ctx)
 }
 
+// StopAndRetire stops admitting requests and bounds graceful shutdown. Any
+// connection left after the graceful deadline is closed before replacement.
+func (s *Server) StopAndRetire() error {
+	s.retiring.Store(true)
+	if err := s.Stop(); err != nil {
+		return s.httpServer.Close()
+	}
+	return nil
+}
+
 func (s *Server) initializeServer() {
 	s.mux = http.NewServeMux()
 	s.httpServer = &http.Server{
-		Addr:         s.options.ListenAddress,
-		Handler:      s.mux,
+		Addr: s.options.ListenAddress,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if s.retiring.Load() {
+				w.Header().Set("Connection", "close")
+				http.Error(w, "service transport is retiring", http.StatusServiceUnavailable)
+				return
+			}
+			s.mux.ServeHTTP(w, r)
+		}),
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 2 * time.Minute,
 	}

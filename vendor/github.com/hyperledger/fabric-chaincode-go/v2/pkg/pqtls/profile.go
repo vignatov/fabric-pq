@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package pqtls implements Fabric's PQ TLS profile for Go TLS clients.
+// Package pqtls implements Fabric's strict PQ TLS profile.
 package pqtls
 
 import (

@@ -147,6 +147,19 @@ func (r *HandlerRegistry) Register(h *Handler) error {
 	return nil
 }
 
+func (r *HandlerRegistry) deregisterHandler(handler *Handler) {
+	id := handler.chaincodeID
+	r.mutex.Lock()
+	if r.handlers[id] != handler {
+		r.mutex.Unlock()
+		return
+	}
+	delete(r.handlers, id)
+	delete(r.launching, id)
+	r.mutex.Unlock()
+	handler.Close()
+}
+
 // Deregister clears references to state associated specified chaincode.
 // As part of the cleanup, it closes the handler so it can cleanup any state.
 // If the registry does not contain the provided handler, an error is returned.

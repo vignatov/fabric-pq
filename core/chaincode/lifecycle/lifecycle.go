@@ -308,6 +308,7 @@ func (r *Resources) LifecycleEndorsementPolicyAsBytes(channelID string) ([]byte,
 // when needed.
 type ExternalFunctions struct {
 	Resources                 *Resources
+	ValidateInstall           func([]byte, *persistence.ChaincodePackage) error
 	InstallListener           InstallListener
 	InstalledChaincodesLister InstalledChaincodesLister
 	ChaincodeBuilder          ChaincodeBuilder
@@ -762,6 +763,12 @@ func (ef *ExternalFunctions) InstallChaincode(chaincodeInstallPackage []byte) (*
 
 	if pkg.Metadata == nil {
 		return nil, errors.New("empty metadata for supplied chaincode")
+	}
+
+	if ef.ValidateInstall != nil {
+		if err := ef.ValidateInstall(chaincodeInstallPackage, pkg); err != nil {
+			return nil, err
+		}
 	}
 
 	packageID, err := ef.Resources.ChaincodeStore.Save(pkg.Metadata.Label, chaincodeInstallPackage)

@@ -23,6 +23,9 @@ import (
 	"github.com/hyperledger/fabric/protoutil"
 	"google.golang.org/protobuf/proto"
 	"gopkg.in/alecthomas/kingpin.v2"
+
+	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
+	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
 )
 
 func main() {
@@ -83,6 +86,21 @@ func executeForArgs(args []string) (output string, exit int, err error) {
 		caCertPool    *x509.CertPool
 		tlsClientCert tls.Certificate
 	)
+	strict, err := pqtls.RequiredByEnvironment()
+	if err != nil {
+		return "", 1, err
+	}
+	if strict {
+		if *caFile == "" || *clientCert == "" || *clientKey == "" {
+			return "", 1, errors.New("strict osnadmin requires --ca-file, --client-cert and --client-key")
+		}
+		if err := pqtransport.ValidateServiceAddress(*orderer); err != nil {
+			return "", 1, fmt.Errorf("strict osnadmin endpoint: %w", err)
+		}
+		if *tlsHandshakeTimeShift != 0 || *tlsHandshakeTimeShift1 != 0 {
+			return "", 1, errors.New("strict osnadmin rejects TLS handshake time shifts")
+		}
+	}
 	// TLS enabled
 	if *caFile != "" {
 		osnURL = "https://" + *orderer
@@ -161,11 +179,11 @@ func executeForArgs(args []string) (output string, exit int, err error) {
 		return errorOutput(err), 1, nil
 	}
 
+	defer resp.Body.Close()
 	bodyBytes, err := readBodyBytes(resp.Body)
 	if err != nil {
 		return errorOutput(err), 1, nil
 	}
-	resp.Body.Close()
 
 	output, err = responseOutput(!*noStatus, resp.StatusCode, bodyBytes, *fetchOutputFile)
 	if err != nil {
