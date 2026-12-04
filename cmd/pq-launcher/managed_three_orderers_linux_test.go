@@ -353,6 +353,9 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			"ORDERER_OPERATIONS_TLS_CERTIFICATE="+certFile, "ORDERER_OPERATIONS_TLS_PRIVATEKEY="+keyFile,
 			"ORDERER_OPERATIONS_TLS_CLIENTAUTHREQUIRED=true", "ORDERER_OPERATIONS_TLS_CLIENTROOTCAS="+caFile,
 			"ORDERER_CONSENSUS_WALDIR="+filepath.Join(node.ledger, "wal"), "ORDERER_CONSENSUS_SNAPDIR="+filepath.Join(node.ledger, "snap"))
+		if peerMode == managedPeerCCAAS {
+			node.env = append(node.env, "FABRIC_LOGGING_SPEC=comm.tls=debug:orderer.common.server=debug:orderer.common.cluster.step=debug:orderer.common.cluster.puller=debug:info")
+		}
 		if separateClusterListener {
 			node.env = append(node.env,
 				"ORDERER_GENERAL_CLUSTER_LISTENADDRESS=127.0.0.1",
@@ -706,11 +709,12 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 				b3Broadcast(t, "127.0.0.1:"+nodes[submitter].port, retiringRaftAddress, clientTLS, tx)
 			}, port)
 			for _, node := range nodes {
-				verifyManagedOperations(t, "127.0.0.1:"+node.operations, clientTLS)
+				b3VerifyOperations(t, "127.0.0.1:"+node.operations, clientTLS)
 			}
 			for i, node := range nodes {
 				address := "127.0.0.1:" + node.admin
 				node.b3Admin.current.checkCLI(t, address)
+				node.b3Admin.current.checkListenerEvidence(t, node.log.Name(), address)
 				node.b3Admin.current.checkClassicalRejected(t, address)
 				node.b3Admin.current.checkRejected(t, address, node.b3Admin.current.unlisted)
 				held := node.b3Admin.current.holdConnection(t, address)
@@ -747,8 +751,9 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 				start(node)
 				waitActive(node)
 				node.b3Admin.current.checkCLI(t, address)
+				node.b3Admin.current.checkListenerEvidence(t, node.log.Name(), address)
 				node.b3Admin.current.checkRejected(t, address, old.client)
-				verifyManagedOperations(t, "127.0.0.1:"+node.operations, clientTLS)
+				b3VerifyOperations(t, "127.0.0.1:"+node.operations, clientTLS)
 				number := invoke(fmt.Sprintf("admin-roll-%d", i))
 				for _, member := range nodes {
 					conn, err := grpc.NewClient("127.0.0.1:"+member.port, grpc.WithTransportCredentials(credentials.NewTLS(clientTLS.Clone())))

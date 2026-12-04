@@ -140,6 +140,22 @@ func (c *b3AdminSnapshot) checkCLI(t *testing.T, address string) {
 	t.Logf("B3-P06 B3-P07 osnadmin list %s", evidence)
 }
 
+func (c *b3AdminSnapshot) checkListenerEvidence(t *testing.T, log, address string) {
+	t.Helper()
+	b3WaitLog(t, log, "Authenticated managed admin startup policy address="+address,
+		"profile="+pqtls.ProfileV1, "server_leaf="+b3Leaf(t, c.server))
+	b3WaitLog(t, log, "Verified admin HTTPS client server_leaf="+b3Leaf(t, c.server),
+		"client_leaf="+b3Leaf(t, c.client), "version=0x304 group=X25519MLKEM768 resumed=false")
+}
+
+func b3VerifyOperations(t *testing.T, address string, config *tls.Config) {
+	t.Helper()
+	verifyManagedOperations(t, address, config)
+	require.Len(t, config.Certificates, 1)
+	require.NoError(t, pqtls.CheckCertificate(&config.Certificates[0]))
+	t.Logf("B3-P12 protected operations address=%s client_leaf=%x", address, sha256.Sum256(config.Certificates[0].Certificate[0]))
+}
+
 func (c *b3AdminSnapshot) checkClassicalRejected(t *testing.T, address string) {
 	t.Helper()
 	output, err := c.runCLI(t, address, false)

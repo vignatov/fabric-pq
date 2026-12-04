@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -136,12 +137,23 @@ func (c *b3CCAAS) start(t *testing.T, packageID string) (string, func()) {
 	return file.Name(), stop
 }
 
-func b3WaitLog(t *testing.T, path, expected string) {
+func b3WaitLog(t *testing.T, path string, expected ...string) {
 	t.Helper()
+	var evidence string
 	require.Eventually(t, func() bool {
 		data, err := os.ReadFile(path)
-		return err == nil && strings.Contains(string(data), expected)
-	}, 20*time.Second, 100*time.Millisecond, "missing runtime evidence: %s", expected)
+		if err != nil {
+			return false
+		}
+		for line := range strings.SplitSeq(string(data), "\n") {
+			if !slices.ContainsFunc(expected, func(fragment string) bool { return !strings.Contains(line, fragment) }) {
+				evidence = line
+				return true
+			}
+		}
+		return false
+	}, 20*time.Second, 100*time.Millisecond, "missing runtime evidence: %v", expected)
+	t.Log(evidence)
 }
 
 func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixture, peers []*managedOrgPeer,
@@ -168,7 +180,8 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 			"FABRIC_LOGGING_SPEC=extcc=debug:comm.tls=debug:chaincode=debug:info",
 		}
 		peer.start(t, peerBinary, fixture, genesis, ca, transitions)
-		verifyManagedOperations(t, peer.operations, peer.clientTLS)
+		b3WaitLog(t, peer.logPath, "Authenticated managed CCAAS startup policy checkpoint=")
+		b3VerifyOperations(t, peer.operations, peer.clientTLS)
 		verifyB3NativeRegistrationRejectsCCAAS(t, peer.chaincode, identity.client)
 	}
 	t.Logf("B3-P01 B3-P02 authenticated peers and independent CCAAS services ready package=%s", packageID)
@@ -243,6 +256,8 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 	for i, service := range services {
 		b3WaitLog(t, logs[i], fmt.Sprintf("client_leaf=%s version=0x304 group=X25519MLKEM768 resumed=false", b3Leaf(t, identities[i].client)))
 		b3WaitLog(t, peers[i].logPath, fmt.Sprintf("Verified managed CCAAS connection package=%s address=%s server_leaf=%s client_leaf=%s", packageID, service.address, b3Leaf(t, identities[i].server), b3Leaf(t, identities[i].client)))
+		b3WaitLog(t, peers[i].logPath, "Verified client-side TLS peer remote="+service.address,
+			"leaf="+b3Leaf(t, identities[i].server), "version=0x304 group=X25519MLKEM768 resumed=false")
 	}
 	first := services[0]
 	next := first.stage(t, "snapshot-next", packageID)
@@ -271,7 +286,7 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 	b3WaitLog(t, nextLog, "CCAAS Disconnect package="+packageID)
 	b3Select(t, first.peerDir, "active", "snapshot-third")
 	b3Select(t, first.peerDir, "ready", "snapshot-third")
-	b3WaitLog(t, peers[0].logPath, "unknown authority")
+	b3WaitLog(t, peers[0].logPath, "Client TLS handshake failed", first.address, "unknown authority")
 	b3WaitLog(t, peers[0].logPath, "Managed CCAAS credential handoff failed")
 	peers[0].stop()
 
@@ -290,6 +305,7 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 	require.NoError(t, os.Remove(filepath.Join(first.peerDir, "staged")))
 	require.NoError(t, os.Remove(filepath.Join(first.peerDir, "ready")))
 	peers[0].launch()
+	b3WaitLog(t, peers[0].logPath, "Authenticated managed CCAAS startup policy checkpoint=")
 	peers[0].waitForConfig(t, testfixture.ChannelID, uint64(len(transitions)-1))
 	// The ledger must retain the asset endorsed before the interrupted handoff.
 	_, query, _ := proposal(fixture.Fabric, testfixture.ChannelID, name, []byte("Get"), []byte("b3-rotated-ccaas"))
