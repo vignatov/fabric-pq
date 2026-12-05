@@ -82,6 +82,52 @@
       "artifact": null,
       "url": "https://github.com/vignatov/fabric-pq/actions/runs/47465799352/job/145503290741",
       "result": "FAIL"
+    },
+    "nativeB4": {
+      "revision": "3b6f30d631e878deb72217dd4319f2bee5c6c008",
+      "run": 47470451068,
+      "attempt": 1,
+      "job": 145517483613,
+      "artifact": 15911800665,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47470451068/job/145517483613",
+      "artifactSHA256": "1434ba12c7412f433e0bd9eb08ebf0ed974d0c304c4fd3741f3fa16e7ee35c8c",
+      "result": "PASS",
+      "executableSHA256": {
+        "peer": "7e43aefbf7daadb7317fd19e8d5f6426dac66a49df60f6ef134acfbe25392f68",
+        "orderer": "fffd405c0d93e878a894c40bce6e0e6324bb45df010efe4511d4b620300a712a",
+        "osnadmin": "5408350487593347791f44a279673e85d998683c9499211994e6ac9039a54160",
+        "ccaas": "409981aa063cbb5298f91f5173ea6b6a9f5f1de8ea11b4ad9370a53da3eeea39",
+        "builder/bin/build": "2aba50d00bd7709856a67d60a6983b1575871ccd13c2de9a41547a2070bf063a",
+        "builder/bin/detect": "06b997d8f2575cf68036010f169a1f8ee78a49e02eb952365ed864d1056abcfe",
+        "builder/bin/release": "0d04cc7879591fb62119ff0fc310ebeedb4523a92a5a37d06e702d385f274873"
+      }
+    },
+    "nativeB4First": {
+      "revision": "1a9e7425f6e7d249580b6613ac2e41fbd4e15014",
+      "run": 47469187351,
+      "attempt": 1,
+      "job": 145513348197,
+      "artifact": null,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47469187351/job/145513348197",
+      "result": "FAIL"
+    },
+    "nativeB4Second": {
+      "revision": "fae525d3a5fd5da162a9f789466ed04834d63899",
+      "run": 47469635639,
+      "attempt": 1,
+      "job": 145514816705,
+      "artifact": 15910648609,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47469635639/job/145514816705",
+      "result": "FAIL"
+    },
+    "privateDataRetry": {
+      "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+      "run": 47465799352,
+      "attempt": 2,
+      "job": 145513513735,
+      "artifact": null,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47465799352/job/145513513735",
+      "result": "PASS"
     }
   },
   "rows": [
@@ -220,10 +266,11 @@
       ],
       "evidence": [
         "lifecycle",
-        "services"
+        "services",
+        "nativeB4"
       ],
       "level": "native process",
-      "observation": "Native peer/orderer traffic, two CCAAS services, administration and operations were observed.",
+      "observation": "Both peers verified CCAAS transactions in blocks 6, 7 and 9; all three orderers served matching exact envelopes and block headers.",
       "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
       "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
       "recovery": null,
@@ -232,7 +279,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Correlate a signed transaction with authenticated transport, all three orderer blocks, and both VALID peer observations."
+      "pending": "Complete assessment of all mandatory endpoint paths and independent disposition."
     },
     {
       "id": "I05",
@@ -263,10 +310,11 @@
       ],
       "evidence": [
         "lifecycle",
-        "services"
+        "services",
+        "nativeB4"
       ],
       "level": "native process and component",
-      "observation": "B.2 exercised native cache/stream retirement; B.3 observed service stream disconnect during handoff.",
+      "observation": "B.2 covered native retirement and the B.4 run retired held Deliver and CCAAS streams during the handoff.",
       "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
       "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
       "recovery": "Fresh connections observed in separate predecessor tests.",
@@ -275,7 +323,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Verify overlapping publication and distinguish active RPC cancellation from socket closure."
+      "pending": "Verify active application invocation cancellation and local scheduling separately from connection retirement."
     },
     {
       "id": "I06",
@@ -305,10 +353,11 @@
       ],
       "evidence": [
         "lifecycle",
-        "services"
+        "services",
+        "nativeB4"
       ],
       "level": "native process",
-      "observation": "B.2 failed/retained the fence after a committed update; B.3 refused an unresolved handoff.",
+      "observation": "B.4 kept the affected listener fenced through failed CCAAS publication during a committed network trust change. Authenticated restart recovered the exact configuration and prior asset.",
       "identity": null,
       "transport": null,
       "recovery": "Separate B.2 and B.3 recoveries observed.",
@@ -317,7 +366,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Verify overlapping channel and CCAAS publications through supervised restart."
+      "pending": "Verify queue ownership on the affected peer and obtain independent disposition."
     },
     {
       "id": "I07",
@@ -452,10 +501,11 @@
       "evidence": [
         "pq3",
         "lifecycle",
-        "privateData"
+        "privateData",
+        "privateDataRetry"
       ],
       "level": "native process and component",
-      "observation": "PQ3 and legacy strict refusal evidence exist; exact-main private-data integration failed.",
+      "observation": "PQ3 and legacy strict refusal evidence exist; exact-main private-data integration failed. The same frozen revision passed all 14 private-data specs in attempt 2.",
       "identity": null,
       "transport": null,
       "recovery": null,
@@ -491,10 +541,13 @@
       ],
       "evidence": [
         "services",
-        "lifecycle"
+        "lifecycle",
+        "nativeB4",
+        "nativeB4First",
+        "nativeB4Second"
       ],
       "level": "native process",
-      "observation": "B.3 observed both peers commit CCAAS transactions, including blocks 6–8.",
+      "observation": "The native run verified both peer and CCAAS transport identities, matched transaction 604f75f65ba6d3f7e7bb38d323cfda0662c6eb27989f8f080aa80350a372fd35 in block 6 on all three orderers, and observed both peers report VALID.",
       "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
       "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
       "recovery": null,
@@ -503,7 +556,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Identify the same transaction and block on all three orderers."
+      "pending": "Independent disposition pending."
     },
     {
       "id": "B4-P02",
@@ -635,10 +688,11 @@
         "lifecycle",
         "recovery",
         "provisioning",
-        "privateData"
+        "privateData",
+        "privateDataRetry"
       ],
       "level": "native process and component",
-      "observation": "Merged PQ3 passed; B.2 ran baseline SmartBFT consensus and peer delivery; private-data failed.",
+      "observation": "Merged PQ3 passed; B.2 ran baseline SmartBFT consensus and peer delivery; private-data failed. The same frozen revision passed all 14 private-data specs in attempt 2.",
       "identity": null,
       "transport": null,
       "recovery": null,
@@ -707,10 +761,13 @@
       ],
       "evidence": [
         "services",
-        "lifecycle"
+        "lifecycle",
+        "nativeB4",
+        "nativeB4First",
+        "nativeB4Second"
       ],
       "level": "native process",
-      "observation": "Predecessor fixtures perform their respective transitions separately.",
+      "observation": "All three orderers and the unaffected peer served the exact sequence-3 change in block 8 while the affected peer listener remained fenced. Recovery served the exact config with the replacement CCAAS identity.",
       "identity": null,
       "transport": null,
       "recovery": null,
@@ -719,7 +776,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Verify the affected peer stays fenced while the network commits, then recovers the exact config with the authenticated replacement. The second B.4 run observed the committed transition but did not establish local worker scheduling."
+      "pending": "The retained evidence verifies network overlap and recovery. Local publication scheduling remains unverified."
     },
     {
       "id": "B4-N03",
@@ -823,10 +880,11 @@
       ],
       "evidence": [
         "lifecycle",
-        "services"
+        "services",
+        "nativeB4"
       ],
       "level": "native process and component",
-      "observation": "Existing Deliver/gossip/Raft traces and native CCAAS socket retirement support subsets.",
+      "observation": "The native run observed Deliver and CCAAS stream retirement during the handoff. B.2 supplied separate gossip, Gateway and Raft observations.",
       "identity": null,
       "transport": null,
       "recovery": null,
@@ -835,7 +893,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Separate active operation cancellation from cached socket replacement for Gateway and CCAAS."
+      "pending": "Active invocation cancellation and exact per-role attribution remain open."
     },
     {
       "id": "B4-N06",
@@ -928,10 +986,11 @@
         }
       ],
       "evidence": [
-        "lifecycle"
+        "lifecycle",
+        "nativeB4"
       ],
       "level": "native process",
-      "observation": "B.2 injected a failure after commitment and required authenticated restart.",
+      "observation": "The native run rejected the stale CCAAS trust and retained the listener fence after the committed channel change.",
       "identity": null,
       "transport": null,
       "recovery": null,
@@ -940,7 +999,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Exercise the overlapping service handoff and channel transition before approval."
+      "pending": "Independent disposition pending."
     },
     {
       "id": "B4-N09",
@@ -1044,10 +1103,11 @@
       ],
       "evidence": [
         "lifecycle",
-        "services"
+        "services",
+        "nativeB4"
       ],
       "level": "native process",
-      "observation": "B.2 authenticated restart and B.3 asset recovery provide separate controls.",
+      "observation": "The affected peer authenticated its startup, served the exact config, returned the previously committed asset, and validated a new transaction.",
       "identity": null,
       "transport": null,
       "recovery": null,
@@ -1056,7 +1116,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Verify exact new channel config and prior asset through the overlapping recovery."
+      "pending": "Independent disposition pending."
     },
     {
       "id": "B4-R02",
@@ -1119,10 +1179,11 @@
         }
       ],
       "evidence": [
-        "services"
+        "services",
+        "nativeB4"
       ],
       "level": "native process",
-      "observation": "B.3 observed cryptographic rejection of the stale service and a fresh committed transaction after restart.",
+      "observation": "Supervised restart used the replacement service identity after the previous trust chain was rejected. Both peers committed a fresh transaction at block 9.",
       "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
       "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
       "recovery": null,
@@ -1131,7 +1192,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Correlate replacement identity and continued admission fencing with the channel transition."
+      "pending": "Independent disposition pending."
     },
     {
       "id": "B4-R04",

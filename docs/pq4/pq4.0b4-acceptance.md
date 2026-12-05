@@ -27,6 +27,13 @@ The initial branch run at `1a9e7425f6e7d249580b6613ac2e41fbd4e15014` returned ex
 
 The next run at `fae525d3a5fd5da162a9f789466ed04834d63899` served the exact authorized configuration in block 8 on all three orderers. The affected peer did not emit the expected publication reservation trace during the held handoff, and the job failed before recovery. The retained case verifies externally observable fencing and exact recovery across the transition. Local publication scheduling remains an independent proof item in B4-N02. [Second B.4 job](https://github.com/vignatov/fabric-pq/actions/runs/47469635639/job/145514816705)
 
+
+### Native process evidence
+
+On `3b6f30d631e878deb72217dd4319f2bee5c6c008`, `TestPQ40B4ManagedCCAASPublication` passed with exit 0. Both peers reported VALID for CCAAS transactions in blocks 6, 7 and 9, and all three orderers served identical block headers containing the exact signed transaction for each. The network committed the sequence-3 trust change in block 8 while the affected peer retired its held Deliver and CCAAS streams and refused new connections on its fenced listener. The separate operations listener established that the peer stayed live. The stale CCAAS service failed authentication. After supervised restart on the replacement, the peer served the exact new configuration, recovered the previous asset, and both peers committed again. Local queue scheduling and an active CCAAS application invocation across the fence remain distinct proof obligations. [Native B.4 job](https://github.com/vignatov/fabric-pq/actions/runs/47470451068/job/145517483613) · [B.4 artifact](https://github.com/vignatov/fabric-pq/actions/runs/47470451068/artifacts/15911800665)
+
+The merged private-data retry passed all 14 specs on attempt 2. Keep the original failure visible and require the full workflow on the final review head. [Frozen merge attempt 2](https://github.com/vignatov/fabric-pq/actions/runs/47465799352/attempts/2) · [Private-data retry](https://github.com/vignatov/fabric-pq/actions/runs/47465799352/job/145513513735)
+
 ## Reconciliation of the historical gate
 
 | Historical findings | Current evidence and limit |
