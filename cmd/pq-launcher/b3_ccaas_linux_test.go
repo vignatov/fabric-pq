@@ -12,7 +12,9 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -191,7 +193,7 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 		peer.extraEnv = []string{
 			"CORE_VM_ENDPOINT=",
 			fmt.Sprintf("CORE_CHAINCODE_EXTERNALBUILDERS=[{\"name\":\"b3-ccaas\",\"path\":%q}]", os.Getenv("PQ40B3_BUILDER")),
-			"FABRIC_LOGGING_SPEC=extcc=debug:comm.tls=debug:chaincode=debug:info",
+			"FABRIC_LOGGING_SPEC=extcc=debug:comm.tls=debug:chaincode=debug:peer=debug:info",
 		}
 		peer.start(t, peerBinary, fixture, genesis, ca, transitions)
 		b3WaitLog(t, peer.logPath, "Authenticated managed CCAAS startup policy checkpoint=")
@@ -318,24 +320,38 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 	// Select an authorized replacement while the independent service keeps
 	// its previous leaf. The fresh handshake must reject that live endpoint.
 	third := first.stage(t, "snapshot-third", packageID)
+	var checkDeliverRetired func()
+	if checkPublication != nil {
+		checkDeliverRetired = holdManagedPeerDeliver(t, peers[0], fixture, testfixture.ChannelID)
+	}
 	b3Select(t, first.peerDir, "staged", "snapshot-third")
 	require.NoError(t, peers[0].process.Signal(syscall.SIGHUP))
 	b3WaitLog(t, peers[0].logPath, "Fenced managed CCAAS transports for staged snapshot snapshot-third")
 	b3WaitLog(t, nextLog, "CCAAS Disconnect package="+packageID)
 	assertAdmissionClosed := func() {
 		t.Helper()
-		_, query, _ := proposal(fixture.Fabric, testfixture.ChannelID, name, []byte("Get"), []byte("b3-rotated-ccaas"))
-		require.Eventually(t, func() bool {
-			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-			defer cancel()
-			response, err := pb.NewEndorserClient(peers[0].conn).ProcessProposal(ctx, query)
-			return err == nil && response.GetResponse().GetStatus() == 503 &&
-				response.GetResponse().GetMessage() == "protected channel admission is closed"
-		}, 8*time.Second, 100*time.Millisecond, "peer did not explicitly refuse protected execution during the handoff")
+		peer := peers[0]
+		// The shared strict listener retires accepted sockets before refusing
+		// fresh handshakes. A successful TCP dial distinguishes the fence
+		// from an unavailable port, while operations proves the peer is live.
+		b3VerifyOperations(t, peer.operations, peer.clientTLS)
+		conn, err := net.DialTimeout("tcp", peer.address, time.Second)
+		require.NoError(t, err, "the fenced listener must still be reachable")
+		defer conn.Close()
+		config := peer.clientTLS.Clone()
+		config.ServerName = "127.0.0.1"
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		err = tls.Client(conn, config).HandshakeContext(ctx)
+		require.True(t, errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET),
+			"expected the reachable listener to close the fenced connection before TLS completed: %v", err)
 	}
 	var recoveredConfig *cb.Config
 	if checkPublication != nil {
+		checkDeliverRetired()
 		recoveredConfig = checkPublication(rotatedBlock + 1)
+		b3WaitLog(t, peers[0].logPath, "Peer transport publication reserved channel="+testfixture.ChannelID,
+			fmt.Sprintf("sequence=%d", recoveredConfig.GetSequence()))
 		assertAdmissionClosed()
 		t.Logf("B4-N02 channel config sequence=%d committed while the peer refused protected work during CCAAS handoff", recoveredConfig.GetSequence())
 	}

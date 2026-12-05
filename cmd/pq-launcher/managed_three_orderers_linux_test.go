@@ -737,7 +737,8 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 					for _, block := range checkBlock(number, config.GetSequence()) {
 						require.True(t, proto.Equal(config, testfixture.Config(t, block)))
 					}
-					peers[1].waitForConfig(t, testfixture.ChannelID, config.GetSequence())
+					t.Logf("B4-N02 all orderers served the exact committed channel transition block=%d sequence=%d", number, config.GetSequence())
+					requireMixedServingConfig(t, peers[1], testfixture.ChannelID, config)
 					submitter = b3WaitRaftLeader(t, liveLogs) - 1
 					return config
 				}

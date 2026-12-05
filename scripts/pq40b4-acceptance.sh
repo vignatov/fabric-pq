@@ -60,8 +60,8 @@ PQ40E_MANAGED_PEER="$scratch/peer" PQ40E_MANAGED_ORDERER="$scratch/orderer" \
         -run '^TestPQ40B4ManagedCCAASPublication$' ./cmd/pq-launcher 2>&1 | cat > "$scratch/process.log" || run_status=$?
 printf 'test_exit=%s\n' "$run_status" | tee -a "$OUT/provenance.log"
 # Retain only provenance, explicitly logged public evidence and test verdicts.
-# Full fixture diagnostics stay in the temporary directory.
-awk '/^[[:space:]]*--- (PASS|FAIL|SKIP):|^=== RUN|^PASS$|^FAIL[[:space:]]|^ok[[:space:]]|^[[:space:]]+[^[:space:]]+:[0-9]+: (B[34]-|managed .* peer committed VALID)/' \
+# Assertion locations aid diagnosis without retaining raw fixture diagnostics.
+awk '/^[[:space:]]*--- (PASS|FAIL|SKIP):|^=== RUN|^PASS$|^FAIL[[:space:]]|^ok[[:space:]]|^[[:space:]]+Error Trace:[[:space:]]*[^[:space:]]+_test\.go:[0-9]+|^[[:space:]]+[^[:space:]]+:[0-9]+: (B[34]-|managed .* peer committed VALID)/' \
     "$scratch/process.log" | tee "$OUT/process.log"
 
 if (( run_status != 0 )); then

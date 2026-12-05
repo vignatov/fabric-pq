@@ -21,6 +21,10 @@ The first-parent history on main is B.3 `c659bae6de5fd1c7bb9689f8d79d1143e6de189
 - The merged B.3 job records an actual process PASS, Bash `-o pipefail`, and strict CCAAS transactions. The admin roll advanced through all three members and observed commits at blocks 9–14. The evidence artifact records executable SHA-256 values, service identities and handshake data. [B.3 merged job](https://github.com/vignatov/fabric-pq/actions/runs/47465799352/job/145502154806) · [B.3 merged artifact](https://github.com/vignatov/fabric-pq/actions/runs/47465799352/artifacts/15909481692)
 - Exact-merge PQ3 isolated acceptance passed. The private-data job failed on the same revision. A passing dedicated job supplies only its own evidence. [PQ3](https://github.com/vignatov/fabric-pq/actions/runs/47465799394/attempts/1) · [Private-data attempt](https://github.com/vignatov/fabric-pq/actions/runs/47465799352/job/145503290741)
 
+## B.4 validation history
+
+The initial branch run at `1a9e7425f6e7d249580b6613ac2e41fbd4e15014` returned exit 1. It correlated both peer events and all three orderer headers for CCAAS transactions in blocks 6 and 7, then stopped before the overlapping handoff verdict. The initial log projection omitted the failing assertion location. Source inspection showed the harness had expected an application response while the shared listener was fenced before TLS dispatch. The follow-up checks retirement on an established Deliver stream and active close on a reachable socket, with strict operations as a liveness control. The initial result supplies no process pass. [Initial B.4 job](https://github.com/vignatov/fabric-pq/actions/runs/47469187351/job/145513348197)
+
 ## Reconciliation of the historical gate
 
 | Historical findings | Current evidence and limit |
