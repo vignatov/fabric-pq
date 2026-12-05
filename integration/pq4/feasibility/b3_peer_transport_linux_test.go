@@ -106,7 +106,16 @@ func TestPQ40B3ManagedCCAASClient(t *testing.T) {
 			built := &ccintf.ChaincodeServerInfo{Managed: true, ClientConfig: comm.ClientConfig{
 				DialTimeout: time.Second, SecOpts: comm.SecureOptions{UseTLS: true, RequireClientCert: true},
 			}}
-			err = runtime.Stream(id, built, registrationHandler{chaincodeID: "pq4-feasibility"})
+			handler := registrationHandler{chaincodeID: "pq4-feasibility"}
+			if tc.reason == "" {
+				wrongPackage := strings.Replace(id, "b3-component:", "b4-unprovisioned:", 1)
+				require.ErrorContains(t, runtime.Stream(wrongPackage, built, handler), "no provisioned connection for this package")
+				conflict := *built
+				conflict.ClientConfig.SecOpts.ServerNameOverride = "different.example"
+				require.ErrorContains(t, runtime.Stream(id, &conflict, handler), "metadata conflicts with the provisioned endpoint")
+				require.Empty(t, registration.authInfo)
+			}
+			err = runtime.Stream(id, built, handler)
 			if tc.reason == "" {
 				require.NoError(t, err)
 				info := (<-registration.authInfo).(credentials.TLSInfo)

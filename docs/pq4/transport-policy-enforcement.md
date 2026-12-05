@@ -375,3 +375,8 @@ separate credential lifecycles.
 ## PQ4.0B.3 managed services
 
 Signed managed enrollment can pin an operator-controlled service credential directory. The managed peer derives the CCAAS floor from the authenticated node policy and looks up the provisioned identity by package ID. The independent CCAAS service and standalone `osnadmin` select strict TLS through the trusted launch environment. Admin listener credentials are loaded at authenticated startup. The [provisioning contract](pq4.0b3-service-credentials.md) documents independent service handoff and rolling orderer restart.
+
+
+## PQ4.0B.4 integrated review
+
+The [B.4 review plan](pq4.0b4-review-plan.md) traces authenticated admission and publication through the shared peer worker, orderer replay, and the independent CCAAS and administration boundaries. The [B.4 findings register](pq4.0b4-findings.md) records the remaining proof obligations.

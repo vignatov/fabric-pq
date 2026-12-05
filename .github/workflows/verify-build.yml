@@ -266,6 +266,34 @@ jobs:
         run: |
           go version
           go test -count=1 -v ./shim ./shim/internal -run '^TestLegacyToolchain(ChaincodeServer|TLSProfile)$'
+  pq40b4-acceptance:
+    name: PQ4.0B.4 Cross-Milestone Validation (gate incomplete)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: 1.27.4
+      - name: Verify local publication ordering and cancellation of active CCAAS work
+        run: |
+          GOFIPS140=off go test -mod=vendor -race -count=1 -v \
+            -run '^TestPQ40B4(PeerTransportWorkerQueuesCommittedHandoff|CCAASInvocationRejectsLateCompletion)$' \
+            ./core/peer ./core/chaincode
+      - name: Run the native cross-milestone test
+        shell: bash
+        run: bash scripts/pq40b4-acceptance.sh "$RUNNER_TEMP/b4-evidence"
+      - name: Retain nonsecret cross-milestone evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: pq40b4-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/b4-evidence/provenance.log
+            ${{ runner.temp }}/b4-evidence/process.log
   pq40c-activation:
     name: PQ4.0C Activation Proof
     runs-on: ubuntu-24.04

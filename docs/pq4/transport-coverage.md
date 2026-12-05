@@ -107,3 +107,8 @@ client TLS certificates. Transport and enrollment credentials are distinct.
 ## PQ4.0B.3 coverage
 
 The [B.3 endpoint inventory](pq4.0b3-architecture.md#endpoint-audit) reconciles the CCAAS reader and runtime, independent shim server, orderer participation and native client, operations, native registration, and local diagnostics. [B.3 acceptance](pq4.0b3-acceptance.md) identifies current evidence levels.
+
+
+## PQ4.0B.4 integrated assessment
+
+The [B.4 evidence matrix](pq4.0b4-evidence-matrix.json) maps the current native and component endpoint observations to the frozen implementation, including independent CCAAS and native orderer administration. See the [B.4 acceptance report](pq4.0b4-acceptance.md) for combined proof still outstanding.
