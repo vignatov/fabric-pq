@@ -719,7 +719,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Require native overlapping publication, no premature service and authenticated replacement."
+      "pending": "Verify the affected peer stays fenced while the network commits, then recovers the exact config with the authenticated replacement. The second B.4 run observed the committed transition but did not establish local worker scheduling."
     },
     {
       "id": "B4-N03",

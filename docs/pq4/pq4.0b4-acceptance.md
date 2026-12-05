@@ -25,6 +25,8 @@ The first-parent history on main is B.3 `c659bae6de5fd1c7bb9689f8d79d1143e6de189
 
 The initial branch run at `1a9e7425f6e7d249580b6613ac2e41fbd4e15014` returned exit 1. It correlated both peer events and all three orderer headers for CCAAS transactions in blocks 6 and 7, then stopped before the overlapping handoff verdict. The initial log projection omitted the failing assertion location. Source inspection showed the harness had expected an application response while the shared listener was fenced before TLS dispatch. The follow-up checks retirement on an established Deliver stream and active close on a reachable socket, with strict operations as a liveness control. The initial result supplies no process pass. [Initial B.4 job](https://github.com/vignatov/fabric-pq/actions/runs/47469187351/job/145513348197)
 
+The next run at `fae525d3a5fd5da162a9f789466ed04834d63899` served the exact authorized configuration in block 8 on all three orderers. The affected peer did not emit the expected publication reservation trace during the held handoff, and the job failed before recovery. The retained case verifies externally observable fencing and exact recovery across the transition. Local publication scheduling remains an independent proof item in B4-N02. [Second B.4 job](https://github.com/vignatov/fabric-pq/actions/runs/47469635639/job/145514816705)
+
 ## Reconciliation of the historical gate
 
 | Historical findings | Current evidence and limit |

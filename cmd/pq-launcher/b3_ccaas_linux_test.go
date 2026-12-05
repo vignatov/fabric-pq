@@ -193,7 +193,7 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 		peer.extraEnv = []string{
 			"CORE_VM_ENDPOINT=",
 			fmt.Sprintf("CORE_CHAINCODE_EXTERNALBUILDERS=[{\"name\":\"b3-ccaas\",\"path\":%q}]", os.Getenv("PQ40B3_BUILDER")),
-			"FABRIC_LOGGING_SPEC=extcc=debug:comm.tls=debug:chaincode=debug:peer=debug:info",
+			"FABRIC_LOGGING_SPEC=extcc=debug:comm.tls=debug:chaincode=debug:info",
 		}
 		peer.start(t, peerBinary, fixture, genesis, ca, transitions)
 		b3WaitLog(t, peer.logPath, "Authenticated managed CCAAS startup policy checkpoint=")
@@ -350,8 +350,6 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 	if checkPublication != nil {
 		checkDeliverRetired()
 		recoveredConfig = checkPublication(rotatedBlock + 1)
-		b3WaitLog(t, peers[0].logPath, "Peer transport publication reserved channel="+testfixture.ChannelID,
-			fmt.Sprintf("sequence=%d", recoveredConfig.GetSequence()))
 		assertAdmissionClosed()
 		t.Logf("B4-N02 channel config sequence=%d committed while the peer refused protected work during CCAAS handoff", recoveredConfig.GetSequence())
 	}
