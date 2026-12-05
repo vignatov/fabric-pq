@@ -9,7 +9,10 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"maps"
@@ -41,6 +44,7 @@ import (
 	"github.com/hyperledger/fabric/internal/pkg/identity"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/enrollment"
+	"github.com/hyperledger/fabric/internal/pkg/pqtransport/servicecred"
 	"github.com/hyperledger/fabric/msp"
 	"github.com/hyperledger/fabric/orderer/common/channelparticipation"
 	"github.com/hyperledger/fabric/orderer/common/cluster"
@@ -92,6 +96,7 @@ func Main() {
 		logger.Panicf("Managed orderer enrollment rejected: %s", err)
 	}
 	var transportPolicy *pqtransport.Policy
+	adminTransport := adminTLS(conf.Admin, nil)
 	if registry != nil {
 		if err := registry.CheckLedgerRoot(conf.FileLedger.Location); err != nil {
 			logger.Panicf("Managed orderer ledger rejected: %s", err)
@@ -103,8 +108,32 @@ func Main() {
 			logger.Panic("Managed protected orderer forbids the profiling listener")
 		}
 		transportPolicy = registry.TransportPolicy()
-		if _, err := adminTLS(conf.Admin, transportPolicy).Config(); err != nil {
+		adminTransport.TransportPolicy = transportPolicy
+		if registry.ServiceCredentials() != "" {
+			if conf.Metrics.Provider == "statsd" {
+				logger.Panic("Managed service deployment requires local metrics or strict operations polling")
+			}
+			adminTransport.PreparedConfig, err = loadManagedAdminCredentials(registry.ServiceCredentials())
+			if err != nil {
+				logger.Panicf("Managed orderer admin credentials rejected: %s", err)
+			}
+			err = checkAdminIdentitySeparation(adminTransport.PreparedConfig.Certificates[0].Leaf,
+				conf.General.TLS.Certificate, conf.General.Cluster.ClientCertificate, conf.General.Cluster.ServerCertificate)
+			if err != nil {
+				logger.Panicf("Managed orderer admin credentials rejected: %s", err)
+			}
+		}
+		if _, err := adminTransport.Config(); err != nil {
 			logger.Panicf("Managed orderer participation admin rejected: %s", err)
+		}
+		if adminTransport.PreparedConfig != nil {
+			checkpoint, err := transportPolicy.Checkpoint()
+			if err != nil {
+				logger.Panicf("Managed orderer admin checkpoint rejected: %s", err)
+			}
+			logger.Infof("Authenticated managed admin startup policy address=%s checkpoint=%d digest=%x profile=%s server_leaf=%x",
+				conf.Admin.ListenAddress, checkpoint.Version, checkpoint.Digest, transportPolicy.Profile(),
+				sha256.Sum256(adminTransport.PreparedConfig.Certificates[0].Certificate[0]))
 		}
 	} else if err := multichannel.CheckProtectedStartup(conf.General.PQActivation); err != nil {
 		logger.Panicf("Protected startup rejected before listener initialization: %s", err)
@@ -226,7 +255,7 @@ func Main() {
 	manager := initializeMultichannelRegistrarWithTransport(clusterDialer, clusterServerConfig, clusterGRPCServer, conf, signer, metricsProvider, lf, cryptoProvider, registry, protectedTLS,
 		&managedOrdererTransport{manager: caMgr, roots: clusterClientConfig.SecOpts.ServerRootCAs, listeners: serversToUpdate}, tlsCallback)
 
-	adminServer := newAdminServer(conf.Admin, transportPolicy)
+	adminServer := newAdminServer(conf.Admin, adminTransport)
 	adminServer.RegisterHandler(
 		channelparticipation.URLBaseV1,
 		channelparticipation.NewHTTPHandler(conf.ChannelParticipation, manager),
@@ -259,6 +288,11 @@ func Main() {
 	logger.Infof("Starting %s", metadata.GetVersionInfo())
 	handleSignals(addPlatformSignals(map[os.Signal]func(){
 		syscall.SIGTERM: func() {
+			if registry != nil {
+				if err := adminServer.StopAndRetire(); err != nil {
+					logger.Errorf("Failed to retire managed admin connections: %s", err)
+				}
+			}
 			grpcServer.Stop()
 			if clusterGRPCServer != grpcServer {
 				clusterGRPCServer.Stop()
@@ -775,11 +809,59 @@ func newOperationsSystem(ops localconfig.Operations, metrics localconfig.Metrics
 	})
 }
 
-func newAdminServer(admin localconfig.Admin, policy *pqtransport.Policy) *fabhttp.Server {
+func checkAdminIdentitySeparation(admin *x509.Certificate, raftCertificates ...string) error {
+	for _, path := range raftCertificates {
+		if path == "" {
+			continue
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return fmt.Errorf("read orderer TLS certificate: %w", err)
+		}
+		block, _ := pem.Decode(data)
+		if block == nil || block.Type != "CERTIFICATE" {
+			return errors.New("invalid orderer TLS certificate")
+		}
+		leaf, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return errors.New("invalid orderer TLS certificate")
+		}
+		if bytes.Equal(admin.RawSubjectPublicKeyInfo, leaf.RawSubjectPublicKeyInfo) {
+			return errors.New("admin TLS identity must be separate from orderer and Raft identities")
+		}
+	}
+	return nil
+}
+
+func loadManagedAdminCredentials(path string) (*tls.Config, error) {
+	dir, err := servicecred.OpenActive(path)
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	server, err := dir.LoadServer()
+	if err != nil {
+		return nil, err
+	}
+	config := server.MutualTLS()
+	verify := config.VerifyConnection
+	config.VerifyConnection = func(state tls.ConnectionState) error {
+		if err := verify(state); err != nil {
+			return err
+		}
+		logger.Debugf("Verified admin HTTPS client server_leaf=%x client_leaf=%x version=%#x group=%v resumed=%t",
+			sha256.Sum256(server.Identity.Certificate[0]), sha256.Sum256(state.VerifiedChains[0][0].Raw),
+			state.Version, state.CurveID, state.DidResume)
+		return nil
+	}
+	return config, nil
+}
+
+func newAdminServer(admin localconfig.Admin, transport fabhttp.TLS) *fabhttp.Server {
 	return fabhttp.NewServer(fabhttp.Options{
 		Logger:        flogging.MustGetLogger("orderer.admin"),
 		ListenAddress: admin.ListenAddress,
-		TLS:           adminTLS(admin, policy),
+		TLS:           transport,
 	})
 }
 

@@ -416,3 +416,11 @@ because its binary filenames did not match the authenticated launcher contract;
 dependent unit and integration jobs were skipped. Superseded runs for commits
 `3a7c4ba56`, `f3ad03de5` and `90b87e370` were cancelled while in progress;
 their incomplete jobs are not passes.
+
+## PQ4.0B.3 bounded development acceptance
+
+The predecessor merged at `095a7500c03e1515811578bf0e492fca71ddda48`. [PR #20](https://github.com/vignatov/fabric-pq/pull/20)
+
+The review of `e4e97514d9fc407e58015015f43e8e41726cf208` supports B.3 development acceptance under the managed deployment assumptions. The acceptance report records the deployed CCAAS and admin results and the component evidence for individual handshake failures. [PR #21 review](https://github.com/vignatov/fabric-pq/pull/21#issuecomment-7426491460) [B.3 architecture](pq4.0b3-architecture.md) [B.3 acceptance report](pq4.0b3-acceptance.md)
+
+PQ4.0B remains **INCOMPLETE** pending separate final cross-milestone acceptance. PQ4.1 remains unauthorized.

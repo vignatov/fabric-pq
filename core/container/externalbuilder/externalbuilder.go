@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package externalbuilder
 
 import (
+	"bytes"
 	"encoding/json/v2"
 	"fmt"
 	"io"
@@ -15,10 +16,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
 	"github.com/hyperledger/fabric-lib-go/common/flogging"
+	"github.com/hyperledger/fabric/core/chaincode/persistence"
 	"github.com/hyperledger/fabric/core/container/ccintf"
 	"github.com/hyperledger/fabric/core/peer"
 	"github.com/pkg/errors"
@@ -46,7 +49,9 @@ type Detector struct {
 	// DurablePath is the file system location where chaincode assets are persisted.
 	DurablePath string
 	// Builders are the builders that detect and build processing will use.
-	Builders []*Builder
+	Builders       []*Builder
+	Managed        bool
+	ManagedPackage func(string) bool
 }
 
 // CachedBuild returns a build instance that was already built or nil when no
@@ -95,9 +100,33 @@ func (d *Detector) CachedBuild(ccid string) (*Instance, error) {
 // If found, the detect and build process is skipped and the existing instance
 // is returned.
 func (d *Detector) Build(ccid string, mdBytes []byte, codeStream io.Reader) (*Instance, error) {
+	var requireServer bool
+	if d.Managed {
+		var metadata persistence.ChaincodePackageMetadata
+		if err := json.Unmarshal(mdBytes, &metadata); err != nil {
+			return nil, errors.New("invalid managed external builder package metadata")
+		}
+		requireServer = strings.EqualFold(metadata.Type, "ccaas")
+		if !requireServer && d.ManagedPackage != nil && d.ManagedPackage(ccid) {
+			return nil, errors.New("provisioned CCAAS package has the wrong chaincode type")
+		}
+	}
 	// A small optimization: prevent exploding the build package out into the
 	// file system unless there are external builders defined.
+	if requireServer {
+		code, err := io.ReadAll(io.LimitReader(codeStream, maxManagedPackageSize+1))
+		if err != nil {
+			return nil, errors.New("could not read managed CCAAS package contents")
+		}
+		if err := validateManagedConnectionArchive(code); err != nil {
+			return nil, err
+		}
+		codeStream = bytes.NewReader(code)
+	}
 	if len(d.Builders) == 0 {
+		if requireServer {
+			return nil, errors.New("no builder configured for managed CCAAS")
+		}
 		return nil, nil
 	}
 
@@ -107,6 +136,12 @@ func (d *Detector) Build(ccid string, mdBytes []byte, codeStream io.Reader) (*In
 		return nil, errors.WithMessage(err, "existing build could not be restored")
 	}
 	if i != nil {
+		i.Managed, i.RequireServer = d.Managed, requireServer
+		if d.Managed {
+			if _, err := i.ChaincodeServerInfo(); err != nil {
+				return nil, err
+			}
+		}
 		return i, nil
 	}
 
@@ -118,6 +153,9 @@ func (d *Detector) Build(ccid string, mdBytes []byte, codeStream io.Reader) (*In
 
 	builder := d.detect(buildContext)
 	if builder == nil {
+		if requireServer {
+			return nil, errors.New("no builder accepted the managed CCAAS package")
+		}
 		logger.Debugf("no external builder detected for %s", ccid)
 		return nil, nil
 	}
@@ -128,6 +166,13 @@ func (d *Detector) Build(ccid string, mdBytes []byte, codeStream io.Reader) (*In
 
 	if err := builder.Release(buildContext); err != nil {
 		return nil, errors.WithMessage(err, "external builder failed to release")
+	}
+
+	if d.Managed {
+		candidate := &Instance{ReleaseDir: buildContext.ReleaseDir, Managed: true, RequireServer: requireServer}
+		if _, err := candidate.ChaincodeServerInfo(); err != nil {
+			return nil, err
+		}
 	}
 
 	durablePath := filepath.Join(d.DurablePath, SanitizeCCIDPath(ccid))
@@ -164,11 +209,13 @@ func (d *Detector) Build(ccid string, mdBytes []byte, codeStream io.Reader) (*In
 	}
 
 	return &Instance{
-		PackageID:   ccid,
-		Builder:     builder,
-		BldDir:      durableBldDir,
-		ReleaseDir:  durableReleaseDir,
-		TermTimeout: 5 * time.Second,
+		PackageID:     ccid,
+		Builder:       builder,
+		BldDir:        durableBldDir,
+		ReleaseDir:    durableReleaseDir,
+		Managed:       d.Managed,
+		RequireServer: requireServer,
+		TermTimeout:   5 * time.Second,
 	}, nil
 }
 

@@ -68,6 +68,7 @@ type managedOrgPeer struct {
 	root                             string
 	launchEnvironment                []string
 	extraEnv                         []string
+	serviceCredentials               string
 	launch, stop                     func()
 }
 
@@ -192,7 +193,7 @@ func (n *managedOrgPeer) start(t *testing.T, binary string, fixture testfixture.
 		env = append(env, "CORE_PEER_GOSSIP_DIALTIMEOUT=60s")
 	}
 	env = append(env, n.extraEnv...)
-	n.launchEnvironment = append(append([]string(nil), env...), managedEvidenceForNode(t, root, state, ledgerRoot, binary, []string{"node", "start"}, fixture, store, n.node)...)
+	n.launchEnvironment = append(append([]string(nil), env...), managedEvidenceForNode(t, root, state, ledgerRoot, binary, []string{"node", "start"}, fixture, store, n.node, n.serviceCredentials)...)
 	n.launch = func() {
 		t.Helper()
 		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestPQ40EManagedOrdererRestart$")

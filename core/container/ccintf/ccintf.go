@@ -36,5 +36,6 @@ type TLSConfig struct {
 // ChaincodeServerInfo provides chaincode connection information
 type ChaincodeServerInfo struct {
 	Address      string
+	Managed      bool
 	ClientConfig comm.ClientConfig
 }

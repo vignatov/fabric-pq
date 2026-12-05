@@ -182,3 +182,7 @@ do not proceed to PQ4.1 implementation** until the remaining real
 integration proofs are added or explicitly delegated to a later, separately
 approved implementation phase. Independent freshness is not required for
 this isolated-development stop.
+
+## PQ4.0B.3 independent service transport
+
+The managed peer and independent CCAAS server use separate TLS identities with deployment-time provisioning outside chaincode packages. Protected participation and native `osnadmin` enforce strict mTLS independently. Admin credential rotation uses one managed orderer restart at a time with existing Raft identities and recovery checks. [B.3 architecture](pq4.0b3-architecture.md)

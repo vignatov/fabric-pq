@@ -27,12 +27,14 @@ const (
 )
 
 type Instance struct {
-	PackageID   string
-	BldDir      string
-	ReleaseDir  string
-	Builder     *Builder
-	Session     *Session
-	TermTimeout time.Duration
+	PackageID     string
+	BldDir        string
+	ReleaseDir    string
+	Builder       *Builder
+	Session       *Session
+	TermTimeout   time.Duration
+	Managed       bool
+	RequireServer bool
 }
 
 // Duration used for the DialTimeout property
@@ -73,6 +75,7 @@ type ChaincodeServerUserData struct {
 	Address            string   `json:"address"`
 	Domain             string   `json:"domain"`
 	DialTimeout        Duration `json:"dial_timeout"`
+	TLSProfile         string   `json:"tls_profile,omitempty"`
 	TLSRequired        bool     `json:"tls_required"`
 	ClientAuthRequired bool     `json:"client_auth_required"`
 	ClientKey          string   `json:"client_key"`  // PEM encoded client key
@@ -131,6 +134,9 @@ func (i *Instance) ChaincodeServerInfo() (*ccintf.ChaincodeServerInfo, error) {
 	_, err := os.Stat(ccinfoPath)
 
 	if os.IsNotExist(err) {
+		if i.RequireServer {
+			return nil, errors.New("managed CCAAS connection metadata is missing")
+		}
 		return nil, nil
 	}
 
@@ -140,6 +146,12 @@ func (i *Instance) ChaincodeServerInfo() (*ccintf.ChaincodeServerInfo, error) {
 	b, err := os.ReadFile(ccinfoPath)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "could not read '%s' for chaincode info", ccinfoPath)
+	}
+	if i.Managed {
+		if !i.RequireServer {
+			return nil, errors.New("managed external services must use the CCAAS package type")
+		}
+		return managedServerInfo(b)
 	}
 	ccdata := &ChaincodeServerUserData{}
 	err = json.Unmarshal(b, &ccdata)

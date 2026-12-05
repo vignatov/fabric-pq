@@ -45,6 +45,7 @@ type Manifest struct {
 	StateDir           string   `json:"state_dir"`
 	LedgerDir          string   `json:"ledger_dir"`
 	SnapshotAuthority  string   `json:"snapshot_authority,omitempty"`
+	ServiceCredentials string   `json:"service_credentials,omitempty"`
 	verified           *verifiedManifest
 }
 
@@ -132,7 +133,7 @@ func Verify(manifestBytes, historyBytes []byte, authority *mldsa.PublicKey) (*Ma
 		if history.ProtectedEver {
 			return nil, errors.New("protected enrollment cannot return to baseline")
 		}
-		if manifest.Profile != "" || manifest.PolicySigner != "" || manifest.PolicySignerDigest != "" || manifest.StateDir != "" || manifest.LedgerDir != "" || manifest.SnapshotAuthority != "" {
+		if manifest.Profile != "" || manifest.PolicySigner != "" || manifest.PolicySignerDigest != "" || manifest.StateDir != "" || manifest.LedgerDir != "" || manifest.SnapshotAuthority != "" || manifest.ServiceCredentials != "" {
 			return nil, errors.New("baseline manifest contains protected settings")
 		}
 	case Protected:
@@ -146,6 +147,9 @@ func Verify(manifestBytes, historyBytes []byte, authority *mldsa.PublicKey) (*Ma
 		}
 	default:
 		return nil, errors.New("unknown enrollment mode")
+	}
+	if manifest.ServiceCredentials != "" && (!filepath.IsAbs(manifest.ServiceCredentials) || filepath.Clean(manifest.ServiceCredentials) != manifest.ServiceCredentials) {
+		return nil, errors.New("service credentials directory must be an absolute clean path")
 	}
 	if manifest.SnapshotAuthority != "" && (manifest.SnapshotAuthority != strings.TrimSpace(manifest.SnapshotAuthority) || strings.ContainsRune(manifest.SnapshotAuthority, '\x00')) {
 		return nil, errors.New("invalid snapshot provisioning authority identity")
@@ -168,15 +172,16 @@ func AuthenticateProtected(manifest *Manifest) error {
 // Registry selects channels from the authenticated checkpoint on a protected
 // node. It is constructed from an independently verified enrollment manifest.
 type Registry struct {
-	store             *activation.Store
-	key               *mldsa.PublicKey
-	policy            *pqtransport.Policy
-	network           string
-	node              string
-	root              string
-	stateDir          string
-	snapshotAuthority string
-	authorityKey      *mldsa.PublicKey
+	store              *activation.Store
+	key                *mldsa.PublicKey
+	policy             *pqtransport.Policy
+	network            string
+	node               string
+	root               string
+	stateDir           string
+	snapshotAuthority  string
+	serviceCredentials string
+	authorityKey       *mldsa.PublicKey
 }
 
 // OpenProtectedRegistry validates protection state and retains the store used
@@ -184,6 +189,9 @@ type Registry struct {
 func OpenProtectedRegistry(manifest *Manifest) (*Registry, error) {
 	if manifest == nil || manifest.Mode != Protected {
 		return nil, errors.New("protected manifest required")
+	}
+	if manifest.ServiceCredentials != "" && manifest.verified == nil {
+		return nil, errors.New("service credentials require verified enrollment")
 	}
 	if manifest.SnapshotAuthority != "" && manifest.verified == nil {
 		return nil, errors.New("snapshot provisioning authority requires verified enrollment")
@@ -224,6 +232,7 @@ func OpenProtectedRegistry(manifest *Manifest) (*Registry, error) {
 	registry := &Registry{
 		store: store, key: key, policy: policy, network: manifest.Network,
 		node: manifest.Node, root: manifest.LedgerDir, stateDir: manifest.StateDir,
+		serviceCredentials: manifest.ServiceCredentials,
 	}
 	if manifest.verified != nil && manifest.SnapshotAuthority != "" {
 		registry.snapshotAuthority = manifest.SnapshotAuthority
@@ -239,6 +248,11 @@ func (r *Registry) SnapshotProvisioningAuthority() (string, []byte) {
 		return "", nil
 	}
 	return r.snapshotAuthority, bytes.Clone(r.authorityKey.Bytes())
+}
+
+// ServiceCredentials returns the credential directory pinned by enrollment.
+func (r *Registry) ServiceCredentials() string {
+	return r.serviceCredentials
 }
 
 // LedgerRoot is the ledger directory pinned by the enrollment manifest.

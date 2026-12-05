@@ -23,6 +23,14 @@ func CheckConnection(tls.ConnectionState) error {
 	return errStrictTLSUnavailable
 }
 
+func CheckLocalCertificate(*tls.Certificate, x509.ExtKeyUsage) error {
+	return errStrictTLSUnavailable
+}
+
+func ServerConfig(*tls.Config) (*tls.Config, error) {
+	return nil, errStrictTLSUnavailable
+}
+
 func ClientConfig(*tls.Config) (*tls.Config, error) {
 	return nil, errStrictTLSUnavailable
 }

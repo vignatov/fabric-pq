@@ -140,12 +140,12 @@ func (p *Peer) coordinateProtectedTransportWithCallbacks(
 	if p == nil || p.server == nil || p.GossipService == nil || store == nil {
 		return errors.New("peer transport publication requires a listener, gossip service and activation store")
 	}
+	fences := []activation.TransportFence{listenerFence, p.GossipService.FenceTransport}
+	if p.ManagedChaincodeFence != nil {
+		fences = append(fences, p.ManagedChaincodeFence)
+	}
 	return p.withProtectedGroup(func() error {
-		return store.CoordinatePeerTransportGroupWithCallbacksAfterBarrier(
-			barrier, candidates, prepare, after,
-			listenerFence,
-			p.GossipService.FenceTransport,
-		)
+		return store.CoordinatePeerTransportGroupWithCallbacksAfterBarrier(barrier, candidates, prepare, after, fences...)
 	})
 }
 
@@ -163,7 +163,11 @@ func (p *Peer) coordinateBaselineTransportWithCallbacks(
 		return errors.New("peer baseline transport publication requires a listener, gossip service and authenticated registry")
 	}
 	return p.withProtectedGroup(func() error {
-		fences := append([]activation.TransportFence{listenerFence, p.GossipService.FenceTransport}, extraFences...)
+		fences := []activation.TransportFence{listenerFence, p.GossipService.FenceTransport}
+		if p.ManagedChaincodeFence != nil {
+			fences = append(fences, p.ManagedChaincodeFence)
+		}
+		fences = append(fences, extraFences...)
 		return p.ProtectedRegistry.CoordinatePeerBaselineTransportWithCallbacksAfterBarrier(
 			barrier, candidates, prepare, baseline, after, afterBaseline, fences...,
 		)

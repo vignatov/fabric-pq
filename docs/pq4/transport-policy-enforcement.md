@@ -371,3 +371,7 @@ fences are held and rechecks channel evidence before reopening protected
 admission. An uncertain retirement or publication failure requires
 managed recovery. The operations listener and chaincode listener have
 separate credential lifecycles.
+
+## PQ4.0B.3 managed services
+
+Signed managed enrollment can pin an operator-controlled service credential directory. The managed peer derives the CCAAS floor from the authenticated node policy and looks up the provisioned identity by package ID. The independent CCAAS service and standalone `osnadmin` select strict TLS through the trusted launch environment. Admin listener credentials are loaded at authenticated startup. The [provisioning contract](pq4.0b3-service-credentials.md) documents independent service handoff and rolling orderer restart.

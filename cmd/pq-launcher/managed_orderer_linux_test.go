@@ -510,7 +510,7 @@ func managedEvidence(t *testing.T, root, state, ledger, binary string, args []st
 	return managedEvidenceForNode(t, root, state, ledger, binary, args, fixture, store, testfixture.Node)
 }
 
-func managedEvidenceForNode(t *testing.T, root, state, ledger, binary string, args []string, fixture testfixture.Fixture, store *activation.Store, node string) []string {
+func managedEvidenceForNode(t *testing.T, root, state, ledger, binary string, args []string, fixture testfixture.Fixture, store *activation.Store, node string, services ...string) []string {
 	t.Helper()
 	write := func(name string, data []byte) string {
 		path := filepath.Join(root, name)
@@ -524,6 +524,9 @@ func managedEvidenceForNode(t *testing.T, root, state, ledger, binary string, ar
 		Executable: binary, Arguments: args, Profile: pqtransport.ProfileV1,
 		StateDir: state, LedgerDir: ledger, PolicySigner: write("policy.pub", signer),
 		PolicySignerDigest: hex.EncodeToString(digest[:]),
+	}
+	if len(services) != 0 {
+		manifest.ServiceCredentials = services[0]
 	}
 	payload, err := json.Marshal(manifest)
 	require.NoError(t, err)

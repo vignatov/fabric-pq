@@ -70,6 +70,7 @@ const (
 	managedPeerTopologyRotation
 	managedPeerLeafRotation
 	managedPeerDockerChaincode
+	managedPeerCCAAS
 )
 
 func TestPQ40B2ManagedSeparateRaftListener(t *testing.T) {
@@ -152,6 +153,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		cmd                                                    *exec.Cmd
 		done                                                   chan error
 		log                                                    *os.File
+		b3Admin                                                *b3AdminCredentials
 	}
 	nodes := make([]*managedNode, 3)
 	usedPorts := make(map[string]struct{})
@@ -331,7 +333,12 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		certFile := write(node.root, "tls.crt", node.pair.Cert)
 		keyFile := write(node.root, "tls.key", node.pair.Key)
 		caFile := write(node.root, "ca.crt", ca.CertBytes())
-		node.env = append(managedEvidenceForNode(t, node.root, node.state, node.ledger, binary, []string{"start"}, fixture, store, nodeID),
+		var serviceCredentials string
+		if peerMode == managedPeerCCAAS {
+			node.b3Admin = newB3AdminCredentials(t)
+			serviceCredentials = node.b3Admin.dir
+		}
+		node.env = append(managedEvidenceForNode(t, node.root, node.state, node.ledger, binary, []string{"start"}, fixture, store, nodeID, serviceCredentials),
 			"FABRIC_CFG_PATH="+configtest.GetDevConfigDir(), "FABRIC_LOGGING_SPEC=comm.tls=debug:orderer.common.cluster.step=debug:orderer.common.cluster.puller=debug:info", "ORDERER_GENERAL_BOOTSTRAPMETHOD=none",
 			"ORDERER_GENERAL_LOCALMSPDIR="+configtest.GetDevMspDir(), "ORDERER_GENERAL_LISTENADDRESS=127.0.0.1",
 			"ORDERER_GENERAL_LISTENPORT="+node.port, "ORDERER_FILELEDGER_LOCATION="+node.ledger,
@@ -346,6 +353,9 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			"ORDERER_OPERATIONS_TLS_CERTIFICATE="+certFile, "ORDERER_OPERATIONS_TLS_PRIVATEKEY="+keyFile,
 			"ORDERER_OPERATIONS_TLS_CLIENTAUTHREQUIRED=true", "ORDERER_OPERATIONS_TLS_CLIENTROOTCAS="+caFile,
 			"ORDERER_CONSENSUS_WALDIR="+filepath.Join(node.ledger, "wal"), "ORDERER_CONSENSUS_SNAPDIR="+filepath.Join(node.ledger, "snap"))
+		if peerMode == managedPeerCCAAS {
+			node.env = append(node.env, "FABRIC_LOGGING_SPEC=comm.tls=debug:orderer.common.server=debug:orderer.common.cluster.step=debug:orderer.common.cluster.puller=debug:info")
+		}
 		if separateClusterListener {
 			node.env = append(node.env,
 				"ORDERER_GENERAL_CLUSTER_LISTENADDRESS=127.0.0.1",
@@ -365,6 +375,14 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		require.NoError(t, node.cmd.Start())
 		node.done = make(chan error, 1)
 		go func(cmd *exec.Cmd, done chan error) { done <- cmd.Wait() }(node.cmd, node.done)
+	}
+	if peerMode == managedPeerCCAAS {
+		ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPQ40EManagedOrdererRestart$")
+		cmd.Env = append(os.Environ(), nodes[0].env...)
+		requireManagedStartupRejected(t, cmd, "ORDERER_ADMIN_TLS_ENABLED=false", "prepared HTTP credentials require an authenticated strict mutual TLS policy")
+		cancel()
+		t.Log("B3-N16 managed orderer refused to start with admin TLS disabled")
 	}
 	if separateClusterListener {
 		for _, rejected := range []struct{ setting, reason string }{
@@ -402,8 +420,14 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 	waitActive := func(node *managedNode) {
 		t.Helper()
 		url := "https://127.0.0.1:" + node.admin + "/participation/v1/channels/" + testfixture.ChannelID
+		adminClient := client
+		if node.b3Admin != nil {
+			adminTransport := &http.Transport{TLSClientConfig: node.b3Admin.current.clientTLS(t), DisableKeepAlives: true}
+			defer adminTransport.CloseIdleConnections()
+			adminClient = &http.Client{Transport: adminTransport, Timeout: time.Second}
+		}
 		require.Eventually(t, func() bool {
-			response, err := client.Get(url)
+			response, err := adminClient.Get(url)
 			if err != nil {
 				return false
 			}
@@ -678,6 +702,78 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 	}
 
 	if len(peers) != 0 {
+		if peerMode == managedPeerCCAAS {
+			liveLogs := make(map[int]string, len(nodes))
+			for i, member := range nodes {
+				liveLogs[i+1] = member.log.Name()
+			}
+			submitter := b3WaitRaftLeader(t, liveLogs) - 1
+			var retiringRaftAddress string
+			invoke := exerciseB3CCAAS(t, peerBinary, fixture, peers, genesis, ca, transitions, func(tx *cb.Envelope) {
+				b3Broadcast(t, "127.0.0.1:"+nodes[submitter].port, retiringRaftAddress, clientTLS, tx)
+			}, port)
+			for _, node := range nodes {
+				b3VerifyOperations(t, "127.0.0.1:"+node.operations, clientTLS)
+			}
+			for i, node := range nodes {
+				address := "127.0.0.1:" + node.admin
+				node.b3Admin.current.checkCLI(t, address)
+				node.b3Admin.current.checkListenerEvidence(t, node.log.Name(), address)
+				node.b3Admin.current.checkClassicalRejected(t, address)
+				node.b3Admin.current.checkRejected(t, address, node.b3Admin.current.unlisted)
+				held := node.b3Admin.current.holdConnection(t, address)
+				require.NoError(t, node.cmd.Process.Signal(syscall.SIGTERM))
+				select {
+				case err := <-node.done:
+					require.NoError(t, err)
+				case <-time.After(15 * time.Second):
+					t.Fatal("managed administration member did not stop")
+				}
+				require.NoError(t, node.log.Close())
+				require.NoError(t, held.SetReadDeadline(time.Now().Add(3*time.Second)))
+				_, err := held.Read(make([]byte, 1))
+				require.Error(t, err)
+				if networkError, ok := errors.AsType[net.Error](err); ok {
+					require.False(t, networkError.Timeout(), "old admin connection did not retire")
+				}
+				require.NoError(t, held.Close())
+				delete(liveLogs, i+1)
+				submitter = b3WaitRaftLeader(t, liveLogs) - 1
+				retiringRaftAddress = "127.0.0.1:" + node.raftPort
+				offlineBlock := invoke(fmt.Sprintf("admin-roll-offline-%d", i))
+				retiringRaftAddress = ""
+				old := node.b3Admin.current
+				node.b3Admin.activate(t)
+				if i == 1 {
+					b3Write(t, node.b3Admin.dir, "staged", []byte("snapshot-next\n"))
+					ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+					probe := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPQ40EManagedOrdererRestart$")
+					probe.Env = append(os.Environ(), node.env...)
+					requireManagedStartupRejected(t, probe, "GOFIPS140=off", "service credential handoff requires supervised recovery")
+					cancel()
+					require.NoError(t, os.Remove(filepath.Join(node.b3Admin.dir, "staged")))
+				}
+				start(node)
+				waitActive(node)
+				liveLogs[i+1] = node.log.Name()
+				submitter = b3WaitRaftLeader(t, liveLogs) - 1
+				node.b3Admin.current.checkCLI(t, address)
+				node.b3Admin.current.checkListenerEvidence(t, node.log.Name(), address)
+				node.b3Admin.current.checkRejected(t, address, old.client)
+				b3VerifyOperations(t, "127.0.0.1:"+node.operations, clientTLS)
+				number := invoke(fmt.Sprintf("admin-roll-%d", i))
+				for _, member := range nodes {
+					conn, err := grpc.NewClient("127.0.0.1:"+member.port, grpc.WithTransportCredentials(credentials.NewTLS(clientTLS.Clone())))
+					require.NoError(t, err)
+					_, block := managedDeliver(t, ab.NewAtomicBroadcastClient(conn), fixture, testfixture.ChannelID, number, clientHash[:])
+					require.Equal(t, number, block.GetHeader().GetNumber())
+					require.NoError(t, conn.Close())
+				}
+				require.Greater(t, number, offlineBlock)
+				t.Logf("B3-P09 B3-R03 B3-R07 orderer=%d strict admin rotated, old connection retired, quorum blocks=%d,%d", i, offlineBlock, number)
+			}
+			return
+		}
 		if peerMode == managedPeerDockerChaincode {
 			exerciseManagedDockerChaincode(t, peerBinary, fixture, peers, genesis, ca, transitions, broadcast)
 			return
