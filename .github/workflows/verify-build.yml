@@ -278,6 +278,11 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: 1.27.4
+      - name: Verify local publication ordering and cancellation of active CCAAS work
+        run: |
+          GOFIPS140=off go test -mod=vendor -race -count=1 -v \
+            -run '^TestPQ40B4(PeerTransportWorkerQueuesCommittedHandoff|CCAASInvocationRejectsLateCompletion)$' \
+            ./core/peer ./core/chaincode
       - name: Run the native cross-milestone test
         shell: bash
         run: bash scripts/pq40b4-acceptance.sh "$RUNNER_TEMP/b4-evidence"

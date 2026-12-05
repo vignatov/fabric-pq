@@ -448,6 +448,10 @@
         {
           "name": "TestPQ40B4ManagedCCAASPublication",
           "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B4ManagedCCAASPublication$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4CCAASInvocationRejectsLateCompletion",
+          "command": "GOFIPS140=off go test -mod=vendor -race -count=1 -v -run '^TestPQ40B4CCAASInvocationRejectsLateCompletion$' ./core/chaincode"
         }
       ],
       "evidence": [
@@ -467,7 +471,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Verify active application invocation cancellation and local scheduling separately from connection retirement."
+      "pending": "Review the request cancellation reason in the handler test and its correlation with the native held invocation, refused endorsement and recovered ledger."
     },
     {
       "id": "I06",
@@ -493,6 +497,10 @@
         {
           "name": "TestPQ40B4ManagedCCAASPublication",
           "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B4ManagedCCAASPublication$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4PeerTransportWorkerQueuesCommittedHandoff",
+          "command": "GOFIPS140=off go test -mod=vendor -race -count=1 -v -run '^TestPQ40B4PeerTransportWorkerQueuesCommittedHandoff$' ./core/peer"
         }
       ],
       "evidence": [
@@ -511,7 +519,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Verify queue ownership on the affected peer and obtain independent disposition."
+      "pending": "Independently assess the controlled worker queue ordering and its limits against native fencing and authenticated recovery."
     },
     {
       "id": "I07",
@@ -572,6 +580,10 @@
         {
           "name": "TestPQ40B3ManagedCCAASClient",
           "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASClient$' ./integration/pq4/feasibility"
+        },
+        {
+          "name": "TestPQ40B4ManagedCCAASPublication",
+          "command": "bash scripts/pq40b4-acceptance.sh <output-dir>"
         }
       ],
       "evidence": [
@@ -588,7 +600,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Independently assess package-to-endpoint binding at the deployed managed lifecycle boundary."
+      "pending": "Review exact-head deployed lifecycle observations for both mismatch cases and verify refusal without endorsement."
     },
     {
       "id": "I09",
@@ -621,7 +633,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Trace the signed service selection and verify failed readiness prevents the next restart."
+      "pending": "Obtain the assessed launcher and supervisor artifacts. Verify mandatory signed admin credential selection and durable refusal to advance after a failed readiness check until recovery and quorum commitment."
     },
     {
       "id": "I10",
@@ -924,6 +936,10 @@
         {
           "name": "TestPQ40B4ManagedCCAASPublication",
           "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B4ManagedCCAASPublication$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4PeerTransportWorkerQueuesCommittedHandoff",
+          "command": "GOFIPS140=off go test -mod=vendor -race -count=1 -v -run '^TestPQ40B4PeerTransportWorkerQueuesCommittedHandoff$' ./core/peer"
         }
       ],
       "evidence": [
@@ -944,7 +960,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "The review revision reproduced network overlap, fenced admission and authenticated recovery. Scheduling on the affected peer remains unverified."
+      "pending": "Independently assess the controlled worker queue ordering and its limits against native fencing and authenticated recovery."
     },
     {
       "id": "B4-N03",
@@ -1046,6 +1062,10 @@
         {
           "name": "TestPQ40B4ManagedCCAASPublication",
           "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B4ManagedCCAASPublication$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4CCAASInvocationRejectsLateCompletion",
+          "command": "GOFIPS140=off go test -mod=vendor -race -count=1 -v -run '^TestPQ40B4CCAASInvocationRejectsLateCompletion$' ./core/chaincode"
         }
       ],
       "evidence": [
@@ -1065,7 +1085,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Active invocation cancellation and exact per-role attribution remain open."
+      "pending": "Review the request cancellation reason in the handler test and its correlation with the native held invocation, refused endorsement and recovered ledger."
     },
     {
       "id": "B4-N06",
@@ -1086,6 +1106,10 @@
         {
           "name": "TestPQ40B3ManagedCCAASClient",
           "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASClient$' ./integration/pq4/feasibility"
+        },
+        {
+          "name": "TestPQ40B4ManagedCCAASPublication",
+          "command": "bash scripts/pq40b4-acceptance.sh <output-dir>"
         }
       ],
       "evidence": [
@@ -1102,7 +1126,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Confirm the same package and endpoint binding through the deployed managed lifecycle."
+      "pending": "Review exact-head deployed lifecycle observations for both mismatch cases and verify refusal without endorsement."
     },
     {
       "id": "B4-N07",
@@ -1408,7 +1432,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Verify that a failed readiness check durably prevents the trusted supervisor from advancing to the next member."
+      "pending": "Obtain the assessed launcher and supervisor artifacts. Verify mandatory signed admin credential selection and durable refusal to advance after a failed readiness check until recovery and quorum commitment."
     },
     {
       "id": "B4-R05",

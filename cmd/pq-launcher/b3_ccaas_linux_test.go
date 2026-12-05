@@ -35,8 +35,10 @@ import (
 	"github.com/hyperledger/fabric/protoutil"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	grpcpeer "google.golang.org/grpc/peer"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -81,6 +83,7 @@ func b3Package(t *testing.T, connection []byte) []byte {
 
 type b3CCAAS struct {
 	address, serverDir, peerDir string
+	invocationDir               string
 }
 
 type b3CCAASSnapshot struct {
@@ -88,7 +91,7 @@ type b3CCAASSnapshot struct {
 	ca             tlsgen.CA
 }
 
-func (c *b3CCAAS) stage(t *testing.T, name, packageID string) b3CCAASSnapshot {
+func (c *b3CCAAS) stage(t *testing.T, name, packageID string, additionalPackages ...string) b3CCAASSnapshot {
 	t.Helper()
 	ca, err := tlsgen.NewMLDSA65CA()
 	require.NoError(t, err)
@@ -102,11 +105,16 @@ func (c *b3CCAAS) stage(t *testing.T, name, packageID string) b3CCAASSnapshot {
 	b3Write(t, dir, "client-cert.pem", client.Cert)
 	b3Write(t, dir, "client-key.pem", client.Key)
 	b3Write(t, dir, "server-roots.pem", ca.CertBytes())
-	descriptor, err := json.Marshal(map[string]any{"connections": map[string]any{packageID: map[string]string{
+	connection := map[string]string{
 		"address": c.address, "server_name": "127.0.0.1",
 		"server_roots": "server-roots.pem", "server_leaf": b3Leaf(t, server),
 		"certificate": "client-cert.pem", "private_key": "client-key.pem",
-	}}})
+	}
+	connections := map[string]map[string]string{packageID: connection}
+	for _, id := range additionalPackages {
+		connections[id] = connection
+	}
+	descriptor, err := json.Marshal(map[string]any{"connections": connections})
 	require.NoError(t, err)
 	b3Write(t, dir, "peer.json", descriptor)
 	return b3CCAASSnapshot{server, client, ca}
@@ -120,7 +128,8 @@ func (c *b3CCAAS) start(t *testing.T, packageID string) (string, func()) {
 	cmd.Stdout, cmd.Stderr = file, file
 	cmd.Env = append(os.Environ(), pqtls.ProfileEnv+"="+pqtls.ProfileV1,
 		"FABRIC_PQ_SERVICE_CREDENTIALS="+c.serverDir,
-		"CHAINCODE_ID="+packageID, "CHAINCODE_SERVER_ADDRESS="+c.address)
+		"CHAINCODE_ID="+packageID, "CHAINCODE_SERVER_ADDRESS="+c.address,
+		"PQ40B4_TEST_INVOCATION_DIR="+c.invocationDir)
 	require.NoError(t, cmd.Start())
 	done := make(chan struct{})
 	go func() { _ = cmd.Wait(); close(done) }()
@@ -178,13 +187,33 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 	t.Helper()
 	packageBytes := b3Package(t, []byte(`{"tls_required":true,"client_auth_required":false,"dial_timeout":"3s"}`))
 	packageID := fmt.Sprintf("b3-assets:%x", sha256.Sum256(packageBytes))
+	type bindingCase struct {
+		name, id, reason string
+		data             []byte
+	}
+	var bindingCases []bindingCase
+	var additionalPackages []string
+	if confirmTransaction != nil {
+		unprovisioned := b3Package(t, []byte(`{"tls_required":true,"dial_timeout":"4s"}`))
+		conflicting := b3Package(t, fmt.Appendf(nil, `{"tls_required":true,"address":%q}`, "127.0.0.1:"+port()))
+		bindingCases = []bindingCase{
+			{name: "b4-unprovisioned", id: fmt.Sprintf("b3-assets:%x", sha256.Sum256(unprovisioned)),
+				reason: "managed CCAAS has no provisioned connection for this package", data: unprovisioned},
+			{name: "b4-address-conflict", id: fmt.Sprintf("b3-assets:%x", sha256.Sum256(conflicting)),
+				reason: "CCAAS metadata conflicts with the provisioned endpoint", data: conflicting},
+		}
+		additionalPackages = []string{bindingCases[1].id}
+	}
 	var services []*b3CCAAS
 	var identities []b3CCAASSnapshot
 	var logs []string
 	var stops []func()
-	for _, peer := range peers {
+	for index, peer := range peers {
 		service := &b3CCAAS{address: "127.0.0.1:" + port(), serverDir: b3PrivateDir(t), peerDir: b3PrivateDir(t)}
-		identity := service.stage(t, "snapshot-original", packageID)
+		if index == 0 && checkPublication != nil {
+			service.invocationDir = t.TempDir()
+		}
+		identity := service.stage(t, "snapshot-original", packageID, additionalPackages...)
 		b3Select(t, service.peerDir, "active", "snapshot-original")
 		b3Select(t, service.serverDir, "active", "snapshot-original")
 		log, stop := service.start(t, packageID)
@@ -300,7 +329,7 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 		}
 	}
 	first := services[0]
-	next := first.stage(t, "snapshot-next", packageID)
+	next := first.stage(t, "snapshot-next", packageID, additionalPackages...)
 	b3Select(t, first.peerDir, "staged", "snapshot-next")
 	require.NoError(t, peers[0].process.Signal(syscall.SIGHUP))
 	b3WaitLog(t, peers[0].logPath, "Fenced managed CCAAS transports for staged snapshot snapshot-next")
@@ -319,15 +348,22 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 
 	// Select an authorized replacement while the independent service keeps
 	// its previous leaf. The fresh handshake must reject that live endpoint.
-	third := first.stage(t, "snapshot-third", packageID)
+	third := first.stage(t, "snapshot-third", packageID, additionalPackages...)
 	var checkDeliverRetired func()
+	var checkInvocationRetired func()
 	if checkPublication != nil {
 		checkDeliverRetired = holdManagedPeerDeliver(t, peers[0], fixture, testfixture.ChannelID)
+		_, request, txID := proposal(fixture.Fabric, testfixture.ChannelID, name,
+			[]byte("InitAsset"), []byte("b4-retired-invocation"), []byte("uncommitted"))
+		checkInvocationRetired = holdB4Invocation(t, peers[0], first.invocationDir, request, txID)
 	}
 	b3Select(t, first.peerDir, "staged", "snapshot-third")
 	require.NoError(t, peers[0].process.Signal(syscall.SIGHUP))
 	b3WaitLog(t, peers[0].logPath, "Fenced managed CCAAS transports for staged snapshot snapshot-third")
 	b3WaitLog(t, nextLog, "CCAAS Disconnect package="+packageID)
+	if checkInvocationRetired != nil {
+		checkInvocationRetired()
+	}
 	assertAdmissionClosed := func() {
 		t.Helper()
 		peer := peers[0]
@@ -391,8 +427,81 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 	require.Equal(t, "strict-ccaas", string(response.GetResponse().GetPayload()))
 	invoke("b3-recovered-ccaas")
 	b3WaitLog(t, thirdLog, fmt.Sprintf("client_leaf=%s version=0x304 group=X25519MLKEM768 resumed=false", b3Leaf(t, third.client)))
+	if checkPublication != nil {
+		_, query, _ := proposal(fixture.Fabric, testfixture.ChannelID, name, []byte("Get"), []byte("b4-retired-invocation"))
+		missing, err := send(peers[0], query)
+		require.NoError(t, err)
+		require.Equal(t, int32(500), missing.GetResponse().GetStatus())
+		require.Contains(t, missing.GetResponse().GetMessage(), "asset does not exist")
+	}
 	t.Log("B3-P10 B3-N12 B3-N19 B3-R01 B3-R05 B3-R06 B3-R08 rejected stale CCAAS trust, refused interrupted startup, recovered the previous ledger and committed again")
+	for _, tc := range bindingCases {
+		for _, member := range peers {
+			installed, err := install(member, tc.data)
+			require.NoError(t, err)
+			require.Equal(t, int32(200), installed.GetResponse().GetStatus(), "%s", installed.GetResponse().GetMessage())
+			result := &lb.InstallChaincodeResult{}
+			require.NoError(t, proto.Unmarshal(installed.GetResponse().GetPayload(), result))
+			require.Equal(t, tc.id, result.GetPackageId())
+		}
+		exerciseManagedLifecycleTransaction(t, peers, fixture, submit, tc.name, tc.id)
+		_, query, txID := proposal(fixture.Fabric, testfixture.ChannelID, tc.name, []byte("Get"), []byte("b3-recovered-ccaas"))
+		refused, err := send(peers[0], query)
+		require.NoError(t, err)
+		require.Equal(t, int32(500), refused.GetResponse().GetStatus(), "%s", refused.GetResponse().GetMessage())
+		require.Contains(t, refused.GetResponse().GetMessage(), tc.reason)
+		require.Nil(t, refused.GetEndorsement())
+		t.Logf("B4-N06 lifecycle package=%s chaincode=%s invocation=%s peer=%s refused before registration: %s",
+			tc.id, tc.name, txID, peers[0].mspID, tc.reason)
+	}
 	return invoke
+}
+
+func holdB4Invocation(t *testing.T, peer *managedOrgPeer, dir string, request *pb.SignedProposal, txID string) func() {
+	t.Helper()
+	type outcome struct {
+		response *pb.ProposalResponse
+		err      error
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	t.Cleanup(cancel)
+	result := make(chan outcome, 1)
+	go func() {
+		response, err := pb.NewEndorserClient(peer.conn).ProcessProposal(ctx, request)
+		result <- outcome{response, err}
+	}()
+	waitMarker := func(marker string) {
+		t.Helper()
+		require.Eventually(t, func() bool {
+			data, err := os.ReadFile(filepath.Join(dir, marker))
+			return err == nil && string(data) == txID
+		}, 8*time.Second, 20*time.Millisecond, "CCAAS invocation did not reach %s", marker)
+	}
+	waitMarker("entered")
+	select {
+	case <-result:
+		t.Fatal("held CCAAS invocation returned before retirement")
+	default:
+	}
+	return func() {
+		t.Helper()
+		select {
+		case got := <-result:
+			if got.err != nil {
+				require.Equal(t, codes.Unavailable, status.Code(got.err), "expected retirement of the protected RPC: %v", got.err)
+				require.Nil(t, got.response)
+			} else {
+				require.Equal(t, int32(503), got.response.GetResponse().GetStatus())
+				require.Equal(t, "protected channel generation closed", got.response.GetResponse().GetMessage())
+				require.Nil(t, got.response.GetEndorsement())
+			}
+		case <-time.After(8 * time.Second):
+			t.Fatal("protected invocation stayed active after retirement")
+		}
+		b3Write(t, dir, "release", []byte(txID))
+		waitMarker("returning")
+		t.Logf("B4-N05 managed application invocation %s was rejected before the old CCAAS service returned success", txID)
+	}
 }
 
 func verifyB3NativeRegistrationRejectsCCAAS(t *testing.T, address string, pair *tlsgen.CertKeyPair) {
