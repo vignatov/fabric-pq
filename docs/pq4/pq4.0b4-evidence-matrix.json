@@ -1,0 +1,1239 @@
+{
+  "version": 1,
+  "baseline": {
+    "repository": "vignatov/fabric-pq",
+    "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+    "tree": "bc626c28e1725a761f2f77d2f33fa1d1bff9cbc1",
+    "branch": "codex/pq40b4-final-gate",
+    "predecessors": [
+      "f1c033d6361a496c7c9ab0400614cbda2b4e5715",
+      "095a7500c03e1515811578bf0e492fca71ddda48",
+      "c659bae6de5fd1c7bb9689f8d79d1143e6de1892"
+    ],
+    "os": "Ubuntu 24.04",
+    "go": "1.27.4",
+    "goFips140": "off",
+    "moduleMode": "vendor",
+    "gate": "INCOMPLETE"
+  },
+  "evidence": {
+    "capability": {
+      "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+      "run": 47465799352,
+      "attempt": 1,
+      "job": 145502154695,
+      "artifact": null,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47465799352/job/145502154695"
+    },
+    "compatibility": {
+      "revision": "eef1ae357403822466d0e2cb040b1c8168fecf0c",
+      "run": 46183836305,
+      "attempt": 1,
+      "job": 141099191572,
+      "artifact": null,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/46183836305/job/141099191572"
+    },
+    "lifecycle": {
+      "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+      "run": 47465799352,
+      "attempt": 1,
+      "job": 145502154351,
+      "artifact": null,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47465799352/job/145502154351"
+    },
+    "services": {
+      "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+      "run": 47465799352,
+      "attempt": 1,
+      "job": 145502154806,
+      "artifact": 15909481692,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47465799352/job/145502154806",
+      "artifactSHA256": "c3099bd12387e31bf82c6f915b10677f048f90221d54833a086ab6f2ca0b9148"
+    },
+    "pq3": {
+      "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+      "run": 47465799394,
+      "attempt": 1,
+      "job": null,
+      "artifact": 15909837607,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47465799394/attempts/1"
+    },
+    "recovery": {
+      "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+      "run": 47465799352,
+      "attempt": 1,
+      "job": 145502154633,
+      "artifact": null,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47465799352/job/145502154633"
+    },
+    "provisioning": {
+      "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+      "run": 47465799352,
+      "attempt": 1,
+      "job": 145502154922,
+      "artifact": 15908454222,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47465799352/job/145502154922"
+    },
+    "privateData": {
+      "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+      "run": 47465799352,
+      "attempt": 1,
+      "job": 145503290741,
+      "artifact": null,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47465799352/job/145503290741",
+      "result": "FAIL"
+    }
+  },
+  "rows": [
+    {
+      "id": "I01",
+      "claim": "Authenticate managed enrollment, checkpoint, and required trust before protected service.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "internal/pkg/pqtransport/enrollment/enrollment.go",
+          "internal/peer/node/start.go",
+          "orderer/common/server/main.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B1ManagedOrdererRestart",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B1ManagedOrdererRestart$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B3ManagedCCAASAndAdmin",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "capability",
+        "services",
+        "provisioning"
+      ],
+      "level": "native process",
+      "observation": "Managed startup checked authenticated state; unresolved service handoff refused startup.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Reconcile all protected admission and independent listener startup paths."
+    },
+    {
+      "id": "I02",
+      "claim": "Require the genesis capability and reject later weakening and unsupported binaries.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "common/channelconfig/bundle.go",
+          "internal/pkg/pqtransport/activation/activation.go",
+          "orderer/common/multichannel/registrar.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B1OrdererRejectsFabricAuthorizedCapabilityChanges",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B1OrdererRejectsFabricAuthorizedCapabilityChanges$' ./orderer/common/multichannel"
+        }
+      ],
+      "evidence": [
+        "capability",
+        "compatibility"
+      ],
+      "level": "native process and component",
+      "observation": "B.1 source and test evidence cover real capability genesis, forbidden config changes and older binaries.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Extract exact selected compatibility commands and executable hashes."
+    },
+    {
+      "id": "I03",
+      "claim": "Apply strict TLS to the entire listener shared by protected and baseline channels.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "internal/pkg/comm/server.go",
+          "third_party/fabric-chaincode-go/pkg/pqtls/tls.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B2ManagedConcurrentMixedTransportUpdates",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B2ManagedConcurrentMixedTransportUpdates$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B2BaselineListenerRejectsCapabilityChannels",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B2BaselineListenerRejectsCapabilityChannels$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "lifecycle"
+      ],
+      "level": "native process",
+      "observation": "B.2 exercised mixed managed peers and refused capability admission on baseline listeners.",
+      "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
+      "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Check rejection causes and strict baseline success on the same socket."
+    },
+    {
+      "id": "I04",
+      "claim": "Enforce the profile on all required endpoint paths.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "internal/peer/node/start.go",
+          "orderer/common/server/main.go",
+          "internal/pkg/gateway/endpoint.go",
+          "core/deliverservice/deliveryclient.go",
+          "core/chaincode/extcc/extcc_handler.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B2ManagedTopologyTrustRotation",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B2ManagedTopologyTrustRotation$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B3ManagedCCAASAndAdmin",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4ManagedCCAASPublication",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B4ManagedCCAASPublication$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "lifecycle",
+        "services"
+      ],
+      "level": "native process",
+      "observation": "Native peer/orderer traffic, two CCAAS services, administration and operations were observed.",
+      "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
+      "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Correlate a signed transaction with authenticated transport, all three orderer blocks, and both VALID peer observations."
+    },
+    {
+      "id": "I05",
+      "claim": "Prevent retired connections, streams, dials and contexts from continuing protected work.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "core/peer/transport_worker.go",
+          "gossip/comm/conn.go",
+          "internal/pkg/gateway/registry.go",
+          "orderer/common/cluster/connectionsmgr.go",
+          "core/chaincode/extcc/managed.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B2ManagedTopologyTrustRotation",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B2ManagedTopologyTrustRotation$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B3ManagedCCAASAndAdmin",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4ManagedCCAASPublication",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B4ManagedCCAASPublication$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "lifecycle",
+        "services"
+      ],
+      "level": "native process and component",
+      "observation": "B.2 exercised native cache/stream retirement; B.3 observed service stream disconnect during handoff.",
+      "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
+      "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
+      "recovery": "Fresh connections observed in separate predecessor tests.",
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Verify overlapping publication and distinguish active RPC cancellation from socket closure."
+    },
+    {
+      "id": "I06",
+      "claim": "Keep admission fenced after incomplete committed publication until authenticated recovery.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "core/peer/transport_worker.go",
+          "core/peer/transport_publication.go",
+          "internal/peer/node/ccaas_credentials.go",
+          "orderer/common/multichannel/registrar.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B2ManagedTrustPublicationFailure",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B2ManagedTrustPublicationFailure$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B3ManagedCCAASAndAdmin",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4ManagedCCAASPublication",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B4ManagedCCAASPublication$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "lifecycle",
+        "services"
+      ],
+      "level": "native process",
+      "observation": "B.2 failed/retained the fence after a committed update; B.3 refused an unresolved handoff.",
+      "identity": null,
+      "transport": null,
+      "recovery": "Separate B.2 and B.3 recoveries observed.",
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Verify overlapping channel and CCAAS publications through supervised restart."
+    },
+    {
+      "id": "I07",
+      "claim": "Preserve authenticated Raft membership and durable quorum progress during retirement and replay.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "orderer/consensus/etcdraft/chain.go",
+          "orderer/common/cluster/util.go",
+          "orderer/common/multichannel/registrar.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestRetiredConfigProposalRequiresSettledFreshReplay",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestRetiredConfigProposalRequiresSettledFreshReplay$' ./orderer/consensus/etcdraft"
+        },
+        {
+          "name": "TestPQ40B3ManagedCCAASAndAdmin",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "recovery",
+        "lifecycle",
+        "services"
+      ],
+      "level": "native process and component",
+      "observation": "Preserved membership and quorum commits in the admin roll; stale replay predicates covered at component level.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Bind recovery to exact blocks and fresh Raft observations."
+    },
+    {
+      "id": "I08",
+      "claim": "Keep private service keys out of distribution and bind package credentials to deployment.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "core/container/externalbuilder/managed.go",
+          "core/chaincode/extcc/managed.go",
+          "internal/pkg/pqtransport/servicecred/directory_linux.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B3ManagedCCAASAndAdmin",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B3ManagedCCAASClient",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASClient$' ./integration/pq4/feasibility"
+        }
+      ],
+      "evidence": [
+        "services"
+      ],
+      "level": "native process and component",
+      "observation": "Managed install refused credential-bearing metadata; runtime checks verified independent TLS.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Verify exact mismatch/package rejection at the real managed runtime before dispatch."
+    },
+    {
+      "id": "I09",
+      "claim": "Restrict strict admin operations and gate each rolling restart on verified recovery.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "orderer/common/server/main.go",
+          "common/fabhttp/server.go",
+          "internal/osnadmin/httpclient.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B3ManagedCCAASAndAdmin",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "services"
+      ],
+      "level": "native process",
+      "observation": "Native osnadmin list succeeded with pinned leaves; revoked and unlisted leaves refused; next member tested after successful recovery.",
+      "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
+      "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
+      "recovery": "All three managed members rotated and delivered post-restart blocks.",
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Trace the signed service selection and verify failed readiness prevents the next restart."
+    },
+    {
+      "id": "I10",
+      "claim": "Preserve unmanaged baseline Fabric and legacy chaincode compatibility.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "third_party/fabric-chaincode-go/pkg/pqtls/tls_legacy.go",
+          "integration/pq3/pq3.sh"
+        ]
+      },
+      "test": [
+        {
+          "name": "PQ3 isolated acceptance",
+          "command": "bash integration/pq3/pq3.sh"
+        },
+        {
+          "name": "TestLegacyToolchainTLSProfile",
+          "command": "cd third_party/fabric-chaincode-go && GOTOOLCHAIN=go1.25.2 go test -count=1 -v ./shim/internal -run '^TestLegacyToolchainTLSProfile$'"
+        },
+        {
+          "name": "Integration Tests (pvtdata)",
+          "command": "make integration-test INTEGRATION_TEST_SUITE=pvtdata"
+        }
+      ],
+      "evidence": [
+        "pq3",
+        "lifecycle",
+        "privateData"
+      ],
+      "level": "native process and component",
+      "observation": "PQ3 and legacy strict refusal evidence exist; exact-main private-data integration failed.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Resolve exact-head regression without weakening the protected deployment."
+    },
+    {
+      "id": "B4-P01",
+      "claim": "Commit one signed transaction through two independent CCAAS services, Raft and both peer event streams.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "internal/peer/node/start.go",
+          "orderer/common/server/main.go",
+          "internal/pkg/gateway/endpoint.go",
+          "core/deliverservice/deliveryclient.go",
+          "core/chaincode/extcc/extcc_handler.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B3ManagedCCAASAndAdmin",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4ManagedCCAASPublication",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B4ManagedCCAASPublication$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "services",
+        "lifecycle"
+      ],
+      "level": "native process",
+      "observation": "B.3 observed both peers commit CCAAS transactions, including blocks 6–8.",
+      "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
+      "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Identify the same transaction and block on all three orderers."
+    },
+    {
+      "id": "B4-P02",
+      "claim": "Serve baseline and protected channels on the shared strict listener while preserving unmanaged baseline.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "internal/pkg/comm/server.go",
+          "third_party/fabric-chaincode-go/pkg/pqtls/tls.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B2ManagedConcurrentMixedTransportUpdates",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B2ManagedConcurrentMixedTransportUpdates$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "PQ3 isolated acceptance",
+          "command": "bash integration/pq3/pq3.sh"
+        }
+      ],
+      "evidence": [
+        "lifecycle",
+        "pq3"
+      ],
+      "level": "native process",
+      "observation": "Managed mixed-channel and isolated baseline fixtures exist.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Complete shared-address and separate-baseline attribution."
+    },
+    {
+      "id": "B4-P03",
+      "claim": "Complete authorized native osnadmin participation over strict authenticated HTTPS.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "orderer/common/server/main.go",
+          "common/fabhttp/server.go",
+          "internal/osnadmin/httpclient.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B3ManagedCCAASAndAdmin",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "services"
+      ],
+      "level": "native process",
+      "observation": "Native list returned 200 for the expected channel with authenticated client and server leaves.",
+      "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
+      "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Independent disposition pending."
+    },
+    {
+      "id": "B4-P04",
+      "claim": "Admit authorized capability genesis and refuse forbidden changes and older binaries.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "common/channelconfig/bundle.go",
+          "internal/pkg/pqtransport/activation/activation.go",
+          "orderer/common/multichannel/registrar.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B1OrdererRejectsFabricAuthorizedCapabilityChanges",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B1OrdererRejectsFabricAuthorizedCapabilityChanges$' ./orderer/common/multichannel"
+        }
+      ],
+      "evidence": [
+        "capability",
+        "compatibility"
+      ],
+      "level": "native process and component",
+      "observation": "B.1 uses the real capability and independently built older peers and orderers.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Match actual binaries and signed changes to assertions."
+    },
+    {
+      "id": "B4-P05",
+      "claim": "Preserve PQ3, legacy shim, C/D/E and baseline SmartBFT controls.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "third_party/fabric-chaincode-go/pkg/pqtls/tls_legacy.go",
+          "integration/pq3/pq3.sh"
+        ]
+      },
+      "test": [
+        {
+          "name": "PQ3 isolated acceptance",
+          "command": "bash integration/pq3/pq3.sh"
+        },
+        {
+          "name": "TestLegacyToolchainTLSProfile",
+          "command": "cd third_party/fabric-chaincode-go && GOTOOLCHAIN=go1.25.2 go test -count=1 -v ./shim/internal -run '^TestLegacyToolchainTLSProfile$'"
+        },
+        {
+          "name": "Integration Tests (pvtdata)",
+          "command": "make integration-test INTEGRATION_TEST_SUITE=pvtdata"
+        }
+      ],
+      "evidence": [
+        "pq3",
+        "lifecycle",
+        "recovery",
+        "provisioning",
+        "privateData"
+      ],
+      "level": "native process and component",
+      "observation": "Merged PQ3 passed; B.2 ran baseline SmartBFT consensus and peer delivery; private-data failed.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Complete full exact-head regression and C/D/E job ledger."
+    },
+    {
+      "id": "B4-N01",
+      "claim": "Retire old peer and orderer connections across an authorized live trust change.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "core/peer/transport_worker.go",
+          "gossip/comm/conn.go",
+          "internal/pkg/gateway/registry.go",
+          "orderer/common/cluster/connectionsmgr.go",
+          "core/chaincode/extcc/managed.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B2ManagedTopologyTrustRotation",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B2ManagedTopologyTrustRotation$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "lifecycle"
+      ],
+      "level": "native process",
+      "observation": "B.2 identifies old and replacement sockets during a protected traffic run.",
+      "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
+      "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Attribute termination, fresh dispatch and trust to the relevant roles."
+    },
+    {
+      "id": "B4-N02",
+      "claim": "Serialize a local CCAAS credential transition with authenticated channel transport publication.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "core/peer/transport_worker.go",
+          "core/peer/transport_publication.go",
+          "internal/peer/node/ccaas_credentials.go",
+          "orderer/common/multichannel/registrar.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B3ManagedCCAASAndAdmin",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4ManagedCCAASPublication",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B4ManagedCCAASPublication$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "services",
+        "lifecycle"
+      ],
+      "level": "native process",
+      "observation": "Predecessor fixtures perform their respective transitions separately.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Require native overlapping publication, no premature service and authenticated replacement."
+    },
+    {
+      "id": "B4-N03",
+      "claim": "Refuse incompatible transport and unauthorized operations on the mixed listener.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "internal/pkg/comm/server.go",
+          "third_party/fabric-chaincode-go/pkg/pqtls/tls.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B2ManagedThreeOrderers",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B2ManagedThreeOrderers$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B2ManagedConcurrentMixedTransportUpdates",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B2ManagedConcurrentMixedTransportUpdates$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B1OrdererRejectsFabricAuthorizedCapabilityChanges",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B1OrdererRejectsFabricAuthorizedCapabilityChanges$' ./orderer/common/multichannel"
+        }
+      ],
+      "evidence": [
+        "lifecycle",
+        "capability"
+      ],
+      "level": "native process and component",
+      "observation": "Native TLS negative cases and mixed-listener/authorization controls exist.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Correlate lower TLS, absent identity and application refusal to the appropriate boundary."
+    },
+    {
+      "id": "B4-N04",
+      "claim": "Refuse independently authenticated conflicting state and preserve durable ledger.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "common/channelconfig/bundle.go",
+          "internal/pkg/pqtransport/activation/activation.go",
+          "orderer/common/multichannel/registrar.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B1ManagedOrdererRestart",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B1ManagedOrdererRestart$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "capability",
+        "provisioning"
+      ],
+      "level": "native process",
+      "observation": "B.1/B.2 reviewed managed conflicting policy and recovery evidence.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Confirm exact native peer/orderer test names, durable observations and revision."
+    },
+    {
+      "id": "B4-N05",
+      "claim": "Retire existing protected operations across credential revocation.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "core/peer/transport_worker.go",
+          "gossip/comm/conn.go",
+          "internal/pkg/gateway/registry.go",
+          "orderer/common/cluster/connectionsmgr.go",
+          "core/chaincode/extcc/managed.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B2ManagedTopologyTrustRotation",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B2ManagedTopologyTrustRotation$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B3ManagedCCAASAndAdmin",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4ManagedCCAASPublication",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B4ManagedCCAASPublication$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "lifecycle",
+        "services"
+      ],
+      "level": "native process and component",
+      "observation": "Existing Deliver/gossip/Raft traces and native CCAAS socket retirement support subsets.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Separate active operation cancellation from cached socket replacement for Gateway and CCAAS."
+    },
+    {
+      "id": "B4-N06",
+      "claim": "Refuse missing TLS, incompatible endpoint/package binding, and packaged keys.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "core/container/externalbuilder/managed.go",
+          "core/chaincode/extcc/managed.go",
+          "internal/pkg/pqtransport/servicecred/directory_linux.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B3ManagedCCAASAndAdmin",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B3ManagedCCAASClient",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASClient$' ./integration/pq4/feasibility"
+        }
+      ],
+      "evidence": [
+        "services"
+      ],
+      "level": "native process and component",
+      "observation": "Process metadata cases rejected missing TLS and credential fields; component runtime exercises TLS.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Cover wrong package and semantically different endpoint before protected execution."
+    },
+    {
+      "id": "B4-N07",
+      "claim": "Refuse revoked, unlisted, missing and weak admin client identities before dispatch.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "orderer/common/server/main.go",
+          "common/fabhttp/server.go",
+          "internal/osnadmin/httpclient.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B3ManagedCCAASAndAdmin",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "services"
+      ],
+      "level": "native process and component",
+      "observation": "Native admin tests observed TLS rejection of revoked/unlisted and classical-only clients.",
+      "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
+      "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Verify missing-admin-certificate refusal and authorization across the listener."
+    },
+    {
+      "id": "B4-N08",
+      "claim": "Retain admission fence after interrupted committed publication.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "core/peer/transport_worker.go",
+          "core/peer/transport_publication.go",
+          "internal/peer/node/ccaas_credentials.go",
+          "orderer/common/multichannel/registrar.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B2ManagedTrustPublicationFailure",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B2ManagedTrustPublicationFailure$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4ManagedCCAASPublication",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B4ManagedCCAASPublication$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "lifecycle"
+      ],
+      "level": "native process",
+      "observation": "B.2 injected a failure after commitment and required authenticated restart.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Exercise the overlapping service handoff and channel transition before approval."
+    },
+    {
+      "id": "B4-N09",
+      "claim": "Refuse unsafe startup with missing proof or unresolved service credential handoff.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "internal/pkg/pqtransport/enrollment/enrollment.go",
+          "internal/peer/node/start.go",
+          "orderer/common/server/main.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B1ManagedOrdererRestart",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B1ManagedOrdererRestart$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B3ManagedCCAASAndAdmin",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "capability",
+        "services"
+      ],
+      "level": "native process",
+      "observation": "B.3 rejected missing manifest and unresolved handoff before healthy recovery.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Verify mismatched service credentials fail before protected readiness."
+    },
+    {
+      "id": "B4-N10",
+      "claim": "Refuse strict fallback with unsupported runtimes.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "third_party/fabric-chaincode-go/pkg/pqtls/tls_legacy.go",
+          "integration/pq3/pq3.sh"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestLegacyToolchainTLSProfile",
+          "command": "cd third_party/fabric-chaincode-go && GOTOOLCHAIN=go1.25.2 go test -count=1 -v ./shim/internal -run '^TestLegacyToolchainTLSProfile$'"
+        },
+        {
+          "name": "TestPQ40B3ManagedCCAASClient",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASClient$' ./integration/pq4/feasibility"
+        }
+      ],
+      "evidence": [
+        "lifecycle",
+        "services",
+        "compatibility"
+      ],
+      "level": "native process and component",
+      "observation": "Go 1.25.2 shim rejects strict startup; older Fabric binaries reject the actual capability.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Bind native client and shim evidence to exact command and reason."
+    },
+    {
+      "id": "B4-R01",
+      "claim": "Recover the peer after interrupted publication with durable ledger and authenticated state.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "core/peer/transport_worker.go",
+          "core/peer/transport_publication.go",
+          "internal/peer/node/ccaas_credentials.go",
+          "orderer/common/multichannel/registrar.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B2ManagedTrustPublicationFailure",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B2ManagedTrustPublicationFailure$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B3ManagedCCAASAndAdmin",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4ManagedCCAASPublication",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B4ManagedCCAASPublication$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "lifecycle",
+        "services"
+      ],
+      "level": "native process",
+      "observation": "B.2 authenticated restart and B.3 asset recovery provide separate controls.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Verify exact new channel config and prior asset through the overlapping recovery."
+    },
+    {
+      "id": "B4-R02",
+      "claim": "Restart an orderer during an authorized transition and recover quorum and membership.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "orderer/consensus/etcdraft/chain.go",
+          "orderer/common/cluster/util.go",
+          "orderer/common/multichannel/registrar.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestRetiredConfigProposalRequiresSettledFreshReplay",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestRetiredConfigProposalRequiresSettledFreshReplay$' ./orderer/consensus/etcdraft"
+        },
+        {
+          "name": "TestPQ40B3ManagedCCAASAndAdmin",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "lifecycle",
+        "recovery",
+        "services"
+      ],
+      "level": "native process and component",
+      "observation": "Existing lead rotation and Raft replay plus B.3 rolling restart evidence.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Match replay to the active transport transition, readiness and exact blocks."
+    },
+    {
+      "id": "B4-R03",
+      "claim": "Recover interrupted CCAAS handoff only on the authenticated replacement.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "core/peer/transport_worker.go",
+          "core/peer/transport_publication.go",
+          "internal/peer/node/ccaas_credentials.go",
+          "orderer/common/multichannel/registrar.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B3ManagedCCAASAndAdmin",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4ManagedCCAASPublication",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B4ManagedCCAASPublication$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "services"
+      ],
+      "level": "native process",
+      "observation": "B.3 observed cryptographic rejection of the stale service and a fresh committed transaction after restart.",
+      "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
+      "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Correlate replacement identity and continued admission fencing with the channel transition."
+    },
+    {
+      "id": "B4-R04",
+      "claim": "Rotate all three admin members sequentially with quorum and stop on failed readiness.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "orderer/common/server/main.go",
+          "common/fabhttp/server.go",
+          "internal/osnadmin/httpclient.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B3ManagedCCAASAndAdmin",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "services"
+      ],
+      "level": "native process",
+      "observation": "Existing B.3 roll observed old socket retirement and blocks 9–14 during and after restart.",
+      "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
+      "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "A durable supervisor stop decision at a failed readiness check remains unproved."
+    },
+    {
+      "id": "B4-R05",
+      "claim": "Keep baseline and protected recovery isolated on managed shared transports.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "core/peer/transport_worker.go",
+          "core/peer/transport_publication.go",
+          "internal/peer/node/ccaas_credentials.go",
+          "orderer/common/multichannel/registrar.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestPQ40B2ManagedConcurrentMixedTransportUpdates",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B2ManagedConcurrentMixedTransportUpdates$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "lifecycle"
+      ],
+      "level": "native process",
+      "observation": "B.2 exercised overlapping baseline/protected updates on the same managed peers.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Correlate exact committed configs, serialized publication and restored service."
+    },
+    {
+      "id": "B4-R06",
+      "claim": "Prevent stale replay or canceled proposals from fabricating Raft progress or readiness.",
+      "source": {
+        "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+        "paths": [
+          "orderer/consensus/etcdraft/chain.go",
+          "orderer/common/cluster/util.go",
+          "orderer/common/multichannel/registrar.go"
+        ]
+      },
+      "test": [
+        {
+          "name": "TestRetiredConfigProposalRequiresSettledFreshReplay",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestRetiredConfigProposalRequiresSettledFreshReplay$' ./orderer/consensus/etcdraft"
+        },
+        {
+          "name": "TestPQ40B2ManagedConcurrentMixedTransportUpdates",
+          "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B2ManagedConcurrentMixedTransportUpdates$' ./cmd/pq-launcher"
+        }
+      ],
+      "evidence": [
+        "lifecycle",
+        "recovery"
+      ],
+      "level": "component and native process",
+      "observation": "B.2 explicitly tests stale epoch, unapplied log and pending membership; native fixtures check exact committed updates.",
+      "identity": null,
+      "transport": null,
+      "recovery": null,
+      "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Confirm actual fresh quorum/readiness signals and preserve prior failed attempts."
+    }
+  ]
+}

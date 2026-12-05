@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
 	"github.com/hyperledger/fabric-lib-go/common/metrics/disabled"
 	cb "github.com/hyperledger/fabric-protos-go-apiv2/common"
 	mb "github.com/hyperledger/fabric-protos-go-apiv2/msp"
@@ -71,6 +72,7 @@ const (
 	managedPeerLeafRotation
 	managedPeerDockerChaincode
 	managedPeerCCAAS
+	managedPeerCCAASPublication
 )
 
 func TestPQ40B2ManagedSeparateRaftListener(t *testing.T) {
@@ -135,6 +137,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 	if binary == "" {
 		t.Skip("set PQ40E_MANAGED_ORDERER to the built orderer")
 	}
+	withCCAAS := peerMode == managedPeerCCAAS || peerMode == managedPeerCCAASPublication
 	fixture := testfixture.New(t)
 	ca, err := tlsgen.NewMLDSA65CA()
 	require.NoError(t, err)
@@ -334,7 +337,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		keyFile := write(node.root, "tls.key", node.pair.Key)
 		caFile := write(node.root, "ca.crt", ca.CertBytes())
 		var serviceCredentials string
-		if peerMode == managedPeerCCAAS {
+		if withCCAAS {
 			node.b3Admin = newB3AdminCredentials(t)
 			serviceCredentials = node.b3Admin.dir
 		}
@@ -353,7 +356,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			"ORDERER_OPERATIONS_TLS_CERTIFICATE="+certFile, "ORDERER_OPERATIONS_TLS_PRIVATEKEY="+keyFile,
 			"ORDERER_OPERATIONS_TLS_CLIENTAUTHREQUIRED=true", "ORDERER_OPERATIONS_TLS_CLIENTROOTCAS="+caFile,
 			"ORDERER_CONSENSUS_WALDIR="+filepath.Join(node.ledger, "wal"), "ORDERER_CONSENSUS_SNAPDIR="+filepath.Join(node.ledger, "snap"))
-		if peerMode == managedPeerCCAAS {
+		if withCCAAS {
 			node.env = append(node.env, "FABRIC_LOGGING_SPEC=comm.tls=debug:orderer.common.server=debug:orderer.common.cluster.step=debug:orderer.common.cluster.puller=debug:info")
 		}
 		if separateClusterListener {
@@ -376,7 +379,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		node.done = make(chan error, 1)
 		go func(cmd *exec.Cmd, done chan error) { done <- cmd.Wait() }(node.cmd, node.done)
 	}
-	if peerMode == managedPeerCCAAS {
+	if withCCAAS {
 		ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPQ40EManagedOrdererRestart$")
 		cmd.Env = append(os.Environ(), nodes[0].env...)
@@ -702,16 +705,72 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 	}
 
 	if len(peers) != 0 {
-		if peerMode == managedPeerCCAAS {
+		if withCCAAS {
 			liveLogs := make(map[int]string, len(nodes))
 			for i, member := range nodes {
 				liveLogs[i+1] = member.log.Name()
 			}
 			submitter := b3WaitRaftLeader(t, liveLogs) - 1
 			var retiringRaftAddress string
+			var checkPublication func(uint64) *cb.Config
+			var confirmTransaction func(uint64, string, *cb.Envelope)
+			ordererTLS := func(member *managedNode) *tls.Config {
+				if peerMode != managedPeerCCAASPublication {
+					return clientTLS
+				}
+				config := clientTLS.Clone()
+				fingerprint := sha256.Sum256(mustManagedKeyPair(t, member.pair).Certificate[0])
+				config.VerifyConnection = func(state tls.ConnectionState) error {
+					if len(state.VerifiedChains) == 0 || sha256.Sum256(state.VerifiedChains[0][0].Raw) != fingerprint {
+						return errors.New("unexpected orderer TLS identity")
+					}
+					return nil
+				}
+				strict, err := pqtls.ClientConfig(config)
+				require.NoError(t, err)
+				return strict
+			}
+			if peerMode == managedPeerCCAASPublication {
+				checkPublication = func(number uint64) *cb.Config {
+					broadcastCommitted(rotationUpdate, number)
+					config := rotationUpdate.GetConfig()
+					for _, block := range checkBlock(number, config.GetSequence()) {
+						require.True(t, proto.Equal(config, testfixture.Config(t, block)))
+					}
+					peers[1].waitForConfig(t, testfixture.ChannelID, config.GetSequence())
+					submitter = b3WaitRaftLeader(t, liveLogs) - 1
+					return config
+				}
+				confirmTransaction = func(number uint64, txID string, tx *cb.Envelope) {
+					var committedHash []byte
+					for _, member := range nodes {
+						address := "127.0.0.1:" + member.port
+						conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(credentials.NewTLS(ordererTLS(member))))
+						require.NoError(t, err)
+						t.Cleanup(func() { _ = conn.Close() })
+						stream, block := managedDeliver(t, ab.NewAtomicBroadcastClient(conn), fixture, testfixture.ChannelID, number, clientHash[:])
+						require.NoError(t, stream.CloseSend())
+						require.NoError(t, conn.Close())
+						require.True(t, slices.ContainsFunc(block.GetData().GetData(), func(data []byte) bool {
+							envelope, err := protoutil.GetEnvelopeFromBlock(data)
+							return err == nil && proto.Equal(envelope, tx)
+						}), "orderer %s block %d does not contain transaction %s", address, number, txID)
+						hash := protoutil.BlockHeaderHash(block.GetHeader())
+						if committedHash == nil {
+							committedHash = hash
+						}
+						require.Equal(t, committedHash, hash)
+						t.Logf("B4-P01 orderer=%s client_leaf=%x server_leaf=%s block=%d block_hash=%x tx=%s",
+							address, clientHash, b3Leaf(t, member.pair), number, hash, txID)
+					}
+				}
+			}
 			invoke := exerciseB3CCAAS(t, peerBinary, fixture, peers, genesis, ca, transitions, func(tx *cb.Envelope) {
-				b3Broadcast(t, "127.0.0.1:"+nodes[submitter].port, retiringRaftAddress, clientTLS, tx)
-			}, port)
+				b3Broadcast(t, "127.0.0.1:"+nodes[submitter].port, retiringRaftAddress, ordererTLS(nodes[submitter]), tx)
+			}, port, checkPublication, confirmTransaction)
+			if peerMode == managedPeerCCAASPublication {
+				return
+			}
 			for _, node := range nodes {
 				b3VerifyOperations(t, "127.0.0.1:"+node.operations, clientTLS)
 			}

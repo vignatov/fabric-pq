@@ -1,0 +1,40 @@
+# PQ4.0B.4 acceptance
+
+**Overall bounded development gate: INCOMPLETE.** This report records the B.4 assessment at the frozen implementation and the evidence still needed for the independent decision.
+
+| Category | Decision | Evidence and open work |
+| --- | --- | --- |
+| Capability and downgrade enforcement | INCOMPLETE | B.1 verifies actual capability and unsupported-binary refusal. Complete the independent exact-revision evidence reconciliation. |
+| Peer/orderer strict transport | INCOMPLETE | Merged B.2 native lifecycle passed. Complete same-transaction endpoint and all-orderer block attribution. |
+| CCAAS and administration | INCOMPLETE | Merged B.3 native CCAAS and admin passed, including the three-member roll. Package mismatch and supervisor evidence are open. |
+| Revocation and generation retirement | INCOMPLETE | B.2 and B.3 separately observed retirement. Verify the shared-worker interaction and in-flight operation outcomes. |
+| Authenticated recovery and Raft safety | INCOMPLETE | Native recovery and replay evidence exist. Verify the combined failed publication and recovery outcome. |
+| Baseline compatibility | INCOMPLETE | Merged PQ3 passed. The exact-merge private-data integration timed out during retrieval after a peer joined with new certificates. |
+| Overall bounded PQ4.0B security gate | INCOMPLETE | Mandatory proof and independent disposition are pending. |
+
+## Frozen implementation and observed evidence
+
+The first-parent history on main is B.3 `c659bae6de5fd1c7bb9689f8d79d1143e6de1892`, B.2 `095a7500c03e1515811578bf0e492fca71ddda48`, B.1 `f1c033d6361a496c7c9ab0400614cbda2b4e5715`, with intervening development evidence. B.1/B.2 merge trees match their reviewed heads. B.3 merge tree `bc626c28e1725a761f2f77d2f33fa1d1bff9cbc1` matches PR head `212570ef87864fd6423357bbbb02c409278a933b`. The diff from reviewed `e4e97514d9fc407e58015015f43e8e41726cf208` to the merge changes only the historical gate report and B.3 acceptance document. [Merged source](https://github.com/vignatov/fabric-pq/commit/c659bae6de5fd1c7bb9689f8d79d1143e6de1892)
+
+- B.1 established authenticated capability admission and older-binary refusal against the actual genesis. Preserve the authenticated launch boundary for legacy enrolled channels. [B.1 assessment](https://github.com/vignatov/fabric-pq/pull/18#issuecomment-7256454824)
+- The merged B.2 job records native peer/orderer transport, trust rotation, process and component recovery, and baseline SmartBFT transport and delivery. [B.2 merged job](https://github.com/vignatov/fabric-pq/actions/runs/47465799352/job/145502154351)
+- The merged B.3 job records an actual process PASS, Bash `-o pipefail`, and strict CCAAS transactions. The admin roll advanced through all three members and observed commits at blocks 9–14. The evidence artifact records executable SHA-256 values, service identities and handshake data. [B.3 merged job](https://github.com/vignatov/fabric-pq/actions/runs/47465799352/job/145502154806) · [B.3 merged artifact](https://github.com/vignatov/fabric-pq/actions/runs/47465799352/artifacts/15909481692)
+- Exact-merge PQ3 isolated acceptance passed. The private-data job failed on the same revision. A passing dedicated job supplies only its own evidence. [PQ3](https://github.com/vignatov/fabric-pq/actions/runs/47465799394/attempts/1) · [Private-data attempt](https://github.com/vignatov/fabric-pq/actions/runs/47465799352/job/145503290741)
+
+## Reconciliation of the historical gate
+
+| Historical findings | Current evidence and limit |
+| --- | --- |
+| Missing bootstrap policy, invalid signature, conflicting checkpoint or node/network, and inconsistent capability (negative 1–4, 9) | C/D/E and B.1 supply managed enrollment, native admission and restart evidence. Recheck I01 and B4-N04/N09 on the frozen source and actual deployment. |
+| Actual capability/local agreement/join, Fabric-authorized weakening, and older-binary refusal (negative 10–11) | B.1 resolves the earlier capability implementation and binary provenance gaps in its bounded scope. |
+| Clone/restart downgrade, native listener and outbound constructors, and shared-listener coverage (negative 13–14) | B.2 resolves the earlier peer/orderer lifecycle and native transport gaps for the exercised paths. B.4 tracks combined service publication and full endpoint attribution separately. |
+| Strict CCAAS, strict admin and private key distribution (negative 12) | B.3 supplies native service and admin evidence plus package validation. B.4 tracks package/endpoint mismatch and supervisor interaction separately. |
+| Peer snapshot provenance | The separate [PQ4.0E development decision](pq4.0e-development-decision.md) accepts the controlled provisioning boundary. This evidence applies to bounded provenance. |
+| Baseline Raft rollback characterization | The historical panic remains a historical observation. Complete trusted-host rollback is outside the claim. B4-R06 separately requires authenticated fresh replay and checks for incorrect readiness. |
+| Full CI and independent review | Open. Prior masked, skipped, canceled and failed attempts retain their original status. |
+
+## Claim and limits
+
+The required profile is `pactway-pq-tls-v1`: TLS 1.3, X25519MLKEM768, verified ML-DSA-65 leaves, required mutual TLS, ordinary X.509 path, hostname, validity and usage checks, and refusal of resumption or weaker profiles. Trusted Linux service management, credential storage and enrollment provisioning are in scope.
+
+The decision excludes privileged-host compromise, complete trusted-host rollback, universal protection against competing unmanaged startup without enrollment evidence, quantum-resistant CA or intermediate signatures, protected SmartBFT activation, arbitrary external clients or SDKs, and production certification. Acceptance of B.1–B.3 stays bounded to their documented reviews. PQ4.1 remains unauthorized.

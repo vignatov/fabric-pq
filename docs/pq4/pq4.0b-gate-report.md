@@ -424,3 +424,8 @@ The predecessor merged at `095a7500c03e1515811578bf0e492fca71ddda48`. [PR #20](h
 The review of `e4e97514d9fc407e58015015f43e8e41726cf208` supports B.3 development acceptance under the managed deployment assumptions. The acceptance report records the deployed CCAAS and admin results and the component evidence for individual handshake failures. [PR #21 review](https://github.com/vignatov/fabric-pq/pull/21#issuecomment-7426491460) [B.3 architecture](pq4.0b3-architecture.md) [B.3 acceptance report](pq4.0b3-acceptance.md)
 
 PQ4.0B remains **INCOMPLETE** pending separate final cross-milestone acceptance. PQ4.1 remains unauthorized.
+
+
+## Current PQ4.0B.4 assessment
+
+The [B.4 acceptance report](pq4.0b4-acceptance.md) reconciles these historical findings against the frozen integrated implementation. The [B.4 matrix](pq4.0b4-evidence-matrix.json) tracks the current evidence and independent disposition.
