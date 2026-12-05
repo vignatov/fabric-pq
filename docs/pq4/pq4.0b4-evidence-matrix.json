@@ -128,6 +128,141 @@
       "artifact": null,
       "url": "https://github.com/vignatov/fabric-pq/actions/runs/47465799352/job/145513513735",
       "result": "PASS"
+    },
+    "reviewNativeB4": {
+      "revision": "f88a20349e758deb0fae5704a2ae92578ed1774b",
+      "run": 47470709039,
+      "attempt": 1,
+      "job": 145518355762,
+      "artifact": 15911772224,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47470709039/job/145518355762",
+      "artifactSHA256": "aeb3e9235e74d37c3785d548d764439f6b762fde9ca45d77ff334afe6cacbea4",
+      "result": "PASS",
+      "executableSHA256": {
+        "peer": "3fe11df0fcab5942d3a481d421441f067e3ff7b5da99cc4a9718f49619d137af",
+        "orderer": "44b3f933eb62d105a1fe0f0ac868d310cc44ff80cdd91f65253da7fbcd9c0751",
+        "osnadmin": "929109eedd1e191a367690ae67276a4383b701f0048ad911d7c4f445ee117bd3",
+        "ccaas": "7113f97021b25aa124916171bd325efcbdf1b6535a53de160332827694323da4",
+        "builder/bin/build": "2b2bfbd6d32428ad551b194f0d3178425a04dbaf66e33533c708f478cd3d6692",
+        "builder/bin/detect": "0060e9110f2da2d18b0c27e94bb4687821b0c8a3601b3b73e99c614e00dd9403",
+        "builder/bin/release": "3baf82fa707233d1d8826fae1fcfd18abe30da0c17bada8c7e709122b49b548e"
+      },
+      "processExit": 0,
+      "tree": "1856cbedb7b96318d1ce46a0c90da4134624c8af"
+    },
+    "reviewServices": {
+      "revision": "f88a20349e758deb0fae5704a2ae92578ed1774b",
+      "run": 47470709039,
+      "attempt": 1,
+      "job": 145518355715,
+      "artifact": 15912031671,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47470709039/job/145518355715",
+      "artifactSHA256": "c4bb3334914bbb6cfbec76753caabbaad46ada8b70e9b880b4eba2a40e6ee360",
+      "result": "PASS"
+    },
+    "reviewPQ3": {
+      "revision": "f88a20349e758deb0fae5704a2ae92578ed1774b",
+      "run": 47470708941,
+      "attempt": 1,
+      "job": 145518355391,
+      "artifact": 15912171790,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47470708941/job/145518355391",
+      "artifactSHA256": "325db06395a82b7805d40a70d3133404aed770df450928cb7ff34672b57812d5",
+      "result": "PASS"
+    },
+    "reviewLifecycle": {
+      "revision": "f88a20349e758deb0fae5704a2ae92578ed1774b",
+      "run": 47470709039,
+      "attempt": 1,
+      "job": 145518355766,
+      "artifact": null,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47470709039/job/145518355766",
+      "result": "PASS"
+    },
+    "reviewCapability": {
+      "revision": "f88a20349e758deb0fae5704a2ae92578ed1774b",
+      "run": 47470709039,
+      "attempt": 1,
+      "job": 145518355811,
+      "artifact": null,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47470709039/job/145518355811",
+      "result": "PASS"
+    },
+    "reviewPrivateData": {
+      "revision": "f88a20349e758deb0fae5704a2ae92578ed1774b",
+      "run": 47470709039,
+      "attempt": 1,
+      "job": 145519394924,
+      "artifact": null,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47470709039/job/145519394924",
+      "result": "PASS",
+      "specsPassed": 14,
+      "specsTotal": 14
+    },
+    "reviewVerifyBuild": {
+      "revision": "f88a20349e758deb0fae5704a2ae92578ed1774b",
+      "tree": "1856cbedb7b96318d1ce46a0c90da4134624c8af",
+      "run": 47470709039,
+      "attempt": 1,
+      "event": "push",
+      "job": null,
+      "artifact": null,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47470709039/attempts/1",
+      "result": "PASS",
+      "jobsPassed": 23,
+      "jobsTotal": 23,
+      "jobIds": {
+        "Basic Checks": 145518355573,
+        "Integration Tests (discovery gossip devmode pluggable)": 145519394857,
+        "Integration Tests (gateway idemix pkcs11 configtx configtxlator)": 145519394877,
+        "Integration Tests (ledger)": 145519394850,
+        "Integration Tests (lifecycle)": 145519394905,
+        "Integration Tests (pvtdata)": 145519394924,
+        "Integration Tests (pvtdatapurge e2e)": 145519394902,
+        "Integration Tests (raft)": 145519394880,
+        "Integration Tests (sbe nwo msp)": 145519394845,
+        "Integration Tests (smartbft)": 145519394886,
+        "PQ4.0 Feasibility": 145518355816,
+        "PQ4.0B Component Checks (gate incomplete)": 145518355844,
+        "PQ4.0B.1 Capability Checks (gate incomplete)": 145518355811,
+        "PQ4.0B.2 Transport Lifecycle (gate incomplete)": 145518355766,
+        "PQ4.0B.3 CCAAS and Admin Transport (gate incomplete)": 145518355715,
+        "PQ4.0B.4 Cross-Milestone Validation (gate incomplete)": 145518355762,
+        "PQ4.0C Activation Proof": 145518355738,
+        "PQ4.0D Raft Quarantine and Replay": 145518355741,
+        "PQ4.0E Bootstrap and Admission (incomplete)": 145518355804,
+        "PQ4.0E.1 Fabric Provenance and Join Approval": 145518355841,
+        "PQ4.0E.2 Trusted Snapshot Evidence": 145518355883,
+        "PQ4.0E.3 Independent Provisioning Boundary": 145518355809,
+        "Unit Tests": 145519394723
+      }
+    },
+    "reviewPrVerifyBuild": {
+      "revision": "ff5544ba7385cdca872e18ef840daa2fa1bd24e2",
+      "triggerRevision": "f88a20349e758deb0fae5704a2ae92578ed1774b",
+      "tree": "1856cbedb7b96318d1ce46a0c90da4134624c8af",
+      "run": 47470714842,
+      "attempt": 1,
+      "event": "pull_request",
+      "job": null,
+      "artifact": null,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47470714842/attempts/1",
+      "result": "PASS",
+      "jobsPassed": 23,
+      "jobsTotal": 23
+    },
+    "reviewPrPQ3": {
+      "triggerRevision": "f88a20349e758deb0fae5704a2ae92578ed1774b",
+      "run": 47470714928,
+      "attempt": 1,
+      "event": "pull_request",
+      "job": null,
+      "artifact": 15911802787,
+      "artifactSHA256": "00412b03d3fd93d1cb774ad2602774fe7969b3390193d4148960b675896e5701",
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47470714928/attempts/1",
+      "result": "PASS",
+      "jobsPassed": 1,
+      "jobsTotal": 1
     }
   },
   "rows": [
@@ -155,7 +290,9 @@
       "evidence": [
         "capability",
         "services",
-        "provisioning"
+        "provisioning",
+        "reviewCapability",
+        "reviewServices"
       ],
       "level": "native process",
       "observation": "Managed startup checked authenticated state; unresolved service handoff refused startup.",
@@ -188,7 +325,9 @@
       ],
       "evidence": [
         "capability",
-        "compatibility"
+        "compatibility",
+        "reviewCapability",
+        "reviewPQ3"
       ],
       "level": "native process and component",
       "observation": "B.1 source and test evidence cover real capability genesis, forbidden config changes and older binaries.",
@@ -223,7 +362,8 @@
         }
       ],
       "evidence": [
-        "lifecycle"
+        "lifecycle",
+        "reviewLifecycle"
       ],
       "level": "native process",
       "observation": "B.2 exercised mixed managed peers and refused capability admission on baseline listeners.",
@@ -267,7 +407,9 @@
       "evidence": [
         "lifecycle",
         "services",
-        "nativeB4"
+        "nativeB4",
+        "reviewNativeB4",
+        "reviewLifecycle"
       ],
       "level": "native process",
       "observation": "Both peers verified CCAAS transactions in blocks 6, 7 and 9; all three orderers served matching exact envelopes and block headers.",
@@ -311,7 +453,9 @@
       "evidence": [
         "lifecycle",
         "services",
-        "nativeB4"
+        "nativeB4",
+        "reviewNativeB4",
+        "reviewLifecycle"
       ],
       "level": "native process and component",
       "observation": "B.2 covered native retirement and the B.4 run retired held Deliver and CCAAS streams during the handoff.",
@@ -354,7 +498,8 @@
       "evidence": [
         "lifecycle",
         "services",
-        "nativeB4"
+        "nativeB4",
+        "reviewNativeB4"
       ],
       "level": "native process",
       "observation": "B.4 kept the affected listener fenced through failed CCAAS publication during a committed network trust change. Authenticated restart recovered the exact configuration and prior asset.",
@@ -392,7 +537,9 @@
       "evidence": [
         "recovery",
         "lifecycle",
-        "services"
+        "services",
+        "reviewLifecycle",
+        "reviewServices"
       ],
       "level": "native process and component",
       "observation": "Preserved membership and quorum commits in the admin roll; stale replay predicates covered at component level.",
@@ -428,10 +575,11 @@
         }
       ],
       "evidence": [
-        "services"
+        "services",
+        "reviewServices"
       ],
       "level": "native process and component",
-      "observation": "Managed install refused credential-bearing metadata; runtime checks verified independent TLS.",
+      "observation": "Managed installation refused credential-bearing metadata. On the review revision the Linux feasibility package passed, including runtime component checks for an unprovisioned package and a conflicting endpoint before registration.",
       "identity": null,
       "transport": null,
       "recovery": null,
@@ -440,7 +588,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Verify exact mismatch/package rejection at the real managed runtime before dispatch."
+      "pending": "Independently assess package-to-endpoint binding at the deployed managed lifecycle boundary."
     },
     {
       "id": "I09",
@@ -460,7 +608,8 @@
         }
       ],
       "evidence": [
-        "services"
+        "services",
+        "reviewServices"
       ],
       "level": "native process",
       "observation": "Native osnadmin list succeeded with pinned leaves; revoked and unlisted leaves refused; next member tested after successful recovery.",
@@ -502,10 +651,15 @@
         "pq3",
         "lifecycle",
         "privateData",
-        "privateDataRetry"
+        "privateDataRetry",
+        "reviewPQ3",
+        "reviewPrivateData",
+        "reviewVerifyBuild",
+        "reviewPrVerifyBuild",
+        "reviewPrPQ3"
       ],
       "level": "native process and component",
-      "observation": "PQ3 and legacy strict refusal evidence exist; exact-main private-data integration failed. The same frozen revision passed all 14 private-data specs in attempt 2.",
+      "observation": "PQ3 and legacy strict refusal evidence exist; exact-main private-data integration failed. The same frozen revision passed all 14 private-data specs in attempt 2. The exact review push revision also passed all 14 private-data specs.",
       "identity": null,
       "transport": null,
       "recovery": null,
@@ -514,7 +668,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Resolve exact-head regression without weakening the protected deployment."
+      "pending": "Independently reconcile baseline compatibility evidence, preserving the failed frozen-merge attempt."
     },
     {
       "id": "B4-P01",
@@ -544,10 +698,11 @@
         "lifecycle",
         "nativeB4",
         "nativeB4First",
-        "nativeB4Second"
+        "nativeB4Second",
+        "reviewNativeB4"
       ],
       "level": "native process",
-      "observation": "The native run verified both peer and CCAAS transport identities, matched transaction 604f75f65ba6d3f7e7bb38d323cfda0662c6eb27989f8f080aa80350a372fd35 in block 6 on all three orderers, and observed both peers report VALID.",
+      "observation": "On the review revision, both peers reported VALID for transaction 10c2af4f9b814dc97b7281508ca26bb1792cbde01b2625d88caebabbf61cf80c in block 6. All three orderers returned the same signed envelope and matching block header.",
       "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
       "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
       "recovery": null,
@@ -580,7 +735,9 @@
       ],
       "evidence": [
         "lifecycle",
-        "pq3"
+        "pq3",
+        "reviewLifecycle",
+        "reviewPQ3"
       ],
       "level": "native process",
       "observation": "Managed mixed-channel and isolated baseline fixtures exist.",
@@ -612,7 +769,8 @@
         }
       ],
       "evidence": [
-        "services"
+        "services",
+        "reviewServices"
       ],
       "level": "native process",
       "observation": "Native list returned 200 for the expected channel with authenticated client and server leaves.",
@@ -645,7 +803,9 @@
       ],
       "evidence": [
         "capability",
-        "compatibility"
+        "compatibility",
+        "reviewCapability",
+        "reviewPQ3"
       ],
       "level": "native process and component",
       "observation": "B.1 uses the real capability and independently built older peers and orderers.",
@@ -689,10 +849,16 @@
         "recovery",
         "provisioning",
         "privateData",
-        "privateDataRetry"
+        "privateDataRetry",
+        "reviewPQ3",
+        "reviewLifecycle",
+        "reviewPrivateData",
+        "reviewVerifyBuild",
+        "reviewPrVerifyBuild",
+        "reviewPrPQ3"
       ],
       "level": "native process and component",
-      "observation": "Merged PQ3 passed; B.2 ran baseline SmartBFT consensus and peer delivery; private-data failed. The same frozen revision passed all 14 private-data specs in attempt 2.",
+      "observation": "On the frozen merge, PQ3 passed and the first private-data attempt failed. The retry passed all 14 specs. The review revision's push passed all 23 Verify Build jobs and PQ3 isolated acceptance. The PR workflow passed both checks on the same source tree.",
       "identity": null,
       "transport": null,
       "recovery": null,
@@ -701,7 +867,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Complete full exact-head regression and C/D/E job ledger."
+      "pending": "Independent disposition of the baseline compatibility and bounded control evidence is pending."
     },
     {
       "id": "B4-N01",
@@ -723,7 +889,8 @@
         }
       ],
       "evidence": [
-        "lifecycle"
+        "lifecycle",
+        "reviewLifecycle"
       ],
       "level": "native process",
       "observation": "B.2 identifies old and replacement sockets during a protected traffic run.",
@@ -764,7 +931,8 @@
         "lifecycle",
         "nativeB4",
         "nativeB4First",
-        "nativeB4Second"
+        "nativeB4Second",
+        "reviewNativeB4"
       ],
       "level": "native process",
       "observation": "All three orderers and the unaffected peer served the exact sequence-3 change in block 8 while the affected peer listener remained fenced. Recovery served the exact config with the replacement CCAAS identity.",
@@ -776,7 +944,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "The retained evidence verifies network overlap and recovery. Local publication scheduling remains unverified."
+      "pending": "The review revision reproduced network overlap, fenced admission and authenticated recovery. Scheduling on the affected peer remains unverified."
     },
     {
       "id": "B4-N03",
@@ -804,7 +972,8 @@
       ],
       "evidence": [
         "lifecycle",
-        "capability"
+        "capability",
+        "reviewLifecycle"
       ],
       "level": "native process and component",
       "observation": "Native TLS negative cases and mixed-listener/authorization controls exist.",
@@ -837,7 +1006,8 @@
       ],
       "evidence": [
         "capability",
-        "provisioning"
+        "provisioning",
+        "reviewCapability"
       ],
       "level": "native process",
       "observation": "B.1/B.2 reviewed managed conflicting policy and recovery evidence.",
@@ -881,7 +1051,9 @@
       "evidence": [
         "lifecycle",
         "services",
-        "nativeB4"
+        "nativeB4",
+        "reviewNativeB4",
+        "reviewLifecycle"
       ],
       "level": "native process and component",
       "observation": "The native run observed Deliver and CCAAS stream retirement during the handoff. B.2 supplied separate gossip, Gateway and Raft observations.",
@@ -917,10 +1089,11 @@
         }
       ],
       "evidence": [
-        "services"
+        "services",
+        "reviewServices"
       ],
       "level": "native process and component",
-      "observation": "Process metadata cases rejected missing TLS and credential fields; component runtime exercises TLS.",
+      "observation": "Native metadata cases rejected missing TLS and credential fields. The review revision's Linux runtime component checks rejected the unprovisioned package and conflicting endpoint before dispatch, and the provisioned control registered.",
       "identity": null,
       "transport": null,
       "recovery": null,
@@ -929,7 +1102,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Cover wrong package and semantically different endpoint before protected execution."
+      "pending": "Confirm the same package and endpoint binding through the deployed managed lifecycle."
     },
     {
       "id": "B4-N07",
@@ -949,7 +1122,8 @@
         }
       ],
       "evidence": [
-        "services"
+        "services",
+        "reviewServices"
       ],
       "level": "native process and component",
       "observation": "Native admin tests observed TLS rejection of revoked/unlisted and classical-only clients.",
@@ -987,7 +1161,8 @@
       ],
       "evidence": [
         "lifecycle",
-        "nativeB4"
+        "nativeB4",
+        "reviewNativeB4"
       ],
       "level": "native process",
       "observation": "The native run rejected the stale CCAAS trust and retained the listener fence after the committed channel change.",
@@ -1024,7 +1199,9 @@
       ],
       "evidence": [
         "capability",
-        "services"
+        "services",
+        "reviewCapability",
+        "reviewServices"
       ],
       "level": "native process",
       "observation": "B.3 rejected missing manifest and unresolved handoff before healthy recovery.",
@@ -1061,7 +1238,9 @@
       "evidence": [
         "lifecycle",
         "services",
-        "compatibility"
+        "compatibility",
+        "reviewPQ3",
+        "reviewServices"
       ],
       "level": "native process and component",
       "observation": "Go 1.25.2 shim rejects strict startup; older Fabric binaries reject the actual capability.",
@@ -1104,7 +1283,8 @@
       "evidence": [
         "lifecycle",
         "services",
-        "nativeB4"
+        "nativeB4",
+        "reviewNativeB4"
       ],
       "level": "native process",
       "observation": "The affected peer authenticated its startup, served the exact config, returned the previously committed asset, and validated a new transaction.",
@@ -1142,7 +1322,9 @@
       "evidence": [
         "lifecycle",
         "recovery",
-        "services"
+        "services",
+        "reviewServices",
+        "reviewLifecycle"
       ],
       "level": "native process and component",
       "observation": "Existing lead rotation and Raft replay plus B.3 rolling restart evidence.",
@@ -1180,7 +1362,8 @@
       ],
       "evidence": [
         "services",
-        "nativeB4"
+        "nativeB4",
+        "reviewNativeB4"
       ],
       "level": "native process",
       "observation": "Supervised restart used the replacement service identity after the previous trust chain was rejected. Both peers committed a fresh transaction at block 9.",
@@ -1212,10 +1395,11 @@
         }
       ],
       "evidence": [
-        "services"
+        "services",
+        "reviewServices"
       ],
       "level": "native process",
-      "observation": "Existing B.3 roll observed old socket retirement and blocks 9–14 during and after restart.",
+      "observation": "The review revision's native B.3 roll retired old admin connections on all three orderers and observed quorum commits in blocks 9–14.",
       "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
       "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
       "recovery": null,
@@ -1224,7 +1408,7 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "A durable supervisor stop decision at a failed readiness check remains unproved."
+      "pending": "Verify that a failed readiness check durably prevents the trusted supervisor from advancing to the next member."
     },
     {
       "id": "B4-R05",
@@ -1245,7 +1429,8 @@
         }
       ],
       "evidence": [
-        "lifecycle"
+        "lifecycle",
+        "reviewLifecycle"
       ],
       "level": "native process",
       "observation": "B.2 exercised overlapping baseline/protected updates on the same managed peers.",
@@ -1282,7 +1467,8 @@
       ],
       "evidence": [
         "lifecycle",
-        "recovery"
+        "recovery",
+        "reviewLifecycle"
       ],
       "level": "component and native process",
       "observation": "B.2 explicitly tests stale epoch, unapplied log and pending membership; native fixtures check exact committed updates.",

@@ -5,11 +5,11 @@
 | Category | Decision | Evidence and open work |
 | --- | --- | --- |
 | Capability and downgrade enforcement | INCOMPLETE | B.1 verifies actual capability and unsupported-binary refusal. Complete the independent exact-revision evidence reconciliation. |
-| Peer/orderer strict transport | INCOMPLETE | Merged B.2 native lifecycle passed. Complete same-transaction endpoint and all-orderer block attribution. |
-| CCAAS and administration | INCOMPLETE | Merged B.3 native CCAAS and admin passed, including the three-member roll. Package mismatch and supervisor evidence are open. |
-| Revocation and generation retirement | INCOMPLETE | B.2 and B.3 separately observed retirement. Verify the shared-worker interaction and in-flight operation outcomes. |
-| Authenticated recovery and Raft safety | INCOMPLETE | Native recovery and replay evidence exist. Verify the combined failed publication and recovery outcome. |
-| Baseline compatibility | INCOMPLETE | Merged PQ3 passed. The exact-merge private-data integration timed out during retrieval after a peer joined with new certificates. |
+| Peer/orderer strict transport | INCOMPLETE | Native B.4 matched a signed transaction at both peers and all three orderers. Review of the mandatory endpoint inventory is pending. |
+| CCAAS and administration | INCOMPLETE | Native B.3 passed the three-member roll, and the Linux runtime component passed package and endpoint mismatch checks. Deployed package binding and the supervisor’s failed-readiness decision remain open. |
+| Revocation and generation retirement | INCOMPLETE | Native B.4 retired held Deliver and CCAAS streams. Peer-local publication scheduling and cancellation of active CCAAS application work remain open. |
+| Authenticated recovery and Raft safety | INCOMPLETE | Native B.4 recovered the exact committed configuration and prior asset after failed publication. Independent disposition of replay and quorum evidence is pending. |
+| Baseline compatibility | INCOMPLETE | PQ3 and private-data passed on the review revision. The frozen-merge private-data timeout remains in the historical record. Independent disposition is pending. |
 | Overall bounded PQ4.0B security gate | INCOMPLETE | Mandatory proof and independent disposition are pending. |
 
 ## Frozen implementation and observed evidence
@@ -34,6 +34,14 @@ On `3b6f30d631e878deb72217dd4319f2bee5c6c008`, `TestPQ40B4ManagedCCAASPublicatio
 
 The merged private-data retry passed all 14 specs on attempt 2. Keep the original failure visible and require the full workflow on the final review head. [Frozen merge attempt 2](https://github.com/vignatov/fabric-pq/actions/runs/47465799352/attempts/2) · [Private-data retry](https://github.com/vignatov/fabric-pq/actions/runs/47465799352/job/145513513735)
 
+### Review revision CI
+
+The push job on `f88a20349e758deb0fae5704a2ae92578ed1774b` repeated the native B.4 result with process exit 0, an identical signed transaction at all three orderers, two VALID peer outcomes, continued listener fencing, and authenticated recovery. The PR job ran the synthetic merge `ff5544ba7385cdca872e18ef840daa2fa1bd24e2` with the same source tree `1856cbedb7b96318d1ce46a0c90da4134624c8af` and passed. The matrix records the push run’s exact executable digests. [Push job](https://github.com/vignatov/fabric-pq/actions/runs/47470709039/job/145518355762) · [Push artifact](https://github.com/vignatov/fabric-pq/actions/runs/47470709039/artifacts/15911772224) · [PR job](https://github.com/vignatov/fabric-pq/actions/runs/47470714842/job/145518374141)
+
+The same push revision passed the B.3 native three-orderer admin roll, the Linux feasibility package containing the package and endpoint mismatch checks, and PQ3 isolated acceptance. The package and endpoint assertions exercise runtime registration at the component boundary. [B.3 job](https://github.com/vignatov/fabric-pq/actions/runs/47470709039/job/145518355715) · [PQ3 job](https://github.com/vignatov/fabric-pq/actions/runs/47470708941/job/145518355391)
+
+The exact push revision and its same-tree PR merge each passed all 23 Verify Build jobs on attempt 1, including all 14 private-data specs, plus PQ3 isolated acceptance. No failure on that revision required a harness correction. This record pins the tested source revision. The evidence-only update has its own checks, tracked on PR #22. The overall decision remains INCOMPLETE pending the open proof items and independent review. [Exact-head Verify Build](https://github.com/vignatov/fabric-pq/actions/runs/47470709039/attempts/1) · [PR Verify Build](https://github.com/vignatov/fabric-pq/actions/runs/47470714842/attempts/1) · [PR PQ3](https://github.com/vignatov/fabric-pq/actions/runs/47470714928/attempts/1)
+
 ## Reconciliation of the historical gate
 
 | Historical findings | Current evidence and limit |
@@ -44,7 +52,7 @@ The merged private-data retry passed all 14 specs on attempt 2. Keep the origina
 | Strict CCAAS, strict admin and private key distribution (negative 12) | B.3 supplies native service and admin evidence plus package validation. B.4 tracks package/endpoint mismatch and supervisor interaction separately. |
 | Peer snapshot provenance | The separate [PQ4.0E development decision](pq4.0e-development-decision.md) accepts the controlled provisioning boundary. This evidence applies to bounded provenance. |
 | Baseline Raft rollback characterization | The historical panic remains a historical observation. Complete trusted-host rollback is outside the claim. B4-R06 separately requires authenticated fresh replay and checks for incorrect readiness. |
-| Full CI and independent review | Open. Prior masked, skipped, canceled and failed attempts retain their original status. |
+| Full CI and independent review | The review revision passed Verify Build and PQ3. Independent review is pending. Prior masked, skipped, canceled and failed attempts retain their original status. |
 
 ## Claim and limits
 
