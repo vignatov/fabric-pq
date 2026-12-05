@@ -195,12 +195,20 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 	var additionalPackages []string
 	if confirmTransaction != nil {
 		unprovisioned := b3Package(t, []byte(`{"tls_required":true,"dial_timeout":"4s"}`))
-		conflicting := b3Package(t, fmt.Appendf(nil, `{"tls_required":true,"address":%q}`, "127.0.0.1:"+port()))
+		conflicting := b3Package(t, fmt.Appendf(nil, `{"tls_required":true,"dial_timeout":"3s","address":%q}`, "127.0.0.1:"+port()))
 		bindingCases = []bindingCase{
-			{name: "b4-unprovisioned", id: fmt.Sprintf("b3-assets:%x", sha256.Sum256(unprovisioned)),
-				reason: "managed CCAAS has no provisioned connection for this package", data: unprovisioned},
-			{name: "b4-address-conflict", id: fmt.Sprintf("b3-assets:%x", sha256.Sum256(conflicting)),
-				reason: "CCAAS metadata conflicts with the provisioned endpoint", data: conflicting},
+			{
+				name:   "b4-unprovisioned",
+				id:     fmt.Sprintf("b3-assets:%x", sha256.Sum256(unprovisioned)),
+				reason: "managed CCAAS has no provisioned connection for this package",
+				data:   unprovisioned,
+			},
+			{
+				name:   "b4-address-conflict",
+				id:     fmt.Sprintf("b3-assets:%x", sha256.Sum256(conflicting)),
+				reason: "CCAAS metadata conflicts with the provisioned endpoint",
+				data:   conflicting,
+			},
 		}
 		additionalPackages = []string{bindingCases[1].id}
 	}

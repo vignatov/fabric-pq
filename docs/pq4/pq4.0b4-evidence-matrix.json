@@ -263,6 +263,17 @@
       "result": "PASS",
       "jobsPassed": 1,
       "jobsTotal": 1
+    },
+    "reviewFollowupFirst": {
+      "revision": "44a3540149c6a5400d56a4bb0884989ae6c95069",
+      "run": 47479736721,
+      "attempt": 1,
+      "job": 145547576230,
+      "artifact": 15914664063,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47479736721/job/145547576230",
+      "artifactSHA256": "5da6bc6516dd1bf87b2c207c6b8389741b0c56838bcd880848d869a05f6758bd",
+      "result": "FAIL",
+      "reason": "Both component tests passed. The native fixture failed during installation of the address mismatch package before reaching the intended rejection boundary."
     }
   },
   "rows": [
@@ -1073,7 +1084,8 @@
         "services",
         "nativeB4",
         "reviewNativeB4",
-        "reviewLifecycle"
+        "reviewLifecycle",
+        "reviewFollowupFirst"
       ],
       "level": "native process and component",
       "observation": "The native run observed Deliver and CCAAS stream retirement during the handoff. B.2 supplied separate gossip, Gateway and Raft observations.",
@@ -1114,7 +1126,8 @@
       ],
       "evidence": [
         "services",
-        "reviewServices"
+        "reviewServices",
+        "reviewFollowupFirst"
       ],
       "level": "native process and component",
       "observation": "Native metadata cases rejected missing TLS and credential fields. The review revision's Linux runtime component checks rejected the unprovisioned package and conflicting endpoint before dispatch, and the provisioned control registered.",

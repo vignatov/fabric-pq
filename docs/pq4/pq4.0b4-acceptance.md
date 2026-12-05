@@ -42,6 +42,10 @@ The same push revision passed the B.3 native three-orderer admin roll, the Linux
 
 The exact push revision and its same-tree PR merge each passed all 23 Verify Build jobs on attempt 1, including all 14 private-data specs, plus PQ3 isolated acceptance. No failure on that revision required a harness correction. This record pins the tested source revision. The evidence-only update has its own checks, tracked on PR #22. The overall decision remains INCOMPLETE pending the open proof items and independent review. [Exact-head Verify Build](https://github.com/vignatov/fabric-pq/actions/runs/47470709039/attempts/1) · [PR Verify Build](https://github.com/vignatov/fabric-pq/actions/runs/47470714842/attempts/1) · [PR PQ3](https://github.com/vignatov/fabric-pq/actions/runs/47470714928/attempts/1)
 
+### Reviewer follow-up harness
+
+The initial follow-up on `44a3540149c6a5400d56a4bb0884989ae6c95069` passed both controlled component tests. The native peer rejected the held application proposal before the old CCAAS process returned success, and it rejected the unprovisioned installed package. The conflicting-address fixture failed earlier during installation. Inspection showed that omitting the timeout causes the stock builder to marshal an empty duration in its released descriptor. The corrected fixture supplies an explicit timeout so it reaches the intended runtime boundary. Basic Checks also reported a formatting issue in the negative-case declarations. The overall initial follow-up result remains FAIL. [Native and component job](https://github.com/vignatov/fabric-pq/actions/runs/47479736721/job/145547576230) · [Basic Checks](https://github.com/vignatov/fabric-pq/actions/runs/47479736721/job/145547576090)
+
 ## Reconciliation of the historical gate
 
 | Historical findings | Current evidence and limit |
