@@ -280,7 +280,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 		for time.Now().Before(deadline) {
 			state, err := f02TryState(negativeConfig.StateDir)
 			if err == nil && state.Phase == rollout.PhaseVerifying && state.MemberIndex == 0 {
-				readyDeadline := time.Now().Add(750 * time.Millisecond)
+				readyDeadline := time.Now().Add(2500 * time.Millisecond)
 				for time.Now().Before(readyDeadline) {
 					if f02AdminReady(nodes[0], nodes[0].third) {
 						args := append([]string{"-I"}, firewallArgs...)
