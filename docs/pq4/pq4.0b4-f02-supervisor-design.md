@@ -41,7 +41,8 @@ For every member, the supervisor:
 4. requires the expected executable digest;
 5. validates the active and staged snapshot through the existing no-follow service credential loader;
 6. requires the approved ML-DSA-65 server identity, hostname, roots, authorized client leaves and generation;
-7. verifies its own current/replacement administration client against the snapshot server and client roots.
+7. verifies its own current/replacement administration client against the snapshot server and client roots;
+8. validates a separately provisioned strict Deliver TLS client and local Fabric reader MSP used only for evidence requests.
 
 An unknown, old, malformed, weak, incorrectly rooted or unapproved snapshot is rejected before the durable stop transition.
 
@@ -103,7 +104,7 @@ Every state replacement uses a same-directory `0600` temporary, complete write, 
 
 ## Verification
 
-The pinned native `osnadmin` binary is executed with `FABRIC_PQ_TLS_PROFILE=pactway-pq-tls-v1`. Evidence must include:
+The pinned native `osnadmin` binary is executed with `FABRIC_PQ_TLS_PROFILE=pactway-pq-tls-v1`. It establishes administration identity and participation. Fabric deliberately forbids protected block retrieval through the participation API, so exact ledger evidence uses the separately pinned native Deliver client with a TLS-binding signed seek and operator-provisioned read identity. Evidence must include:
 
 - HTTP 200 participation `active`;
 - expected server/client leaf;

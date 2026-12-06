@@ -60,6 +60,19 @@
       },
       "admin_address": "127.0.0.1:9443",
       "admin_server_name": "127.0.0.1",
+      "delivery": {
+        "address": "127.0.0.1:7050",
+        "server_name": "127.0.0.1",
+        "server_leaf": "6666666666666666666666666666666666666666666666666666666666666666",
+        "tls": {
+          "ca": "/etc/fabric-pq/rollout/orderer-1/deliver-server-roots.pem",
+          "certificate": "/etc/fabric-pq/rollout/orderer-1/deliver-client.pem",
+          "private_key": "/etc/fabric-pq/rollout/orderer-1/deliver-client-key.pem",
+          "client_leaf": "abababababababababababababababababababababababababababababababab"
+        },
+        "msp_dir": "/etc/fabric-pq/rollout/orderer-1/msp",
+        "msp_id": "OrdererOrg"
+      },
       "raft": {
         "address": "127.0.0.1:7050",
         "client_leaf": "6666666666666666666666666666666666666666666666666666666666666666",
@@ -113,6 +126,19 @@
       },
       "admin_address": "127.0.0.1:9444",
       "admin_server_name": "127.0.0.1",
+      "delivery": {
+        "address": "127.0.0.1:8050",
+        "server_name": "127.0.0.1",
+        "server_leaf": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "tls": {
+          "ca": "/etc/fabric-pq/rollout/orderer-2/deliver-server-roots.pem",
+          "certificate": "/etc/fabric-pq/rollout/orderer-2/deliver-client.pem",
+          "private_key": "/etc/fabric-pq/rollout/orderer-2/deliver-client-key.pem",
+          "client_leaf": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        },
+        "msp_dir": "/etc/fabric-pq/rollout/orderer-2/msp",
+        "msp_id": "OrdererOrg"
+      },
       "raft": {
         "address": "127.0.0.1:8050",
         "client_leaf": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -166,6 +192,19 @@
       },
       "admin_address": "127.0.0.1:9445",
       "admin_server_name": "127.0.0.1",
+      "delivery": {
+        "address": "127.0.0.1:9050",
+        "server_name": "127.0.0.1",
+        "server_leaf": "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
+        "tls": {
+          "ca": "/etc/fabric-pq/rollout/orderer-3/deliver-server-roots.pem",
+          "certificate": "/etc/fabric-pq/rollout/orderer-3/deliver-client.pem",
+          "private_key": "/etc/fabric-pq/rollout/orderer-3/deliver-client-key.pem",
+          "client_leaf": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+        },
+        "msp_dir": "/etc/fabric-pq/rollout/orderer-3/msp",
+        "msp_id": "OrdererOrg"
+      },
       "raft": {
         "address": "127.0.0.1:9050",
         "client_leaf": "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",

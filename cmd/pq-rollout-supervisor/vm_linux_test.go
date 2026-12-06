@@ -72,6 +72,7 @@ type f02VMNode struct {
 	mainPort, adminPort, operationsPort string
 	generalPair                         *tlsgen.CertKeyPair
 	active, next, third                 *f02AdminGeneration
+	delivery                            rollout.DeliveryClient
 }
 
 func TestPQ40B4F02DisposableVM(t *testing.T) {
@@ -153,6 +154,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 		node.third = f02StageAdmin(t, node.credentialRoot, "snapshot-third")
 		f02Select(t, node.credentialRoot, "active", node.active.name)
 		f02WritePair(t, node, generalCA.CertBytes(), configtest.GetDevConfigDir(), configtest.GetDevMspDir())
+		node.delivery = f02StageDelivery(t, node, generalCA.CertBytes(), generalClient)
 		f02WriteEnrollment(t, fixture, node, assets["orderer"], uid, gid)
 		f02WriteUnit(t, node, false, "")
 	}
@@ -603,6 +605,7 @@ func f02RolloutConfig(t *testing.T, nodes []*f02VMNode, id, stateDir, replacemen
 				},
 			},
 			AdminAddress: "127.0.0.1:" + node.adminPort, AdminServerName: "127.0.0.1",
+			Delivery: node.delivery,
 			Raft: rollout.RaftIdentity{
 				Address: "127.0.0.1:" + node.mainPort, ClientLeaf: f02Leaf(t, node.generalPair), ServerLeaf: f02Leaf(t, node.generalPair),
 			},
@@ -610,6 +613,35 @@ func f02RolloutConfig(t *testing.T, nodes []*f02VMNode, id, stateDir, replacemen
 	}
 	require.NoError(t, config.Validate())
 	return config
+}
+
+func f02StageDelivery(t *testing.T, node *f02VMNode, serverCA []byte, client *tlsgen.CertKeyPair) rollout.DeliveryClient {
+	t.Helper()
+	root := filepath.Join(f02Config, node.name, "delivery")
+	mspDir := filepath.Join(f02Config, node.name, "delivery-msp")
+	caFile := filepath.Join(root, "server-roots.pem")
+	certFile := filepath.Join(root, "client-cert.pem")
+	keyFile := filepath.Join(root, "client-key.pem")
+	f02WritePrivate(t, caFile, serverCA)
+	f02WritePrivate(t, certFile, client.Cert)
+	f02WritePrivate(t, keyFile, client.Key)
+	require.NoError(t, os.CopyFS(mspDir, os.DirFS(configtest.GetDevMspDir())))
+	require.NoError(t, filepath.WalkDir(filepath.Join(mspDir, "keystore"), func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !entry.IsDir() {
+			return os.Chmod(path, 0o600)
+		}
+		return nil
+	}))
+	return rollout.DeliveryClient{
+		Address: "127.0.0.1:" + node.mainPort, ServerName: "127.0.0.1", ServerLeaf: f02Leaf(t, node.generalPair),
+		TLS: rollout.AdminAccess{
+			CA: caFile, Certificate: certFile, PrivateKey: keyFile, ClientLeaf: f02Leaf(t, client),
+		},
+		MSPDir: mspDir, MSPID: "SampleOrg",
+	}
 }
 
 func f02FeedUpdates(t *testing.T, config *rollout.Config, nodes []*f02VMNode, clientTLS *tls.Config, firstMember int, updates []*cb.ConfigEnvelope) <-chan error {

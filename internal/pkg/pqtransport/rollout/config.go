@@ -94,19 +94,29 @@ type RaftIdentity struct {
 	ServerLeaf string `json:"server_leaf"`
 }
 
+type DeliveryClient struct {
+	Address    string      `json:"address"`
+	ServerName string      `json:"server_name"`
+	ServerLeaf string      `json:"server_leaf"`
+	TLS        AdminAccess `json:"tls"`
+	MSPDir     string      `json:"msp_dir"`
+	MSPID      string      `json:"msp_id"`
+}
+
 type Member struct {
-	Name               string       `json:"name"`
-	Node               string       `json:"node"`
-	Executable         Executable   `json:"executable"`
-	Unit               Unit         `json:"unit"`
-	ServiceCredentials string       `json:"service_credentials"`
-	ActiveSnapshot     string       `json:"active_snapshot"`
-	ActiveServerLeaf   string       `json:"active_server_leaf"`
-	CurrentClient      AdminAccess  `json:"current_client"`
-	Replacement        SnapshotPlan `json:"replacement"`
-	AdminAddress       string       `json:"admin_address"`
-	AdminServerName    string       `json:"admin_server_name"`
-	Raft               RaftIdentity `json:"raft"`
+	Name               string         `json:"name"`
+	Node               string         `json:"node"`
+	Executable         Executable     `json:"executable"`
+	Unit               Unit           `json:"unit"`
+	ServiceCredentials string         `json:"service_credentials"`
+	ActiveSnapshot     string         `json:"active_snapshot"`
+	ActiveServerLeaf   string         `json:"active_server_leaf"`
+	CurrentClient      AdminAccess    `json:"current_client"`
+	Replacement        SnapshotPlan   `json:"replacement"`
+	AdminAddress       string         `json:"admin_address"`
+	AdminServerName    string         `json:"admin_server_name"`
+	Delivery           DeliveryClient `json:"delivery"`
+	Raft               RaftIdentity   `json:"raft"`
 }
 
 func LoadConfig(path string) (*Config, error) {
@@ -261,6 +271,9 @@ func (m *Member) validate(index int) error {
 	if err := validateAddress("admin", m.AdminAddress); err != nil {
 		return err
 	}
+	if err := m.Delivery.validate(); err != nil {
+		return err
+	}
 	if err := validateAddress("Raft", m.Raft.Address); err != nil {
 		return err
 	}
@@ -269,6 +282,28 @@ func (m *Member) validate(index int) error {
 	}
 	if err := validateFingerprint(m.Raft.ServerLeaf); err != nil {
 		return fmt.Errorf("Raft server leaf: %w", err)
+	}
+	return nil
+}
+
+func (d DeliveryClient) validate() error {
+	if err := validateAddress("Deliver", d.Address); err != nil {
+		return err
+	}
+	if d.ServerName == "" || strings.TrimSpace(d.ServerName) != d.ServerName {
+		return errors.New("invalid Deliver server name")
+	}
+	if err := validateFingerprint(d.ServerLeaf); err != nil {
+		return fmt.Errorf("Deliver server leaf: %w", err)
+	}
+	if err := validateAccess("Deliver client", d.TLS); err != nil {
+		return err
+	}
+	if err := cleanAbsolute("Deliver MSP directory", d.MSPDir); err != nil {
+		return err
+	}
+	if d.MSPID == "" || strings.TrimSpace(d.MSPID) != d.MSPID {
+		return errors.New("invalid Deliver MSP ID")
 	}
 	return nil
 }

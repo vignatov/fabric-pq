@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
@@ -16,19 +17,24 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
+	"github.com/hyperledger/fabric-lib-go/bccsp/sw"
 	cb "github.com/hyperledger/fabric-protos-go-apiv2/common"
 	ab "github.com/hyperledger/fabric-protos-go-apiv2/orderer"
 	raftpb "github.com/hyperledger/fabric-protos-go-apiv2/orderer/etcdraft"
 	"github.com/hyperledger/fabric/common/configtx"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/rollout"
+	"github.com/hyperledger/fabric/msp"
 	"github.com/hyperledger/fabric/orderer/common/types"
 	"github.com/hyperledger/fabric/protoutil"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -61,7 +67,7 @@ func (v *nativeVerifier) Preflight(ctx context.Context, config *rollout.Config, 
 	}
 	for i := range config.Members {
 		member := &config.Members[i]
-		configBlock, err := v.fetchBlock(ctx, config, member, v.accessFor(config, state, i), "config")
+		configBlock, err := v.fetchBlock(ctx, config, member, "config")
 		if err != nil {
 			return rollout.BlockEvidence{}, err
 		}
@@ -100,7 +106,7 @@ func (v *nativeVerifier) Verify(ctx context.Context, config *rollout.Config, sta
 	if err != nil {
 		return rollout.BlockEvidence{}, err
 	}
-	configBlock, err := v.fetchBlock(ctx, config, member, replacement, "config")
+	configBlock, err := v.fetchBlock(ctx, config, member, "config")
 	if err != nil {
 		return rollout.BlockEvidence{}, fmt.Errorf("fetch authenticated Raft configuration: %w", err)
 	}
@@ -127,7 +133,7 @@ func (v *nativeVerifier) waitForCommonNewerBlock(ctx context.Context, config *ro
 				ok = false
 				break
 			}
-			block, err := v.fetch(ctx, config, member, access, "newest")
+			block, err := v.fetch(ctx, config, member, "newest")
 			if err != nil {
 				last = err
 				ok = false
@@ -147,8 +153,7 @@ func (v *nativeVerifier) waitForCommonNewerBlock(ctx context.Context, config *ro
 			if ok && (newerThan == nil || expected.Number > newerThan.Number) {
 				for i := range config.Members {
 					member := &config.Members[i]
-					access := v.accessFor(config, state, i)
-					served, err := v.fetch(ctx, config, member, access, strconv.FormatUint(expected.Number, 10))
+					served, err := v.fetch(ctx, config, member, strconv.FormatUint(expected.Number, 10))
 					if err != nil || served.Hash != expected.Hash || served.Number != expected.Number {
 						last = errors.New("member could not serve the exact quorum-committed block")
 						ok = false
@@ -226,36 +231,149 @@ func (v *nativeVerifier) participationResult(ctx context.Context, config *rollou
 	return &info, nil
 }
 
-func (v *nativeVerifier) fetch(ctx context.Context, config *rollout.Config, member *rollout.Member, access rollout.AdminAccess, block string) (rollout.BlockEvidence, error) {
-	fetched, err := v.fetchBlock(ctx, config, member, access, block)
+func (v *nativeVerifier) fetch(ctx context.Context, config *rollout.Config, member *rollout.Member, block string) (rollout.BlockEvidence, error) {
+	fetched, err := v.fetchBlock(ctx, config, member, block)
 	if err != nil {
 		return rollout.BlockEvidence{}, err
 	}
 	return rollout.BlockEvidence{Number: fetched.GetHeader().GetNumber(), Hash: hex.EncodeToString(protoutil.BlockHeaderHash(fetched.GetHeader()))}, nil
 }
 
-func (v *nativeVerifier) fetchBlock(ctx context.Context, config *rollout.Config, member *rollout.Member, access rollout.AdminAccess, block string) (*cb.Block, error) {
-	file, err := os.CreateTemp(config.StateDir, ".rollout-block-")
+func (v *nativeVerifier) fetchBlock(ctx context.Context, config *rollout.Config, member *rollout.Member, block string) (*cb.Block, error) {
+	position, err := strconv.ParseUint(block, 10, 64)
+	switch block {
+	case "newest":
+		return v.deliverBlock(ctx, config.Channel, member.Delivery, nil)
+	case "config":
+		latest, err := v.deliverBlock(ctx, config.Channel, member.Delivery, nil)
+		if err != nil {
+			return nil, err
+		}
+		configNumber, err := protoutil.GetLastConfigIndexFromBlock(latest)
+		if err != nil {
+			return nil, err
+		}
+		return v.deliverBlock(ctx, config.Channel, member.Delivery, &configNumber)
+	default:
+		if err != nil {
+			return nil, fmt.Errorf("invalid block selector %q", block)
+		}
+		return v.deliverBlock(ctx, config.Channel, member.Delivery, &position)
+	}
+}
+
+func (v *nativeVerifier) deliverBlock(ctx context.Context, channel string, delivery rollout.DeliveryClient, number *uint64) (*cb.Block, error) {
+	caPEM, err := os.ReadFile(delivery.TLS.CA)
 	if err != nil {
 		return nil, err
 	}
-	path := file.Name()
-	_ = file.Close()
-	defer os.Remove(path)
-	output, err := v.run(ctx, member, access, "channel", "fetch",
-		"--channelID", config.Channel, "--blockID", block, "--outputfile", path)
-	if err != nil {
-		return nil, fmt.Errorf("strict osnadmin block fetch failed: %w: %s", err, strings.TrimSpace(output))
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(caPEM) {
+		return nil, errors.New("invalid Deliver server roots")
 	}
-	data, err := os.ReadFile(path)
+	certPEM, err := os.ReadFile(delivery.TLS.Certificate)
 	if err != nil {
 		return nil, err
 	}
-	fetched, err := protoutil.UnmarshalBlock(data)
+	keyPEM, err := os.ReadFile(delivery.TLS.PrivateKey)
 	if err != nil {
 		return nil, err
 	}
-	return fetched, nil
+	pair, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		return nil, err
+	}
+	if err := pqtls.CheckLocalCertificate(&pair, x509.ExtKeyUsageClientAuth); err != nil {
+		return nil, err
+	}
+	clientLeaf := sha256.Sum256(pair.Certificate[0])
+	if hex.EncodeToString(clientLeaf[:]) != delivery.TLS.ClientLeaf {
+		return nil, errors.New("Deliver TLS client leaf conflicts with rollout plan")
+	}
+	tlsConfig := &tls.Config{
+		RootCAs: roots, Certificates: []tls.Certificate{pair}, ServerName: delivery.ServerName,
+		VerifyConnection: func(state tls.ConnectionState) error {
+			if len(state.VerifiedChains) == 0 || len(state.VerifiedChains[0]) == 0 {
+				return errors.New("Deliver did not provide a verified server chain")
+			}
+			serverLeaf := sha256.Sum256(state.VerifiedChains[0][0].Raw)
+			if hex.EncodeToString(serverLeaf[:]) != delivery.ServerLeaf {
+				return errors.New("Deliver server leaf conflicts with rollout plan")
+			}
+			return nil
+		},
+	}
+	tlsConfig, err = pqtls.ClientConfig(tlsConfig)
+	if err != nil {
+		return nil, err
+	}
+	signer, err := loadDeliverySigner(delivery)
+	if err != nil {
+		return nil, err
+	}
+	seek := &ab.SeekPosition{}
+	if number == nil {
+		seek.Type = &ab.SeekPosition_Newest{Newest: &ab.SeekNewest{}}
+	} else {
+		seek.Type = &ab.SeekPosition_Specified{Specified: &ab.SeekSpecified{Number: *number}}
+	}
+	envelope, err := protoutil.CreateSignedEnvelopeWithTLSBinding(
+		cb.HeaderType_DELIVER_SEEK_INFO, channel, signer,
+		&ab.SeekInfo{
+			Start: seek, Stop: seek, Behavior: ab.SeekInfo_FAIL_IF_NOT_READY,
+		}, 0, 0, clientLeaf[:],
+	)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := grpc.NewClient(delivery.Address, grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig)))
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	stream, err := ab.NewAtomicBroadcastClient(conn).Deliver(ctx, grpc.WaitForReady(true))
+	if err != nil {
+		return nil, err
+	}
+	if err := stream.Send(envelope); err != nil {
+		return nil, err
+	}
+	response, err := stream.Recv()
+	if err != nil {
+		return nil, err
+	}
+	block := response.GetBlock()
+	if block == nil {
+		return nil, fmt.Errorf("strict Deliver returned %s", response.GetStatus())
+	}
+	if number != nil && block.GetHeader().GetNumber() != *number {
+		return nil, fmt.Errorf("strict Deliver returned block %d instead of %d", block.GetHeader().GetNumber(), *number)
+	}
+	return block, nil
+}
+
+func loadDeliverySigner(delivery rollout.DeliveryClient) (msp.SigningIdentity, error) {
+	keystore, err := sw.NewFileBasedKeyStore(nil, filepath.Join(delivery.MSPDir, "keystore"), true)
+	if err != nil {
+		return nil, err
+	}
+	crypto, err := sw.NewDefaultSecurityLevelWithKeystore(keystore)
+	if err != nil {
+		return nil, err
+	}
+	config, err := msp.GetLocalMspConfig(delivery.MSPDir, nil, delivery.MSPID)
+	if err != nil {
+		return nil, err
+	}
+	options := &msp.BCCSPNewOpts{Version: msp.MSPv3_0}
+	local, err := msp.New(options, crypto)
+	if err != nil {
+		return nil, err
+	}
+	if err := local.Setup(config); err != nil {
+		return nil, err
+	}
+	return local.GetDefaultSigningIdentity()
 }
 
 func (v *nativeVerifier) run(ctx context.Context, member *rollout.Member, access rollout.AdminAccess, args ...string) (string, error) {

@@ -7,6 +7,7 @@ package rollout
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -32,12 +33,14 @@ func ValidateProtectedInvocation(configPath string, config *Config) error {
 			member.CurrentClient.CA, member.CurrentClient.Certificate, member.CurrentClient.PrivateKey,
 			member.Replacement.ReplacementClient.CA, member.Replacement.ReplacementClient.Certificate,
 			member.Replacement.ReplacementClient.PrivateKey,
+			member.Delivery.TLS.CA, member.Delivery.TLS.Certificate, member.Delivery.TLS.PrivateKey, member.Delivery.MSPDir,
 		)
 	}
 	privateKeys := make(map[string]bool, len(config.Members)*2)
 	for i := range config.Members {
 		privateKeys[config.Members[i].CurrentClient.PrivateKey] = true
 		privateKeys[config.Members[i].Replacement.ReplacementClient.PrivateKey] = true
+		privateKeys[config.Members[i].Delivery.TLS.PrivateKey] = true
 	}
 	seen := make(map[string]bool, len(paths))
 	for _, path := range paths {
@@ -47,6 +50,11 @@ func ValidateProtectedInvocation(configPath string, config *Config) error {
 		seen[path] = true
 		if err := validateRootPath(path, privateKeys[path]); err != nil {
 			return fmt.Errorf("protected rollout path %s: %w", path, err)
+		}
+	}
+	for i := range config.Members {
+		if err := validateDeliveryMSP(config.Members[i].Delivery.MSPDir); err != nil {
+			return err
 		}
 	}
 	return ValidateProtectedState(config.StateDir)
@@ -121,4 +129,23 @@ func rejectExtendedACL(path string) error {
 	default:
 		return fmt.Errorf("inspect protected path ACL: %w", err)
 	}
+}
+
+func validateDeliveryMSP(root string) error {
+	return filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		relative, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		privateKey := info.Mode().IsRegular() && relative != "." &&
+			filepath.Base(filepath.Dir(path)) == "keystore"
+		return validateRootPath(path, privateKey)
+	})
 }

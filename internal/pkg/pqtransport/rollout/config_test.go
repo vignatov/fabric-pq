@@ -5,6 +5,7 @@ package rollout
 import (
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -85,6 +86,14 @@ func validTestConfig(t *testing.T) *Config {
 				},
 			},
 			AdminAddress: fmt.Sprintf("127.0.0.1:%d", 9500+i), AdminServerName: "127.0.0.1",
+			Delivery: DeliveryClient{
+				Address: "127.0.0.1:" + strconv.Itoa(7050+i), ServerName: "127.0.0.1", ServerLeaf: leaf(i*10 + 4),
+				TLS: AdminAccess{
+					CA: filepath.Join(base, "deliver-ca.pem"), Certificate: filepath.Join(base, "deliver-client.pem"),
+					PrivateKey: filepath.Join(base, "deliver-client-key.pem"), ClientLeaf: leaf(i*10 + 5),
+				},
+				MSPDir: filepath.Join(base, "msp"), MSPID: "SampleOrg",
+			},
 			Raft: RaftIdentity{
 				Address: fmt.Sprintf("127.0.0.1:%d", 8050+i), ClientLeaf: leaf(i*10 + 4), ServerLeaf: leaf(i*10 + 4),
 			},
