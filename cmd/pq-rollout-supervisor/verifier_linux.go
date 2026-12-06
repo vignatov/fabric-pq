@@ -85,7 +85,7 @@ func (v *nativeVerifier) Verify(ctx context.Context, config *rollout.Config, sta
 	select {
 	case <-ctx.Done():
 		return rollout.BlockEvidence{}, ctx.Err()
-	case <-time.After(3 * time.Second):
+	case <-time.After(10 * time.Second):
 	}
 	member := &config.Members[state.MemberIndex]
 	replacement := member.Replacement.ReplacementClient
