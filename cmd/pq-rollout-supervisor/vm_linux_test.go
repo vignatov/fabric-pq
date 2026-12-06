@@ -232,7 +232,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	// A fresh signed rollout uses a valid replacement snapshot. At the real
 	// VERIFYING phase the VM kills only member 1; native osnadmin must observe
 	// the failed authenticated readiness.
-	f02WriteUnit(t, nodes[0], true, "ExecStartPre=/usr/bin/sleep 3\nExecStartPost=/usr/bin/sleep 3\nRestartSec=2m")
+	f02WriteUnit(t, nodes[0], true, "ExecStartPre=/usr/bin/sleep 3\nExecStartPost=/usr/bin/sleep 3")
 	f02Run(t, "/usr/bin/systemctl", "daemon-reload")
 	negativeConfig := f02RolloutConfig(t, nodes, "f02-negative", filepath.Join(f02Root, "negative-state"), "snapshot-third")
 	negativeConfig.VerificationTimeout = 60
@@ -267,6 +267,13 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	}
 	t.Log("F02-N08 unexpected staged restart failed closed without supervisor advancement")
 	negativeFeed := f02FeedUpdates(t, negativeConfig, nodes, generalTLS, 0, updates[3:4])
+	firewall, err := exec.LookPath("iptables")
+	require.NoError(t, err)
+	firewallArgs := []string{"OUTPUT", "-p", "tcp", "-d", "127.0.0.1", "--dport", nodes[0].adminPort, "-j", "REJECT"}
+	t.Cleanup(func() {
+		args := append([]string{"-D"}, firewallArgs...)
+		_ = exec.Command(firewall, args...).Run()
+	})
 	faultDone := make(chan error, 1)
 	go func() {
 		deadline := time.Now().Add(15 * time.Second)
@@ -276,9 +283,10 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 				readyDeadline := time.Now().Add(750 * time.Millisecond)
 				for time.Now().Before(readyDeadline) {
 					if f02AdminReady(nodes[0], nodes[0].third) {
-						data, err := exec.Command("/usr/bin/systemctl", "kill", "--kill-who=main", "--signal=SIGKILL", nodes[0].unit).CombinedOutput()
+						args := append([]string{"-I"}, firewallArgs...)
+						data, err := exec.Command(firewall, args...).CombinedOutput()
 						if err != nil {
-							faultDone <- fmt.Errorf("kill managed orderer during native verification: %w: %s", err, data)
+							faultDone <- fmt.Errorf("block replacement admin endpoint during native verification: %w: %s", err, data)
 						} else {
 							faultDone <- nil
 						}
@@ -302,6 +310,9 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	require.Contains(t, negative, "strict osnadmin", "process log omitted the native readiness rejection")
 	require.NoError(t, <-negativeFeed)
 	require.NoError(t, <-faultDone)
+	args := append([]string{"-D"}, firewallArgs...)
+	data, err := exec.Command(firewall, args...).CombinedOutput()
+	require.NoError(t, err, "%s", data)
 	for _, node := range nodes[1:] {
 		require.Equal(t, unitsBefore[node.unit], f02Run(t, "/usr/bin/systemctl", "show", node.unit, "--property=InvocationID", "--value"),
 			"later unit %s was touched after failed readiness", node.unit)
