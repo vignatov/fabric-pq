@@ -669,6 +669,12 @@ func f02FeedUpdates(t *testing.T, config *rollout.Config, nodes []*f02VMNode, cl
 					done <- err
 					return
 				}
+				committed, err := f02WaitCommit(config, nodes, state.MemberIndex, state.Intent.StopBlock)
+				if err != nil {
+					done <- err
+					return
+				}
+				t.Logf("F02 VM committed member %d outage block %d hash=%s", state.MemberIndex, committed.Number, committed.Hash)
 				pid = f02RunOptional("/usr/bin/systemctl", "show", target.unit, "--property=MainPID", "--value")
 				if pid != "0" || f02RunOptional("/usr/bin/systemctl", "show", target.unit, "--property=ActiveState", "--value") == "active" {
 					done <- errors.New("retiring orderer started before the quorum update committed")
@@ -686,6 +692,47 @@ func f02FeedUpdates(t *testing.T, config *rollout.Config, nodes []*f02VMNode, cl
 		done <- nil
 	}()
 	return done
+}
+
+func f02WaitCommit(config *rollout.Config, nodes []*f02VMNode, retired int, baseline rollout.BlockEvidence) (*rollout.BlockEvidence, error) {
+	verifier := &nativeVerifier{}
+	deadline := time.Now().Add(5 * time.Second)
+	var last error
+	for time.Now().Before(deadline) {
+		var shared *rollout.BlockEvidence
+		count := 0
+		for index := range nodes {
+			if index == retired {
+				continue
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+			block, err := verifier.fetch(ctx, config, &config.Members[index], "newest")
+			cancel()
+			if err != nil {
+				last = err
+				continue
+			}
+			if block.Number <= baseline.Number {
+				last = fmt.Errorf("survivor %s remained at block %d after %d", nodes[index].name, block.Number, baseline.Number)
+				continue
+			}
+			if shared == nil {
+				shared = &block
+			} else if shared.Number != block.Number || shared.Hash != block.Hash {
+				last = errors.New("surviving orderers disagree on the committed block")
+				continue
+			}
+			count++
+		}
+		if shared != nil && count >= config.MinimumQuorum {
+			return shared, nil
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if last != nil {
+		return nil, fmt.Errorf("surviving quorum did not commit after %s: %w", baseline.Hash, last)
+	}
+	return nil, fmt.Errorf("surviving quorum did not commit after %s", baseline.Hash)
 }
 
 func f02Broadcast(config *rollout.Config, nodes []*f02VMNode, tlsConfig *tls.Config, envelope *cb.Envelope) error {
