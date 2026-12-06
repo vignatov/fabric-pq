@@ -226,6 +226,14 @@ func (c *Controller) advance(ctx context.Context, state *State, stopAfterCurrent
 				return state, c.block(state, err)
 			}
 			if verifiedNow && stopAfterCurrent {
+				if len(state.Verified) == len(c.config.Members) {
+					if err := state.Complete(); err != nil {
+						return state, c.block(state, err)
+					}
+					if err := c.store.Save(state, c.config); err != nil {
+						return state, err
+					}
+				}
 				return state, nil
 			}
 		default:

@@ -165,6 +165,7 @@ func TestControllerStepSurvivesProcessStyleRecreation(t *testing.T) {
 	if _, err := controller.Prepare(ctx); err != nil {
 		t.Fatal(err)
 	}
+
 	first, err := controller.Step(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -182,6 +183,25 @@ func TestControllerStepSurvivesProcessStyleRecreation(t *testing.T) {
 	}
 	if system.stops[config.Members[2].Name] != 0 {
 		t.Fatal("supervisor step advanced to the third member")
+	}
+}
+
+func TestControllerStepCompletesThirdMember(t *testing.T) {
+	_, _, controller, _, _, _ := testController(t)
+	ctx := context.Background()
+	if _, err := controller.Prepare(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var state *State
+	var err error
+	for range 3 {
+		state, err = controller.Step(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if state.Phase != PhaseComplete || len(state.Verified) != 3 {
+		t.Fatalf("third step did not persist completion: %+v", state)
 	}
 }
 
