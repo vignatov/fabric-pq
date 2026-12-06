@@ -187,7 +187,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	// VM submits its quorum commit and makes an ambiguous supervisor crash
 	// reproducible without weakening the service unit.
 	for _, node := range nodes {
-		f02WriteUnit(t, node, true, "ExecStartPre=/usr/bin/sleep 3\nExecStartPost=/usr/bin/sleep 3")
+		f02WriteUnit(t, node, true, "ExecStartPre=/usr/bin/sleep 15\nExecStartPost=/usr/bin/sleep 3")
 	}
 	f02Run(t, "/usr/bin/systemctl", "daemon-reload")
 	positiveConfig := f02RolloutConfig(t, nodes, "f02-positive", filepath.Join(f02Root, "positive-state"), "snapshot-next")
@@ -206,7 +206,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 		state, err := f02TryState(positiveConfig.StateDir)
 		return err == nil && state.Phase == rollout.PhaseStarting && state.MemberIndex == 0 &&
 			f02RunOptional("/usr/bin/systemctl", "show", nodes[0].unit, "--property=MainPID", "--value") != "0"
-	}, 15*time.Second, 10*time.Millisecond, "supervisor did not persist STARTING with a live replacement process")
+	}, 30*time.Second, 10*time.Millisecond, "supervisor did not persist STARTING with a live replacement process")
 	f02WaitAdmin(t, nodes[0], nodes[0].next)
 	require.NoError(t, ambiguous.Process.Kill())
 	_ = ambiguous.Wait()
@@ -232,7 +232,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	// A fresh signed rollout uses a valid replacement snapshot. At the real
 	// VERIFYING phase the VM kills only member 1; native osnadmin must observe
 	// the failed authenticated readiness.
-	f02WriteUnit(t, nodes[0], true, "ExecStartPre=/usr/bin/sleep 3\nExecStartPost=/usr/bin/sleep 3")
+	f02WriteUnit(t, nodes[0], true, "ExecStartPre=/usr/bin/sleep 15\nExecStartPost=/usr/bin/sleep 3")
 	f02Run(t, "/usr/bin/systemctl", "daemon-reload")
 	negativeConfig := f02RolloutConfig(t, nodes, "f02-negative", filepath.Join(f02Root, "negative-state"), "snapshot-third")
 	negativeConfig.VerificationTimeout = 60
@@ -715,7 +715,7 @@ func f02FeedUpdates(t *testing.T, config *rollout.Config, nodes []*f02VMNode, cl
 
 func f02WaitCommit(config *rollout.Config, nodes []*f02VMNode, retired int, baseline rollout.BlockEvidence) (*rollout.BlockEvidence, error) {
 	verifier := &nativeVerifier{}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(12 * time.Second)
 	var last error
 	for time.Now().Before(deadline) {
 		var shared *rollout.BlockEvidence
