@@ -458,6 +458,8 @@ func f02StageAdmin(t *testing.T, root, name string) *f02AdminGeneration {
 
 func f02WriteEnrollment(t *testing.T, fixture testfixture.Fixture, node *f02VMNode, executable string, uid, gid int) {
 	t.Helper()
+	require.NoError(t, os.Chmod(filepath.Dir(node.authority), 0o755))
+	require.NoError(t, os.Chmod(filepath.Dir(filepath.Dir(node.authority)), 0o755))
 	installed := filepath.Join(f02Install, "orderer")
 	f02WritePrivate(t, filepath.Join(node.credentialRoot, "reserved"), nil)
 	_ = os.Remove(filepath.Join(node.credentialRoot, "reserved"))
