@@ -24,7 +24,7 @@ func validateCredentialOwner(member *Member) error {
 	}
 	info, err := os.Lstat(member.ServiceCredentials)
 	if err != nil {
-		return err
+		return fmt.Errorf("inspect signed service credential directory: %w", err)
 	}
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
