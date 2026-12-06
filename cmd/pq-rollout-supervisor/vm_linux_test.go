@@ -634,12 +634,7 @@ func f02FeedUpdates(t *testing.T, config *rollout.Config, nodes []*f02VMNode, cl
 					time.Sleep(20 * time.Millisecond)
 					continue
 				}
-				if err := f02Broadcast(config, nodes, clientTLS, updates[sequence]); err != nil {
-					t.Logf("F02 VM broadcast failed member %d: %v", state.MemberIndex, err)
-					done <- err
-					return
-				}
-				committed, err := f02WaitCommit(config, nodes, state.MemberIndex, state.Intent.StopBlock)
+				committed, err := f02CommitDuringOutage(config, nodes, target, clientTLS, updates[sequence], state.Intent.StopBlock)
 				if err != nil {
 					t.Logf("F02 VM commit proof failed member %d: %v", state.MemberIndex, err)
 					done <- err
@@ -666,9 +661,36 @@ func f02FeedUpdates(t *testing.T, config *rollout.Config, nodes []*f02VMNode, cl
 	return done
 }
 
+func f02CommitDuringOutage(config *rollout.Config, nodes []*f02VMNode, target *f02VMNode, clientTLS *tls.Config, envelope *cb.Envelope, baseline rollout.BlockEvidence) (*rollout.BlockEvidence, error) {
+	deadline := time.Now().Add(70 * time.Second)
+	var last error
+	retired := 0
+	for i := range nodes {
+		if nodes[i] == target {
+			retired = i
+			break
+		}
+	}
+	for time.Now().Before(deadline) {
+		pid := f02RunOptional("/usr/bin/systemctl", "show", target.unit, "--property=MainPID", "--value")
+		if pid != "0" {
+			return nil, fmt.Errorf("target orderer started before exact outage commit: %w", last)
+		}
+		if err := f02Broadcast(config, nodes, clientTLS, envelope); err != nil {
+			last = err
+		} else if committed, err := f02WaitCommit(config, nodes, retired, baseline); err == nil {
+			return committed, nil
+		} else {
+			last = err
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return nil, fmt.Errorf("outage commit retry exhausted: %w", last)
+}
+
 func f02WaitCommit(config *rollout.Config, nodes []*f02VMNode, retired int, baseline rollout.BlockEvidence) (*rollout.BlockEvidence, error) {
 	verifier := &nativeVerifier{}
-	deadline := time.Now().Add(40 * time.Second)
+	deadline := time.Now().Add(5 * time.Second)
 	var last error
 	for time.Now().Before(deadline) {
 		var shared *rollout.BlockEvidence
@@ -708,7 +730,7 @@ func f02WaitCommit(config *rollout.Config, nodes []*f02VMNode, retired int, base
 }
 
 func f02Broadcast(config *rollout.Config, nodes []*f02VMNode, tlsConfig *tls.Config, envelope *cb.Envelope) error {
-	deadline := time.Now().Add(30 * time.Second)
+	deadline := time.Now().Add(5 * time.Second)
 	var last error
 	for time.Now().Before(deadline) {
 		for _, node := range nodes {
@@ -716,7 +738,7 @@ func f02Broadcast(config *rollout.Config, nodes []*f02VMNode, tlsConfig *tls.Con
 			if err != nil {
 				continue
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			stream, err := ab.NewAtomicBroadcastClient(conn).Broadcast(ctx)
 			if err == nil {
 				err = stream.Send(envelope)
