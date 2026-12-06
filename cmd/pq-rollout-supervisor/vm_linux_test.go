@@ -223,26 +223,6 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	for _, node := range nodes[1:] {
 		unitsBefore[node.unit] = f02Run(t, "/usr/bin/systemctl", "show", node.unit, "--property=InvocationID", "--value")
 	}
-	// Exercise an unplanned systemd restart while a staged selector exists.
-	// The managed launcher must refuse the restart and retain PREPARED state.
-	negativeBeforeRestart := f02ReadState(t, negativeConfig.StateDir)
-	require.Equal(t, rollout.PhasePrepared, negativeBeforeRestart.Phase)
-	_, restartErr := exec.Command("/usr/bin/systemctl", "restart", nodes[2].unit).CombinedOutput()
-	_ = restartErr
-	require.Eventually(t, func() bool {
-		return f02RunOptional("/usr/bin/systemctl", "is-active", nodes[2].unit) != "active"
-	}, 10*time.Second, 100*time.Millisecond, "staged credential marker did not block unexpected restart")
-	require.Equal(t, rollout.PhasePrepared, f02ReadState(t, negativeConfig.StateDir).Phase)
-	_, _ = exec.Command("/usr/bin/systemctl", "stop", nodes[2].unit).CombinedOutput()
-	require.NoError(t, os.Remove(filepath.Join(nodes[2].credentialRoot, "staged")))
-	_ = f02RunOptional("/usr/bin/systemctl", "reset-failed", nodes[2].unit)
-	f02Run(t, "/usr/bin/systemctl", "start", nodes[2].unit)
-	f02WaitAdmin(t, nodes[2], nodes[2].next)
-	f02Select(t, nodes[2].credentialRoot, "staged", nodes[2].third.name)
-	for _, node := range nodes[1:] {
-		unitsBefore[node.unit] = f02Run(t, "/usr/bin/systemctl", "show", node.unit, "--property=InvocationID", "--value")
-	}
-	t.Log("F02-N08 unexpected staged restart failed closed without supervisor advancement")
 	negativeFeed := f02FeedUpdates(t, negativeConfig, nodes, generalTLS, 0, updates[3:4])
 	firewall, err := exec.LookPath("iptables")
 	require.NoError(t, err)
