@@ -235,7 +235,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	f02WriteUnit(t, nodes[0], true, "ExecStartPre=/usr/bin/sleep 3\nExecStartPost=/usr/bin/sleep 3\nRestartSec=2m")
 	f02Run(t, "/usr/bin/systemctl", "daemon-reload")
 	negativeConfig := f02RolloutConfig(t, nodes, "f02-negative", filepath.Join(f02Root, "negative-state"), "snapshot-third")
-	negativeConfig.VerificationTimeout = 10
+	negativeConfig.VerificationTimeout = 60
 	negativeConfigPath := filepath.Join(f02Config, "negative.json")
 	f02WriteJSON(t, negativeConfigPath, negativeConfig)
 	for _, node := range nodes {
@@ -273,12 +273,20 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 		for time.Now().Before(deadline) {
 			state, err := f02TryState(negativeConfig.StateDir)
 			if err == nil && state.Phase == rollout.PhaseVerifying && state.MemberIndex == 0 {
-				data, err := exec.Command("/usr/bin/systemctl", "kill", "--kill-who=main", "--signal=SIGKILL", nodes[0].unit).CombinedOutput()
-				if err != nil {
-					faultDone <- fmt.Errorf("kill managed orderer during native verification: %w: %s", err, data)
-				} else {
-					faultDone <- nil
+				readyDeadline := time.Now().Add(750 * time.Millisecond)
+				for time.Now().Before(readyDeadline) {
+					if f02AdminReady(nodes[0], nodes[0].third) {
+						data, err := exec.Command("/usr/bin/systemctl", "kill", "--kill-who=main", "--signal=SIGKILL", nodes[0].unit).CombinedOutput()
+						if err != nil {
+							faultDone <- fmt.Errorf("kill managed orderer during native verification: %w: %s", err, data)
+						} else {
+							faultDone <- nil
+						}
+						return
+					}
+					time.Sleep(10 * time.Millisecond)
 				}
+				faultDone <- errors.New("replacement admin did not become active before native readiness fault")
 				return
 			}
 			time.Sleep(1 * time.Millisecond)
@@ -765,26 +773,36 @@ func f02Broadcast(config *rollout.Config, nodes []*f02VMNode, tlsConfig *tls.Con
 
 func f02WaitAdmin(t *testing.T, node *f02VMNode, admin *f02AdminGeneration) {
 	t.Helper()
+	require.Eventually(t, func() bool {
+		return f02AdminReady(node, admin)
+	}, 60*time.Second, 200*time.Millisecond)
+}
+
+func f02AdminReady(node *f02VMNode, admin *f02AdminGeneration) bool {
 	caPEM, err := os.ReadFile(admin.caFile)
-	require.NoError(t, err)
+	if err != nil {
+		return false
+	}
 	pair, err := tls.LoadX509KeyPair(admin.clientCert, admin.clientKey)
-	require.NoError(t, err)
+	if err != nil {
+		return false
+	}
 	roots := x509.NewCertPool()
-	require.True(t, roots.AppendCertsFromPEM(caPEM))
+	if !roots.AppendCertsFromPEM(caPEM) {
+		return false
+	}
 	transport := &http.Transport{TLSClientConfig: &tls.Config{
 		RootCAs: roots, Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13,
 		CurvePreferences: []tls.CurveID{tls.X25519MLKEM768},
 	}}
 	defer transport.CloseIdleConnections()
-	require.Eventually(t, func() bool {
-		response, err := (&http.Client{Transport: transport, Timeout: time.Second}).Get("https://127.0.0.1:" + node.adminPort + "/participation/v1/channels/" + f02Channel)
-		if err != nil {
-			return false
-		}
-		defer response.Body.Close()
-		var info types.ChannelInfo
-		return response.StatusCode == http.StatusOK && json.NewDecoder(response.Body).Decode(&info) == nil && info.Status == types.StatusActive
-	}, 60*time.Second, 200*time.Millisecond)
+	response, err := (&http.Client{Transport: transport, Timeout: 500 * time.Millisecond}).Get("https://127.0.0.1:" + node.adminPort + "/participation/v1/channels/" + f02Channel)
+	if err != nil {
+		return false
+	}
+	defer response.Body.Close()
+	var info types.ChannelInfo
+	return response.StatusCode == http.StatusOK && json.NewDecoder(response.Body).Decode(&info) == nil && info.Status == types.StatusActive
 }
 
 func f02Supervisor(t *testing.T, binary string, args ...string) string {
