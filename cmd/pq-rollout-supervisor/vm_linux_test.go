@@ -813,6 +813,10 @@ func f02Select(t *testing.T, root, marker, snapshot string) {
 	t.Helper()
 	temp := filepath.Join(root, marker+"-new")
 	f02WritePrivate(t, temp, []byte(snapshot+"\n"))
+	info, err := os.Stat(root)
+	require.NoError(t, err)
+	owner := info.Sys().(*syscall.Stat_t)
+	require.NoError(t, os.Chown(temp, int(owner.Uid), int(owner.Gid)))
 	require.NoError(t, os.Rename(temp, filepath.Join(root, marker)))
 }
 

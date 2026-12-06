@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"syscall"
 
 	"golang.org/x/sys/unix"
 )
@@ -89,6 +90,19 @@ func replacePrivateSelector(dir *os.File, temp, snapshot string) error {
 			return fmt.Errorf("write service credential selector: %w", err)
 		}
 		data = data[n:]
+	}
+	if os.Geteuid() == 0 {
+		info, err := dir.Stat()
+		if err != nil {
+			return err
+		}
+		stat, ok := info.Sys().(*syscall.Stat_t)
+		if !ok {
+			return errors.New("cannot inspect service credential directory ownership")
+		}
+		if err := unix.Fchown(fd, int(stat.Uid), int(stat.Gid)); err != nil {
+			return fmt.Errorf("set service credential selector ownership: %w", err)
+		}
 	}
 	if err := file.Sync(); err != nil {
 		return fmt.Errorf("sync service credential selector: %w", err)
