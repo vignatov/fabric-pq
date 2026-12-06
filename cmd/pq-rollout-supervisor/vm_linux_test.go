@@ -71,7 +71,7 @@ type f02VMNode struct {
 	authority, manifest, history        string
 	mainPort, adminPort, operationsPort string
 	generalPair                         *tlsgen.CertKeyPair
-	active, next, third                 *f02AdminGeneration
+	active, next, third, fourth         *f02AdminGeneration
 	delivery                            rollout.DeliveryClient
 }
 
@@ -152,6 +152,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 		node.active = f02StageAdmin(t, node.credentialRoot, "snapshot-original")
 		node.next = f02StageAdmin(t, node.credentialRoot, "snapshot-next")
 		node.third = f02StageAdmin(t, node.credentialRoot, "snapshot-third")
+		node.fourth = f02StageAdmin(t, node.credentialRoot, "snapshot-fourth")
 		f02Select(t, node.credentialRoot, "active", node.active.name)
 		f02WritePair(t, node, generalCA.CertBytes(), configtest.GetDevConfigDir(), configtest.GetDevMspDir())
 		node.delivery = f02StageDelivery(t, node, generalCA.CertBytes(), generalClient)
@@ -273,6 +274,47 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	require.Equal(t, rollout.PhaseComplete, final.Phase)
 	require.Len(t, final.Verified, 3)
 	t.Log("F02-R01 recovered member 1 and safely continued members 2 and 3")
+
+	// A second, independent readiness failure keeps the replacement
+	// orderer unavailable after its real authenticated restart.
+	serviceConfig := f02RolloutConfig(t, nodes, "f02-service-readiness", filepath.Join(f02Root, "service-readiness-state"), "snapshot-fourth")
+	serviceConfigPath := filepath.Join(f02Config, "service-readiness.json")
+	f02WriteJSON(t, serviceConfigPath, serviceConfig)
+	for _, node := range nodes {
+		f02Select(t, node.credentialRoot, "staged", node.fourth.name)
+	}
+	t.Log(f02Supervisor(t, assets["pq-rollout-supervisor"], "prepare", "-config", serviceConfigPath))
+	serviceFeed := f02FeedUpdates(t, serviceConfig, nodes, generalTLS, 0, updates[6:7])
+	stopDone := make(chan error, 1)
+	go func() {
+		deadline := time.Now().Add(150 * time.Second)
+		for time.Now().Before(deadline) {
+			state, err := f02TryState(serviceConfig.StateDir)
+			if err == nil && state.Phase == rollout.PhaseVerifying && state.MemberIndex == 0 {
+				stopDone <- exec.Command("/usr/bin/systemctl", "stop", nodes[0].unit).Run()
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+		stopDone <- errors.New("supervisor never reached service-readiness VERIFYING")
+	}()
+	serviceFailure := f02SupervisorExpectFailure(t, assets["pq-rollout-supervisor"], "step", "-config", serviceConfigPath)
+	require.Contains(t, serviceFailure, "strict osnadmin")
+	require.NoError(t, <-serviceFeed)
+	require.NoError(t, <-stopDone)
+	serviceBlocked := f02ReadState(t, serviceConfig.StateDir)
+	require.Equal(t, rollout.PhaseBlocked, serviceBlocked.Phase)
+	t.Log("F02-N02 real orderer remained unavailable after managed restart; later members untouched")
+
+	// The same blocked rollout still has staged material for member 3.
+	// Its unexpected systemd restart must fail through pq-launcher.
+	_, restartErr := exec.Command("/usr/bin/systemctl", "restart", nodes[2].unit).CombinedOutput()
+	_ = restartErr
+	require.Eventually(t, func() bool {
+		return f02RunOptional("/usr/bin/systemctl", "is-active", nodes[2].unit) != "active"
+	}, 15*time.Second, 100*time.Millisecond)
+	require.Equal(t, rollout.PhaseBlocked, f02ReadState(t, serviceConfig.StateDir).Phase)
+	t.Log("F02-N08 unexpected systemd restart retained BLOCKED and failed closed on staged material")
 
 	// Root-owned configuration selection is also proven before any stop.
 	missing := f02RolloutConfig(t, nodes, "f02-missing", filepath.Join(f02Root, "missing-state"), "snapshot-unused")
@@ -541,9 +583,13 @@ func f02RolloutConfig(t *testing.T, nodes []*f02VMNode, id, stateDir, replacemen
 	for _, node := range nodes {
 		current, next := node.next, node.third
 		active := "snapshot-next"
-		if replacement == "snapshot-next" {
+		switch replacement {
+		case "snapshot-next":
 			current, next = node.active, node.next
 			active = "snapshot-original"
+		case "snapshot-fourth":
+			current, next = node.third, node.fourth
+			active = "snapshot-third"
 		}
 		config.Members = append(config.Members, rollout.Member{
 			Name: node.name, Node: node.nodeID, Executable: f02Executable(t, filepath.Join(f02Install, "orderer")),
