@@ -319,7 +319,7 @@ func f02RequiredAssets(t *testing.T) map[string]string {
 	return assets
 }
 
-func f02PrepareRaft(t *testing.T, fixture testfixture.Fixture, root []byte, nodes []*f02VMNode) (*cb.Block, *cb.Config, [][2]*cb.Config, []*cb.ConfigEnvelope) {
+func f02PrepareRaft(t *testing.T, fixture testfixture.Fixture, root []byte, nodes []*f02VMNode) (*cb.Block, *cb.Config, [][2]*cb.Config, []*cb.Envelope) {
 	t.Helper()
 	genesis := testfixture.TransportGenesis(t)
 	config := testfixture.Config(t, genesis)
@@ -358,14 +358,14 @@ func f02PrepareRaft(t *testing.T, fixture testfixture.Fixture, root []byte, node
 	genesis.Data.Data[0] = protoutil.MarshalOrPanic(fixture.Envelope(t, &cb.ConfigEnvelope{Config: config}))
 	genesis.Header.DataHash = protoutil.ComputeBlockDataHash(genesis.GetData())
 	base := testfixture.Config(t, genesis)
-	current := base
 	var transitions [][2]*cb.Config
-	var updates []*cb.ConfigEnvelope
+	var updates []*cb.Envelope
 	for range 9 {
-		next := fixture.Update(t, current)
-		transitions = append(transitions, [2]*cb.Config{current, next.GetConfig()})
-		updates = append(updates, next)
-		current = next.GetConfig()
+		envelope, err := protoutil.CreateSignedEnvelope(
+			cb.HeaderType_MESSAGE, f02Channel, fixture.Fabric, &cb.Config{}, 0, 0,
+		)
+		require.NoError(t, err)
+		updates = append(updates, envelope)
 	}
 	return genesis, base, transitions, updates
 }
@@ -612,7 +612,7 @@ func f02StageDelivery(t *testing.T, node *f02VMNode, serverCA []byte, client *tl
 	}
 }
 
-func f02FeedUpdates(t *testing.T, config *rollout.Config, nodes []*f02VMNode, clientTLS *tls.Config, firstMember int, updates []*cb.ConfigEnvelope) <-chan error {
+func f02FeedUpdates(t *testing.T, config *rollout.Config, nodes []*f02VMNode, clientTLS *tls.Config, firstMember int, updates []*cb.Envelope) <-chan error {
 	t.Helper()
 	done := make(chan error, 1)
 	go func() {
@@ -633,7 +633,7 @@ func f02FeedUpdates(t *testing.T, config *rollout.Config, nodes []*f02VMNode, cl
 					time.Sleep(20 * time.Millisecond)
 					continue
 				}
-				if err := f02Broadcast(config, nodes, clientTLS, updates[sequence].GetLastUpdate()); err != nil {
+				if err := f02Broadcast(config, nodes, clientTLS, updates[sequence]); err != nil {
 					t.Logf("F02 VM broadcast failed member %d: %v", state.MemberIndex, err)
 					done <- err
 					return
