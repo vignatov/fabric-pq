@@ -523,6 +523,7 @@ func f02WriteUnit(t *testing.T, node *f02VMNode, includeFault bool, faultLine st
 		"ProtectSystem=strict",
 		"ProtectHome=true",
 		"PrivateTmp=true",
+		"TimeoutStartSec=3m",
 		"ReadWritePaths=" + node.state + " " + node.ledger,
 		"ExecStart=" + filepath.Join(f02Install, "pq-launcher") + " -authority " + node.authority + " -manifest " + node.manifest + " -history " + node.history,
 		"Restart=on-failure",
