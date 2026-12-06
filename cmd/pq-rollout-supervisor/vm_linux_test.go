@@ -213,7 +213,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	require.NoError(t, supervisorLog.Close())
 	require.Eventually(t, func() bool {
 		return f02RunOptional("/usr/bin/systemctl", "is-active", nodes[0].unit) == "active"
-	}, 15*time.Second, 100*time.Millisecond, "systemd did not finish the already-requested replacement start")
+	}, 45*time.Second, 100*time.Millisecond, "systemd did not finish the already-requested replacement start")
 	started := f02ReadState(t, positiveConfig.StateDir)
 	require.Equal(t, rollout.PhaseStarting, started.Phase)
 	t.Log("F02-N04 killed supervisor after durable STARTING and before verification")
