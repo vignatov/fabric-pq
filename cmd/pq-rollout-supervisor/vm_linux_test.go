@@ -258,7 +258,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	require.Equal(t, rollout.PhasePrepared, f02ReadState(t, negativeConfig.StateDir).Phase)
 	_, _ = exec.Command("/usr/bin/systemctl", "stop", nodes[2].unit).CombinedOutput()
 	require.NoError(t, os.Remove(filepath.Join(nodes[2].credentialRoot, "staged")))
-	f02Run(t, "/usr/bin/systemctl", "reset-failed", nodes[2].unit)
+	_ = f02RunOptional("/usr/bin/systemctl", "reset-failed", nodes[2].unit)
 	f02Run(t, "/usr/bin/systemctl", "start", nodes[2].unit)
 	f02WaitAdmin(t, nodes[2], nodes[2].next)
 	f02Select(t, nodes[2].credentialRoot, "staged", nodes[2].third.name)
