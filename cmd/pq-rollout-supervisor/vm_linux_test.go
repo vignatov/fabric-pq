@@ -142,6 +142,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 		for _, dir := range []string{nodes[i].state, nodes[i].ledger, nodes[i].credentialRoot, filepath.Dir(nodes[i].authority)} {
 			require.NoError(t, os.MkdirAll(dir, 0o700))
 		}
+		require.NoError(t, os.Chmod(filepath.Dir(nodes[i].state), 0o755))
 	}
 
 	genesis, baseConfig, transitions, updates := f02PrepareRaft(t, fixture, generalCA.CertBytes(), nodes)
