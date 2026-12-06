@@ -685,6 +685,7 @@ func f02FeedUpdates(t *testing.T, config *rollout.Config, nodes []*f02VMNode, cl
 					continue
 				}
 				if err := f02Broadcast(config, nodes, clientTLS, updates[sequence].GetLastUpdate()); err != nil {
+					t.Logf("F02 VM broadcast failed member %d: %v", state.MemberIndex, err)
 					done <- err
 					return
 				}
