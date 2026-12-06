@@ -39,7 +39,7 @@ type MemberIntent struct {
 	ServerLeaf       string        `json:"server_leaf"`
 	ClientLeaves     []string      `json:"client_leaves"`
 	StopBlock        BlockEvidence `json:"stop_block"`
-	VerifiedBlock    BlockEvidence `json:"verified_block,omitempty"`
+	VerifiedBlock    BlockEvidence `json:"verified_block"`
 }
 
 type VerifiedMember struct {
@@ -187,9 +187,10 @@ func (s *State) BeginRecoveryAt(phase Phase) error {
 	default:
 		return fmt.Errorf("cannot recover ambiguous prior phase %s", s.PreviousPhase)
 	}
-	if phase != s.PreviousPhase &&
-		!(s.PreviousPhase == PhaseVerifying && phase == PhaseStarting) {
-		return fmt.Errorf("cannot recover prior phase %s at %s", s.PreviousPhase, phase)
+	if phase != s.PreviousPhase {
+		if s.PreviousPhase != PhaseVerifying || phase != PhaseStarting {
+			return fmt.Errorf("cannot recover prior phase %s at %s", s.PreviousPhase, phase)
+		}
 	}
 	s.Phase = phase
 	s.PreviousPhase = ""

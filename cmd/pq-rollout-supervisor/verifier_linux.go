@@ -148,7 +148,7 @@ func (v *nativeVerifier) waitForCommonNewerBlock(ctx context.Context, config *ro
 				for i := range config.Members {
 					member := &config.Members[i]
 					access := v.accessFor(config, state, i)
-					served, err := v.fetch(ctx, config, member, access, fmt.Sprintf("%d", expected.Number))
+					served, err := v.fetch(ctx, config, member, access, strconv.FormatUint(expected.Number, 10))
 					if err != nil || served.Hash != expected.Hash || served.Number != expected.Number {
 						last = errors.New("member could not serve the exact quorum-committed block")
 						ok = false
@@ -162,7 +162,10 @@ func (v *nativeVerifier) waitForCommonNewerBlock(ctx context.Context, config *ro
 		}
 		select {
 		case <-ctx.Done():
-			return rollout.BlockEvidence{}, fmt.Errorf("strict Raft/block verification timed out: %w (last: %v)", ctx.Err(), last)
+			if last != nil {
+				return rollout.BlockEvidence{}, fmt.Errorf("strict Raft/block verification timed out: %w", last)
+			}
+			return rollout.BlockEvidence{}, fmt.Errorf("strict Raft/block verification timed out: %w", ctx.Err())
 		case <-ticker.C:
 		}
 	}
@@ -291,22 +294,22 @@ func validateRaftConfiguration(block *cb.Block, config *rollout.Config) error {
 	if err := proto.Unmarshal(orderer.GetValues()["ConsensusType"].GetValue(), consensus); err != nil {
 		return err
 	}
-	if consensus.Type != "etcdraft" {
-		return fmt.Errorf("rollout requires native Raft, found %q", consensus.Type)
+	if consensus.GetType() != "etcdraft" {
+		return fmt.Errorf("rollout requires native Raft, found %q", consensus.GetType())
 	}
 	metadata := &raftpb.ConfigMetadata{}
-	if err := proto.Unmarshal(consensus.Metadata, metadata); err != nil {
+	if err := proto.Unmarshal(consensus.GetMetadata(), metadata); err != nil {
 		return err
 	}
-	if len(metadata.Consenters) != len(config.Members) {
+	if len(metadata.GetConsenters()) != len(config.Members) {
 		return errors.New("Raft membership does not contain the approved three members")
 	}
 	expected := make(map[string]rollout.Member, len(config.Members))
 	for i := range config.Members {
 		expected[config.Members[i].Raft.Address] = config.Members[i]
 	}
-	seen := make(map[string]bool, len(metadata.Consenters))
-	for _, consenter := range metadata.Consenters {
+	seen := make(map[string]bool, len(metadata.GetConsenters()))
+	for _, consenter := range metadata.GetConsenters() {
 		address := netJoin(consenter.GetHost(), consenter.GetPort())
 		member, ok := expected[address]
 		if !ok || seen[address] {

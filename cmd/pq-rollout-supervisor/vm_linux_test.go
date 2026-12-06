@@ -165,6 +165,12 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 		f02Run(t, "/usr/bin/systemctl", "start", node.unit)
 	}
 	t.Cleanup(func() {
+		if t.Failed() {
+			for _, node := range nodes {
+				data, _ := exec.Command("/usr/bin/journalctl", "--no-pager", "-u", node.unit, "-n", "200").CombinedOutput()
+				t.Logf("journal %s:\n%s", node.unit, data)
+			}
+		}
 		for _, node := range nodes {
 			_ = exec.Command("/usr/bin/systemctl", "stop", node.unit).Run()
 		}
@@ -359,7 +365,11 @@ func f02PrepareRaft(t *testing.T, fixture testfixture.Fixture, root []byte, node
 			org.GetValues()["MSP"].Value = protoutil.MarshalOrPanic(outer)
 		}
 	}
-	metadata := &raftpb.ConfigMetadata{Options: &raftpb.Options{TickInterval: "50ms", HeartbeatTick: 1, ElectionTick: 5, MaxInflightBlocks: 4}}
+	metadata := &raftpb.ConfigMetadata{
+		Options: &raftpb.Options{
+			TickInterval: "50ms", HeartbeatTick: 1, ElectionTick: 5, MaxInflightBlocks: 4,
+		},
+	}
 	for _, node := range nodes {
 		port, err := strconv.Atoi(node.mainPort)
 		require.NoError(t, err)
@@ -367,8 +377,11 @@ func f02PrepareRaft(t *testing.T, fixture testfixture.Fixture, root []byte, node
 			Host: "127.0.0.1", Port: uint32(port), ClientTlsCert: node.generalPair.Cert, ServerTlsCert: node.generalPair.Cert,
 		})
 	}
-	config.GetChannelGroup().GetGroups()["Orderer"].GetValues()["ConsensusType"].Value =
-		protoutil.MarshalOrPanic(&ab.ConsensusType{Type: "etcdraft", Metadata: protoutil.MarshalOrPanic(metadata)})
+	consensusType := &ab.ConsensusType{
+		Type:     "etcdraft",
+		Metadata: protoutil.MarshalOrPanic(metadata),
+	}
+	config.GetChannelGroup().GetGroups()["Orderer"].GetValues()["ConsensusType"].Value = protoutil.MarshalOrPanic(consensusType)
 	_, err := channelconfig.NewBundle(f02Channel, config, fixture.Crypto)
 	require.NoError(t, err)
 	genesis.Data.Data[0] = protoutil.MarshalOrPanic(fixture.Envelope(t, &cb.ConfigEnvelope{Config: config}))
@@ -702,7 +715,7 @@ func f02SupervisorExpectFailure(t *testing.T, binary string, args ...string) str
 	t.Helper()
 	command := exec.Command(binary, args...)
 	data, err := command.CombinedOutput()
-	require.Error(t, err, "%s", data)
+	require.Error(t, err, "output: "+string(data))
 	return strings.TrimSpace(string(data))
 }
 

@@ -57,7 +57,7 @@ func validTestConfig(t *testing.T) *Config {
 		MinimumQuorum: 2, MemberStartTimeout: 60, VerificationTimeout: 120,
 		Source: SourceEvidence{Commit: commit, Tree: commit},
 	}
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		base := filepath.Join(root, fmt.Sprintf("member-%d", i))
 		config.Members = append(config.Members, Member{
 			Name: fmt.Sprintf("orderer-%d", i), Node: fmt.Sprintf("proof-orderer-%d", i),

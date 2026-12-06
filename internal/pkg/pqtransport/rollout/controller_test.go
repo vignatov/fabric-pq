@@ -86,7 +86,11 @@ func (s *controllerSystem) Observe(_ context.Context, member *Member) (*SystemOb
 	if active {
 		pid = 100 + s.starts[member.Name]
 	}
-	return &SystemObservation{Active: active, MainPID: pid, ActiveState: fmt.Sprint(active)}, nil
+	state := "inactive"
+	if active {
+		state = "active"
+	}
+	return &SystemObservation{Active: active, MainPID: pid, ActiveState: state}, nil
 }
 
 func (s *controllerSystem) Stop(_ context.Context, member *Member) error {

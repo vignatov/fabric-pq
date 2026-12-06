@@ -16,8 +16,10 @@ const journalName = "rollout-state.json"
 
 var ErrNoState = errors.New("no rollout state")
 
-type atomicWriter func(dir, temp, final string, data []byte, perm os.FileMode) error
-type directorySync func(string) error
+type (
+	atomicWriter  func(dir, temp, final string, data []byte, perm os.FileMode) error
+	directorySync func(string) error
+)
 
 type Store struct {
 	dir     string
