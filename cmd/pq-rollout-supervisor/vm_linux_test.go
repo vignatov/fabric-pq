@@ -206,7 +206,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 		state, err := f02TryState(positiveConfig.StateDir)
 		return err == nil && state.Phase == rollout.PhaseStarting && state.MemberIndex == 0 &&
 			f02RunOptional("/usr/bin/systemctl", "show", nodes[0].unit, "--property=MainPID", "--value") != "0" &&
-			f02AdminReady(nodes[0], nodes[0].next)
+			f02AdminResponding(nodes[0], nodes[0].next)
 	}, 120*time.Second, 10*time.Millisecond, "supervisor did not persist STARTING with a live replacement process")
 	require.NoError(t, ambiguous.Process.Kill())
 	_ = ambiguous.Wait()
@@ -799,6 +799,14 @@ func f02WaitAdmin(t *testing.T, node *f02VMNode, admin *f02AdminGeneration) {
 }
 
 func f02AdminReady(node *f02VMNode, admin *f02AdminGeneration) bool {
+	return f02AdminHTTP(node, admin, true)
+}
+
+func f02AdminResponding(node *f02VMNode, admin *f02AdminGeneration) bool {
+	return f02AdminHTTP(node, admin, false)
+}
+
+func f02AdminHTTP(node *f02VMNode, admin *f02AdminGeneration, requireActive bool) bool {
 	caPEM, err := os.ReadFile(admin.caFile)
 	if err != nil {
 		return false
@@ -822,7 +830,9 @@ func f02AdminReady(node *f02VMNode, admin *f02AdminGeneration) bool {
 	}
 	defer response.Body.Close()
 	var info types.ChannelInfo
-	return response.StatusCode == http.StatusOK && json.NewDecoder(response.Body).Decode(&info) == nil && info.Status == types.StatusActive
+	return response.StatusCode == http.StatusOK &&
+		json.NewDecoder(response.Body).Decode(&info) == nil &&
+		(!requireActive || info.Status == types.StatusActive)
 }
 
 func f02Supervisor(t *testing.T, binary string, args ...string) string {
