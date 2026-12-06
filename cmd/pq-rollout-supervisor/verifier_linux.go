@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -92,15 +93,8 @@ func (v *nativeVerifier) Verify(ctx context.Context, config *rollout.Config, sta
 	if err := v.waitForParticipation(ctx, config, member, replacement, member.Replacement.ServerLeaf, replacement.ClientLeaf); err != nil {
 		return rollout.BlockEvidence{}, err
 	}
-	old := member.CurrentClient
-	old.CA = replacement.CA
-	output, err := v.run(ctx, member, old, "channel", "list", "--channelID", config.Channel)
-	if err == nil {
-		return rollout.BlockEvidence{}, errors.New("revoked administration client was accepted")
-	}
-	lower := strings.ToLower(output)
-	if !strings.Contains(lower, "tls:") && !strings.Contains(lower, "certificate") && !strings.Contains(lower, "handshake failure") {
-		return rollout.BlockEvidence{}, fmt.Errorf("revoked client rejection was not explicit: %s", strings.TrimSpace(output))
+	if err := v.rejectRevokedClient(ctx, member); err != nil {
+		return rollout.BlockEvidence{}, err
 	}
 	block, err := v.waitForCommonNewerBlock(ctx, config, state, &state.Intent.StopBlock)
 	if err != nil {
@@ -221,6 +215,63 @@ func vAccessFingerprint(config *rollout.Config, state *rollout.State, index int)
 func (v *nativeVerifier) participation(ctx context.Context, config *rollout.Config, member *rollout.Member, access rollout.AdminAccess, serverLeaf, clientLeaf string) error {
 	_, err := v.participationResult(ctx, config, member, access, serverLeaf, clientLeaf)
 	return err
+}
+
+func (v *nativeVerifier) rejectRevokedClient(ctx context.Context, member *rollout.Member) error {
+	old := member.CurrentClient
+	old.CA = member.Replacement.ReplacementClient.CA
+	rootsPEM, err := os.ReadFile(old.CA)
+	if err != nil {
+		return fmt.Errorf("load replacement server trust for revoked client probe: %w", err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(rootsPEM) {
+		return errors.New("invalid replacement server trust for revoked client probe")
+	}
+	certificatePEM, err := os.ReadFile(old.Certificate)
+	if err != nil {
+		return fmt.Errorf("load revoked administration client certificate: %w", err)
+	}
+	keyPEM, err := os.ReadFile(old.PrivateKey)
+	if err != nil {
+		return fmt.Errorf("load revoked administration private key: %w", err)
+	}
+	pair, err := tls.X509KeyPair(certificatePEM, keyPEM)
+	if err != nil {
+		return fmt.Errorf("parse revoked administration client keypair: %w", err)
+	}
+	if err := pqtls.CheckLocalCertificate(&pair, x509.ExtKeyUsageClientAuth); err != nil {
+		return fmt.Errorf("validate revoked administration client keypair: %w", err)
+	}
+	leaf := sha256.Sum256(pair.Certificate[0])
+	if hex.EncodeToString(leaf[:]) != old.ClientLeaf {
+		return errors.New("revoked administration client certificate conflicts with approved fingerprint")
+	}
+	config := &tls.Config{
+		RootCAs: roots, Certificates: []tls.Certificate{pair}, ServerName: member.AdminServerName,
+	}
+	config, err = pqtls.ClientConfig(config)
+	if err != nil {
+		return err
+	}
+	transport := &http.Transport{TLSClientConfig: config, DisableKeepAlives: true}
+	defer transport.CloseIdleConnections()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		"https://"+member.AdminAddress+"/participation/v1/channels", nil)
+	if err != nil {
+		return err
+	}
+	response, err := (&http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return errors.New("strict revoked client probe refuses redirects")
+	}}).Do(request)
+	if err == nil {
+		_ = response.Body.Close()
+		return errors.New("replacement orderer accepted the revoked administration client")
+	}
+	if !strings.Contains(err.Error(), "remote error: tls:") {
+		return fmt.Errorf("revoked client probe did not receive a remote TLS refusal: %w", err)
+	}
+	return nil
 }
 
 func (v *nativeVerifier) participationResult(ctx context.Context, config *rollout.Config, member *rollout.Member, access rollout.AdminAccess, serverLeaf, clientLeaf string) (*types.ChannelInfo, error) {
