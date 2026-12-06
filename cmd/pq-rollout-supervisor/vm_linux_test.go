@@ -651,9 +651,11 @@ func f02FeedUpdates(t *testing.T, config *rollout.Config, nodes []*f02VMNode, cl
 		sequence := 0
 		for sequence < len(updates) {
 			state, err := f02TryState(config.StateDir)
-			if err == nil && state.Phase == rollout.PhaseStopping && state.MemberIndex >= 0 {
+			stoppedWindow := err == nil && state.MemberIndex >= 0 &&
+				(state.Phase == rollout.PhaseStopping || state.Phase == rollout.PhaseActivating || state.Phase == rollout.PhaseStarting)
+			if stoppedWindow {
 				if state.MemberIndex != firstMember+sequence {
-					time.Sleep(50 * time.Millisecond)
+					time.Sleep(10 * time.Millisecond)
 					continue
 				}
 				target := nodes[state.MemberIndex]
