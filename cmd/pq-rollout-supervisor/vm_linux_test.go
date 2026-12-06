@@ -224,26 +224,18 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 		unitsBefore[node.unit] = f02Run(t, "/usr/bin/systemctl", "show", node.unit, "--property=InvocationID", "--value")
 	}
 	negativeFeed := f02FeedUpdates(t, negativeConfig, nodes, generalTLS, 0, updates[3:4])
-	firewall, err := exec.LookPath("iptables")
+	faultCertificate := nodes[0].third.clientCert
+	approvedCertificate, err := os.ReadFile(faultCertificate)
 	require.NoError(t, err)
-	firewallArgs := []string{"OUTPUT", "-p", "tcp", "-d", "127.0.0.1", "--dport", nodes[0].adminPort, "-j", "REJECT"}
-	t.Cleanup(func() {
-		args := append([]string{"-D"}, firewallArgs...)
-		_ = exec.Command(firewall, args...).Run()
-	})
+	t.Cleanup(func() { _ = os.WriteFile(faultCertificate, approvedCertificate, 0o600) })
 	faultDone := make(chan error, 1)
 	go func() {
 		deadline := time.Now().Add(15 * time.Second)
 		for time.Now().Before(deadline) {
 			state, err := f02TryState(negativeConfig.StateDir)
 			if err == nil && state.Phase == rollout.PhaseVerifying && state.MemberIndex == 0 {
-				args := append([]string{"-I"}, firewallArgs...)
-				data, err := exec.Command(firewall, args...).CombinedOutput()
-				if err != nil {
-					faultDone <- fmt.Errorf("block replacement admin endpoint during native verification: %w: %s", err, data)
-				} else {
-					faultDone <- nil
-				}
+				time.Sleep(500 * time.Millisecond)
+				faultDone <- os.WriteFile(faultCertificate, []byte("invalid replacement client certificate\n"), 0o600)
 				return
 			}
 			time.Sleep(1 * time.Millisecond)
@@ -259,9 +251,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	require.Contains(t, negative, "strict osnadmin", "process log omitted the native readiness rejection")
 	require.NoError(t, <-negativeFeed)
 	require.NoError(t, <-faultDone)
-	args := append([]string{"-D"}, firewallArgs...)
-	data, err := exec.Command(firewall, args...).CombinedOutput()
-	require.NoError(t, err, "%s", data)
+	require.NoError(t, os.WriteFile(faultCertificate, approvedCertificate, 0o600))
 	for _, node := range nodes[1:] {
 		require.Equal(t, unitsBefore[node.unit], f02Run(t, "/usr/bin/systemctl", "show", node.unit, "--property=InvocationID", "--value"),
 			"later unit %s was touched after failed readiness", node.unit)
