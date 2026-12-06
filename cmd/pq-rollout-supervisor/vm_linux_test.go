@@ -690,6 +690,7 @@ func f02FeedUpdates(t *testing.T, config *rollout.Config, nodes []*f02VMNode, cl
 				}
 				committed, err := f02WaitCommit(config, nodes, state.MemberIndex, state.Intent.StopBlock)
 				if err != nil {
+					t.Logf("F02 VM commit proof failed member %d: %v", state.MemberIndex, err)
 					done <- err
 					return
 				}
@@ -703,6 +704,7 @@ func f02FeedUpdates(t *testing.T, config *rollout.Config, nodes []*f02VMNode, cl
 				continue
 			}
 			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Logf("F02 VM feeder state error: %v", err)
 				done <- err
 				return
 			}
@@ -756,6 +758,7 @@ func f02WaitCommit(config *rollout.Config, nodes []*f02VMNode, retired int, base
 
 func f02Broadcast(config *rollout.Config, nodes []*f02VMNode, tlsConfig *tls.Config, envelope *cb.Envelope) error {
 	deadline := time.Now().Add(30 * time.Second)
+	var last error
 	for time.Now().Before(deadline) {
 		for _, node := range nodes {
 			conn, err := grpc.NewClient("127.0.0.1:"+node.mainPort, grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig.Clone())))
@@ -776,10 +779,15 @@ func f02Broadcast(config *rollout.Config, nodes []*f02VMNode, tlsConfig *tls.Con
 			if err == nil && response.GetStatus() == cb.Status_SUCCESS {
 				return nil
 			}
+			if err != nil {
+				last = err
+			} else {
+				last = fmt.Errorf("broadcast status %s: %s", response.GetStatus(), response.GetInfo())
+			}
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	return fmt.Errorf("no Raft quorum accepted config update for %s", config.Channel)
+	return fmt.Errorf("no Raft quorum accepted config update for %s: %w", config.Channel, last)
 }
 
 func f02WaitAdmin(t *testing.T, node *f02VMNode, admin *f02AdminGeneration) {
