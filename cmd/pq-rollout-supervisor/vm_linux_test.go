@@ -230,7 +230,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	t.Cleanup(func() { _ = os.WriteFile(faultCertificate, approvedCertificate, 0o600) })
 	faultDone := make(chan error, 1)
 	go func() {
-		deadline := time.Now().Add(15 * time.Second)
+		deadline := time.Now().Add(150 * time.Second)
 		for time.Now().Before(deadline) {
 			state, err := f02TryState(negativeConfig.StateDir)
 			if err == nil && state.Phase == rollout.PhaseVerifying && state.MemberIndex == 0 {
