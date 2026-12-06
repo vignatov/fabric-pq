@@ -205,9 +205,9 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	require.Eventually(t, func() bool {
 		state, err := f02TryState(positiveConfig.StateDir)
 		return err == nil && state.Phase == rollout.PhaseStarting && state.MemberIndex == 0 &&
-			f02RunOptional("/usr/bin/systemctl", "show", nodes[0].unit, "--property=MainPID", "--value") != "0"
+			f02RunOptional("/usr/bin/systemctl", "show", nodes[0].unit, "--property=MainPID", "--value") != "0" &&
+			f02AdminReady(nodes[0], nodes[0].next)
 	}, 60*time.Second, 10*time.Millisecond, "supervisor did not persist STARTING with a live replacement process")
-	f02WaitAdmin(t, nodes[0], nodes[0].next)
 	require.NoError(t, ambiguous.Process.Kill())
 	_ = ambiguous.Wait()
 	require.NoError(t, supervisorLog.Close())
