@@ -187,7 +187,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	// VM submits its quorum commit and makes an ambiguous supervisor crash
 	// reproducible without weakening the service unit.
 	for _, node := range nodes {
-		f02WriteUnit(t, node, true, "ExecStartPre=/usr/bin/sleep 15\nExecStartPost=/usr/bin/sleep 3")
+		f02WriteUnit(t, node, true, "ExecStartPre=/usr/bin/sleep 45\nExecStartPost=/usr/bin/sleep 3")
 	}
 	f02Run(t, "/usr/bin/systemctl", "daemon-reload")
 	positiveConfig := f02RolloutConfig(t, nodes, "f02-positive", filepath.Join(f02Root, "positive-state"), "snapshot-next")
@@ -206,7 +206,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 		state, err := f02TryState(positiveConfig.StateDir)
 		return err == nil && state.Phase == rollout.PhaseStarting && state.MemberIndex == 0 &&
 			f02RunOptional("/usr/bin/systemctl", "show", nodes[0].unit, "--property=MainPID", "--value") != "0"
-	}, 30*time.Second, 10*time.Millisecond, "supervisor did not persist STARTING with a live replacement process")
+	}, 60*time.Second, 10*time.Millisecond, "supervisor did not persist STARTING with a live replacement process")
 	f02WaitAdmin(t, nodes[0], nodes[0].next)
 	require.NoError(t, ambiguous.Process.Kill())
 	_ = ambiguous.Wait()
@@ -232,7 +232,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	// A fresh signed rollout uses a valid replacement snapshot. At the real
 	// VERIFYING phase the VM kills only member 1; native osnadmin must observe
 	// the failed authenticated readiness.
-	f02WriteUnit(t, nodes[0], true, "ExecStartPre=/usr/bin/sleep 15\nExecStartPost=/usr/bin/sleep 3")
+	f02WriteUnit(t, nodes[0], true, "ExecStartPre=/usr/bin/sleep 45\nExecStartPost=/usr/bin/sleep 3")
 	f02Run(t, "/usr/bin/systemctl", "daemon-reload")
 	negativeConfig := f02RolloutConfig(t, nodes, "f02-negative", filepath.Join(f02Root, "negative-state"), "snapshot-third")
 	negativeConfig.VerificationTimeout = 60
@@ -755,7 +755,7 @@ func f02WaitCommit(config *rollout.Config, nodes []*f02VMNode, retired int, base
 }
 
 func f02Broadcast(config *rollout.Config, nodes []*f02VMNode, tlsConfig *tls.Config, envelope *cb.Envelope) error {
-	deadline := time.Now().Add(45 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		for _, node := range nodes {
 			conn, err := grpc.NewClient("127.0.0.1:"+node.mainPort, grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig.Clone())))
