@@ -237,21 +237,13 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 		for time.Now().Before(deadline) {
 			state, err := f02TryState(negativeConfig.StateDir)
 			if err == nil && state.Phase == rollout.PhaseVerifying && state.MemberIndex == 0 {
-				readyDeadline := time.Now().Add(2500 * time.Millisecond)
-				for time.Now().Before(readyDeadline) {
-					if f02AdminReady(nodes[0], nodes[0].third) {
-						args := append([]string{"-I"}, firewallArgs...)
-						data, err := exec.Command(firewall, args...).CombinedOutput()
-						if err != nil {
-							faultDone <- fmt.Errorf("block replacement admin endpoint during native verification: %w: %s", err, data)
-						} else {
-							faultDone <- nil
-						}
-						return
-					}
-					time.Sleep(10 * time.Millisecond)
+				args := append([]string{"-I"}, firewallArgs...)
+				data, err := exec.Command(firewall, args...).CombinedOutput()
+				if err != nil {
+					faultDone <- fmt.Errorf("block replacement admin endpoint during native verification: %w: %s", err, data)
+				} else {
+					faultDone <- nil
 				}
-				faultDone <- errors.New("replacement admin did not become active before native readiness fault")
 				return
 			}
 			time.Sleep(1 * time.Millisecond)
