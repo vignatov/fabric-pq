@@ -89,7 +89,7 @@ func (v *nativeVerifier) Verify(ctx context.Context, config *rollout.Config, sta
 	}
 	member := &config.Members[state.MemberIndex]
 	replacement := member.Replacement.ReplacementClient
-	if err := v.participation(ctx, config, member, replacement, member.Replacement.ServerLeaf, replacement.ClientLeaf); err != nil {
+	if err := v.waitForParticipation(ctx, config, member, replacement, member.Replacement.ServerLeaf, replacement.ClientLeaf); err != nil {
 		return rollout.BlockEvidence{}, err
 	}
 	old := member.CurrentClient
@@ -114,6 +114,26 @@ func (v *nativeVerifier) Verify(ctx context.Context, config *rollout.Config, sta
 		return rollout.BlockEvidence{}, err
 	}
 	return block, nil
+}
+
+func (v *nativeVerifier) waitForParticipation(ctx context.Context, config *rollout.Config, member *rollout.Member, access rollout.AdminAccess, serverLeaf, clientLeaf string) error {
+	ctx, cancel := context.WithTimeout(ctx, v.timeout)
+	defer cancel()
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+	var last error
+	for {
+		if err := v.participation(ctx, config, member, access, serverLeaf, clientLeaf); err == nil {
+			return nil
+		} else {
+			last = err
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("orderer did not become active: %w", errors.Join(ctx.Err(), last))
+		case <-ticker.C:
+		}
+	}
 }
 
 func (v *nativeVerifier) waitForCommonNewerBlock(ctx context.Context, config *rollout.Config, state *rollout.State, newerThan *rollout.BlockEvidence) (rollout.BlockEvidence, error) {

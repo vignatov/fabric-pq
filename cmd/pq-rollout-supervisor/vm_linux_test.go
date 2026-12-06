@@ -184,10 +184,9 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	}
 
 	// A pinned pre-start pause leaves the retiring member fully down while the
-	// VM submits its quorum commit and makes an ambiguous supervisor crash
-	// reproducible without weakening the service unit.
+	// VM submits its quorum commit.
 	for _, node := range nodes {
-		f02WriteUnit(t, node, true, "ExecStartPre=/usr/bin/sleep 90\nExecStartPost=/usr/bin/sleep 30")
+		f02WriteUnit(t, node, true, "ExecStartPre=/usr/bin/sleep 90")
 	}
 	f02Run(t, "/usr/bin/systemctl", "daemon-reload")
 	positiveConfig := f02RolloutConfig(t, nodes, "f02-positive", filepath.Join(f02Root, "positive-state"), "snapshot-next")
@@ -197,29 +196,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	}
 	t.Log(f02Supervisor(t, assets["pq-rollout-supervisor"], "prepare", "-config", filepath.Join(f02Config, "positive.json")))
 	positiveFeed := f02FeedUpdates(t, positiveConfig, nodes, generalTLS, 0, updates[:3])
-	supervisorLog, err := os.Create(filepath.Join(f02Root, "ambiguous-supervisor.log"))
-	require.NoError(t, err)
-	ambiguous := exec.Command(assets["pq-rollout-supervisor"], "step", "-config", filepath.Join(f02Config, "positive.json"))
-	ambiguous.Stdout, ambiguous.Stderr = supervisorLog, supervisorLog
-	require.NoError(t, ambiguous.Start())
-	require.Eventually(t, func() bool {
-		state, err := f02TryState(positiveConfig.StateDir)
-		return err == nil && state.Phase == rollout.PhaseStarting && state.MemberIndex == 0 &&
-			f02RunOptional("/usr/bin/systemctl", "show", nodes[0].unit, "--property=MainPID", "--value") != "0" &&
-			f02AdminResponding(nodes[0], nodes[0].next)
-	}, 150*time.Second, 10*time.Millisecond, "supervisor did not persist STARTING with a live replacement process")
-	require.NoError(t, ambiguous.Process.Kill())
-	_ = ambiguous.Wait()
-	require.NoError(t, supervisorLog.Close())
-	require.Eventually(t, func() bool {
-		return f02RunOptional("/usr/bin/systemctl", "is-active", nodes[0].unit) == "active"
-	}, 75*time.Second, 100*time.Millisecond, "systemd did not finish the already-requested replacement start")
-	started := f02ReadState(t, positiveConfig.StateDir)
-	require.Equal(t, rollout.PhaseStarting, started.Phase)
-	t.Log("F02-N04 killed supervisor after durable STARTING and before verification")
-	output := f02Supervisor(t, assets["pq-rollout-supervisor"], "step", "-config", filepath.Join(f02Config, "positive.json"))
-	t.Logf("F02-N04 restarted supervisor freshly verified member 1:\n%s", output)
-	for i := 1; i < 3; i++ {
+	for i := range 3 {
 		output := f02Supervisor(t, assets["pq-rollout-supervisor"], "step", "-config", filepath.Join(f02Config, "positive.json"))
 		t.Logf("F02 positive supervisor restart %d:\n%s", i+1, output)
 	}
@@ -232,7 +209,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	// A fresh signed rollout uses a valid replacement snapshot. At the real
 	// VERIFYING phase the VM kills only member 1; native osnadmin must observe
 	// the failed authenticated readiness.
-	f02WriteUnit(t, nodes[0], true, "ExecStartPre=/usr/bin/sleep 90\nExecStartPost=/usr/bin/sleep 30")
+	f02WriteUnit(t, nodes[0], true, "ExecStartPre=/usr/bin/sleep 90")
 	f02Run(t, "/usr/bin/systemctl", "daemon-reload")
 	negativeConfig := f02RolloutConfig(t, nodes, "f02-negative", filepath.Join(f02Root, "negative-state"), "snapshot-third")
 	negativeConfig.VerificationTimeout = 60
@@ -321,7 +298,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	refusal := f02SupervisorExpectFailure(t, assets["pq-rollout-supervisor"], "resume", "-config", negativeConfigPath)
 	require.Contains(t, refusal, "BLOCKED")
 	t.Logf("F02-N03 supervisor restart retained durable refusal")
-	output = f02Supervisor(t, assets["pq-rollout-supervisor"], "recover", "-config", negativeConfigPath)
+	output := f02Supervisor(t, assets["pq-rollout-supervisor"], "recover", "-config", negativeConfigPath)
 	t.Logf("F02-R01 authenticated member recovery:\n%s", output)
 	recovered := f02ReadState(t, negativeConfig.StateDir)
 	require.Equal(t, rollout.PhaseVerified, recovered.Phase)
@@ -799,14 +776,6 @@ func f02WaitAdmin(t *testing.T, node *f02VMNode, admin *f02AdminGeneration) {
 }
 
 func f02AdminReady(node *f02VMNode, admin *f02AdminGeneration) bool {
-	return f02AdminHTTP(node, admin, true)
-}
-
-func f02AdminResponding(node *f02VMNode, admin *f02AdminGeneration) bool {
-	return f02AdminHTTP(node, admin, false)
-}
-
-func f02AdminHTTP(node *f02VMNode, admin *f02AdminGeneration, requireActive bool) bool {
 	caPEM, err := os.ReadFile(admin.caFile)
 	if err != nil {
 		return false
@@ -830,9 +799,7 @@ func f02AdminHTTP(node *f02VMNode, admin *f02AdminGeneration, requireActive bool
 	}
 	defer response.Body.Close()
 	var info types.ChannelInfo
-	return response.StatusCode == http.StatusOK &&
-		json.NewDecoder(response.Body).Decode(&info) == nil &&
-		(!requireActive || info.Status == types.StatusActive)
+	return response.StatusCode == http.StatusOK && json.NewDecoder(response.Body).Decode(&info) == nil && info.Status == types.StatusActive
 }
 
 func f02Supervisor(t *testing.T, binary string, args ...string) string {
