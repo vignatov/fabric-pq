@@ -274,6 +274,49 @@
       "artifactSHA256": "5da6bc6516dd1bf87b2c207c6b8389741b0c56838bcd880848d869a05f6758bd",
       "result": "FAIL",
       "reason": "Both component tests passed. The native fixture failed during installation of the address mismatch package before reaching the intended rejection boundary."
+    },
+    "reviewFollowupPassed": {
+      "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
+      "run": 47480120343,
+      "attempt": 1,
+      "job": 145548804622,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47480120343/job/145548804622",
+      "result": "PASS",
+      "tree": "55ae4b3926db1bbbf7ff2d1f3d92f41abe28864b",
+      "artifact": 15916275535,
+      "artifactSHA256": "b0d792ff60ee43edd1febd302ffb2c6915a09c051788e26ddaa002507e6d3614",
+      "executableSHA256": {
+        "peer": "b1aed37f0d49aec887d564274105f6698bde6ac6eb530d26b36aca4ca955205f",
+        "orderer": "5a364827e77b749e2a8c43288e265934aab99536e75194be00e1e2f680240612",
+        "osnadmin": "578ec469abcb7658706d4460a80eea4ce58a070e9ada290848c9ad92ea7b7f2d",
+        "ccaas": "3ab3e47752c9e3009c5d01af94efb0aae51a6fdd0f99fa2c7a829ff27caa13e1",
+        "builder/bin/build": "d1cf7e909bb1d3b106ed851d9d2a397ff4b0800d8ce3c29dc47d118bc09c165f",
+        "builder/bin/detect": "070644a890ceddaeef3ae4c90da129809ed9fe6392ae9347589f200dabca582f",
+        "builder/bin/release": "c62622630587bc8d8c30ba4c83c17636d17e2f43f6ddafae5028eeb1c10ee9aa"
+      },
+      "processExit": 0
+    },
+    "reviewFollowupAdmin": {
+      "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
+      "run": 47480120343,
+      "attempt": 1,
+      "job": 145548804611,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47480120343/job/145548804611",
+      "result": "PASS",
+      "tree": "55ae4b3926db1bbbf7ff2d1f3d92f41abe28864b",
+      "artifact": 15914929174,
+      "artifactSHA256": "293aaef8af562b6480794bdae3661f35960ce33cd193304320f51fd26db472fb",
+      "scope": "Native B.3 strict admin identity, staged-marker refusal and healthy sequential roll."
+    },
+    "reviewFollowupManagedUnit": {
+      "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
+      "run": 47480120343,
+      "attempt": 1,
+      "job": 145548804820,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47480120343/job/145548804820",
+      "result": "PASS",
+      "tree": "55ae4b3926db1bbbf7ff2d1f3d92f41abe28864b",
+      "scope": "PQ4.0E signed startup and service admission under the installed systemd unit on a disposable VM."
     }
   },
   "rows": [
@@ -470,19 +513,22 @@
         "services",
         "nativeB4",
         "reviewNativeB4",
-        "reviewLifecycle"
+        "reviewLifecycle",
+        "reviewFollowupPassed"
       ],
       "level": "native process and component",
-      "observation": "B.2 covered native retirement and the B.4 run retired held Deliver and CCAAS streams during the handoff.",
+      "observation": "B.2 covered native retirement and the B.4 run retired held Deliver and CCAAS streams during the handoff. The controlled handler test rejected late completion after channel-generation cancellation and after service-stream retirement. The deployed peer retired held Deliver and CCAAS streams and refused the held InitAsset proposal before the old CCAAS service returned success.",
       "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
       "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
-      "recovery": "Fresh connections observed in separate predecessor tests.",
+      "recovery": "Authenticated restart recovered the exact sequence-3 configuration in block 8 and the prior asset. The held proposal yielded no endorsement and its proposed asset was absent.",
       "reviewer": {
-        "name": null,
-        "disposition": "pending"
+        "name": "vignatov",
+        "disposition": "F01 evidence accepted in the bounded development review. Final independent disposition of the full row is pending.",
+        "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
+        "url": "https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7448624021"
       },
       "status": "INCOMPLETE",
-      "pending": "Review the request cancellation reason in the handler test and its correlation with the native held invocation, refused endorsement and recovered ledger."
+      "pending": "Final independent disposition of the full row is pending."
     },
     {
       "id": "I06",
@@ -518,19 +564,22 @@
         "lifecycle",
         "services",
         "nativeB4",
-        "reviewNativeB4"
+        "reviewNativeB4",
+        "reviewFollowupPassed"
       ],
-      "level": "native process",
-      "observation": "B.4 kept the affected listener fenced through failed CCAAS publication during a committed network trust change. Authenticated restart recovered the exact configuration and prior asset.",
+      "level": "native process and component",
+      "observation": "Both production paths use the same transport worker reservation. The controlled worker test observed the channel handoff queued while local publication was held. In the native run, all three orderers served the exact sequence-3 configuration in block 8 while the affected peer listener remained fenced.",
       "identity": null,
       "transport": null,
-      "recovery": "Separate B.2 and B.3 recoveries observed.",
+      "recovery": "Authenticated restart on the replacement CCAAS identity served the exact configuration and recovered the prior asset.",
       "reviewer": {
-        "name": null,
-        "disposition": "pending"
+        "name": "vignatov",
+        "disposition": "F01 evidence accepted in the bounded development review. Final independent disposition of the full row is pending.",
+        "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
+        "url": "https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7448624021"
       },
       "status": "INCOMPLETE",
-      "pending": "Independently assess the controlled worker queue ordering and its limits against native fencing and authenticated recovery."
+      "pending": "Final independent disposition of the full row is pending."
     },
     {
       "id": "I07",
@@ -599,19 +648,22 @@
       ],
       "evidence": [
         "services",
-        "reviewServices"
+        "reviewServices",
+        "reviewFollowupPassed"
       ],
       "level": "native process and component",
-      "observation": "Managed installation refused credential-bearing metadata. On the review revision the Linux feasibility package passed, including runtime component checks for an unprovisioned package and a conflicting endpoint before registration.",
+      "observation": "Managed installation refused credential-bearing metadata. On the review revision the Linux feasibility package passed, including runtime component checks for an unprovisioned package and a conflicting endpoint before registration. Two installed and committed definitions reached the deployed managed CCAAS runtime. It refused the unprovisioned package ID and conflicting endpoint before registration, and neither invocation returned an endorsement.",
       "identity": null,
       "transport": null,
       "recovery": null,
       "reviewer": {
-        "name": null,
-        "disposition": "pending"
+        "name": "vignatov",
+        "disposition": "F04 evidence accepted in the bounded development review. Final independent disposition of the full row is pending.",
+        "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
+        "url": "https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7448624021"
       },
       "status": "INCOMPLETE",
-      "pending": "Review exact-head deployed lifecycle observations for both mismatch cases and verify refusal without endorsement."
+      "pending": "Final independent disposition of the full row is pending."
     },
     {
       "id": "I09",
@@ -621,30 +673,42 @@
         "paths": [
           "orderer/common/server/main.go",
           "common/fabhttp/server.go",
-          "internal/osnadmin/httpclient.go"
+          "internal/osnadmin/httpclient.go",
+          "cmd/pq-launcher/main.go",
+          "internal/pkg/pqtransport/enrollment/enrollment.go",
+          "internal/pkg/pqtransport/servicecred/directory.go",
+          "sampleconfig/fabric-pq-managed.service"
         ]
       },
       "test": [
         {
           "name": "TestPQ40B3ManagedCCAASAndAdmin",
           "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40EDisposableVMService",
+          "command": "See the disposable VM service step in .github/workflows/verify-build.yml for the binary build, environment and invocation."
         }
       ],
       "evidence": [
         "services",
-        "reviewServices"
+        "reviewServices",
+        "reviewFollowupAdmin",
+        "reviewFollowupManagedUnit"
       ],
       "level": "native process",
-      "observation": "Native osnadmin list succeeded with pinned leaves; revoked and unlisted leaves refused; next member tested after successful recovery.",
+      "observation": "Native osnadmin list succeeded with pinned leaves; revoked and unlisted leaves refused; next member tested after successful recovery. In the exact reviewed run the native launcher refused an unresolved staged marker on member 2. The B.3 fixture cleared it before continuing the healthy roll. PQ4.0E exercised signed startup in the installed single-service systemd unit.",
       "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
       "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
-      "recovery": "All three managed members rotated and delivered post-restart blocks.",
+      "recovery": "The B.3 fixture verified strict osnadmin identity and Raft quorum commitment across the healthy rotation in blocks 9–14.",
       "reviewer": {
-        "name": null,
-        "disposition": "pending"
+        "name": "vignatov",
+        "disposition": "F02 remains a P2 missing proof.",
+        "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
+        "url": "https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7448624021"
       },
       "status": "INCOMPLETE",
-      "pending": "Obtain the assessed launcher and supervisor artifacts. Verify mandatory signed admin credential selection and durable refusal to advance after a failed readiness check until recovery and quorum commitment."
+      "pending": "Identify the actual rollout supervisor version and effective configuration, and verify that it requires the signed service_credentials directory. Record PENDING before restarting member 1. Fail strict admin readiness, restart the supervisor, and verify persisted refusal to rotate member 2 or accept weaker admin credentials. Verify approved member 1 identities using strict osnadmin and exact block commitment by a healthy Raft quorum before the supervisor permits member 2 to rotate."
     },
     {
       "id": "I10",
@@ -959,19 +1023,22 @@
         "nativeB4",
         "nativeB4First",
         "nativeB4Second",
-        "reviewNativeB4"
+        "reviewNativeB4",
+        "reviewFollowupPassed"
       ],
-      "level": "native process",
-      "observation": "All three orderers and the unaffected peer served the exact sequence-3 change in block 8 while the affected peer listener remained fenced. Recovery served the exact config with the replacement CCAAS identity.",
+      "level": "native process and component",
+      "observation": "Both production paths use the same transport worker reservation. The controlled worker test observed the channel handoff queued while local publication was held. In the native run, all three orderers served the exact sequence-3 configuration in block 8 while the affected peer listener remained fenced.",
       "identity": null,
       "transport": null,
-      "recovery": null,
+      "recovery": "Authenticated restart on the replacement CCAAS identity served the exact configuration and recovered the prior asset.",
       "reviewer": {
-        "name": null,
-        "disposition": "pending"
+        "name": "vignatov",
+        "disposition": "F01 evidence accepted in the bounded development review. Final independent disposition of the full row is pending.",
+        "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
+        "url": "https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7448624021"
       },
       "status": "INCOMPLETE",
-      "pending": "Independently assess the controlled worker queue ordering and its limits against native fencing and authenticated recovery."
+      "pending": "Final independent disposition of the full row is pending."
     },
     {
       "id": "B4-N03",
@@ -1085,19 +1152,22 @@
         "nativeB4",
         "reviewNativeB4",
         "reviewLifecycle",
-        "reviewFollowupFirst"
+        "reviewFollowupFirst",
+        "reviewFollowupPassed"
       ],
       "level": "native process and component",
-      "observation": "The native run observed Deliver and CCAAS stream retirement during the handoff. B.2 supplied separate gossip, Gateway and Raft observations.",
+      "observation": "The native run observed Deliver and CCAAS stream retirement during the handoff. B.2 supplied separate gossip, Gateway and Raft observations. The controlled handler test rejected late completion after channel-generation cancellation and after service-stream retirement. The deployed peer retired held Deliver and CCAAS streams and refused the held InitAsset proposal before the old CCAAS service returned success.",
       "identity": null,
       "transport": null,
-      "recovery": null,
+      "recovery": "Authenticated restart recovered the exact sequence-3 configuration in block 8 and the prior asset. The held proposal yielded no endorsement and its proposed asset was absent.",
       "reviewer": {
-        "name": null,
-        "disposition": "pending"
+        "name": "vignatov",
+        "disposition": "F01 evidence accepted in the bounded development review. Final independent disposition of the full row is pending.",
+        "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
+        "url": "https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7448624021"
       },
       "status": "INCOMPLETE",
-      "pending": "Review the request cancellation reason in the handler test and its correlation with the native held invocation, refused endorsement and recovered ledger."
+      "pending": "Final independent disposition of the full row is pending."
     },
     {
       "id": "B4-N06",
@@ -1127,19 +1197,22 @@
       "evidence": [
         "services",
         "reviewServices",
-        "reviewFollowupFirst"
+        "reviewFollowupFirst",
+        "reviewFollowupPassed"
       ],
       "level": "native process and component",
-      "observation": "Native metadata cases rejected missing TLS and credential fields. The review revision's Linux runtime component checks rejected the unprovisioned package and conflicting endpoint before dispatch, and the provisioned control registered.",
+      "observation": "Native metadata cases rejected missing TLS and credential fields. The review revision's Linux runtime component checks rejected the unprovisioned package and conflicting endpoint before dispatch, and the provisioned control registered. Two installed and committed definitions reached the deployed managed CCAAS runtime. It refused the unprovisioned package ID and conflicting endpoint before registration, and neither invocation returned an endorsement.",
       "identity": null,
       "transport": null,
       "recovery": null,
       "reviewer": {
-        "name": null,
-        "disposition": "pending"
+        "name": "vignatov",
+        "disposition": "F04 evidence accepted in the bounded development review. Final independent disposition of the full row is pending.",
+        "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
+        "url": "https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7448624021"
       },
       "status": "INCOMPLETE",
-      "pending": "Review exact-head deployed lifecycle observations for both mismatch cases and verify refusal without endorsement."
+      "pending": "Final independent disposition of the full row is pending."
     },
     {
       "id": "B4-N07",
@@ -1422,30 +1495,42 @@
         "paths": [
           "orderer/common/server/main.go",
           "common/fabhttp/server.go",
-          "internal/osnadmin/httpclient.go"
+          "internal/osnadmin/httpclient.go",
+          "cmd/pq-launcher/main.go",
+          "internal/pkg/pqtransport/enrollment/enrollment.go",
+          "internal/pkg/pqtransport/servicecred/directory.go",
+          "sampleconfig/fabric-pq-managed.service"
         ]
       },
       "test": [
         {
           "name": "TestPQ40B3ManagedCCAASAndAdmin",
           "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40EDisposableVMService",
+          "command": "See the disposable VM service step in .github/workflows/verify-build.yml for the binary build, environment and invocation."
         }
       ],
       "evidence": [
         "services",
-        "reviewServices"
+        "reviewServices",
+        "reviewFollowupAdmin",
+        "reviewFollowupManagedUnit"
       ],
       "level": "native process",
-      "observation": "The review revision's native B.3 roll retired old admin connections on all three orderers and observed quorum commits in blocks 9–14.",
+      "observation": "The review revision's native B.3 roll retired old admin connections on all three orderers and observed quorum commits in blocks 9–14. In the exact reviewed run the native launcher refused an unresolved staged marker on member 2. The B.3 fixture cleared it before continuing the healthy roll. PQ4.0E exercised signed startup in the installed single-service systemd unit.",
       "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
       "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
-      "recovery": null,
+      "recovery": "The B.3 fixture verified strict osnadmin identity and Raft quorum commitment across the healthy rotation in blocks 9–14.",
       "reviewer": {
-        "name": null,
-        "disposition": "pending"
+        "name": "vignatov",
+        "disposition": "F02 remains a P2 missing proof.",
+        "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
+        "url": "https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7448624021"
       },
       "status": "INCOMPLETE",
-      "pending": "Obtain the assessed launcher and supervisor artifacts. Verify mandatory signed admin credential selection and durable refusal to advance after a failed readiness check until recovery and quorum commitment."
+      "pending": "Identify the actual rollout supervisor version and effective configuration, and verify that it requires the signed service_credentials directory. Record PENDING before restarting member 1. Fail strict admin readiness, restart the supervisor, and verify persisted refusal to rotate member 2 or accept weaker admin credentials. Verify approved member 1 identities using strict osnadmin and exact block commitment by a healthy Raft quorum before the supervisor permits member 2 to rotate."
     },
     {
       "id": "B4-R05",
