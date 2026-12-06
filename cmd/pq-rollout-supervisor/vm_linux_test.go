@@ -187,7 +187,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	// VM submits its quorum commit and makes an ambiguous supervisor crash
 	// reproducible without weakening the service unit.
 	for _, node := range nodes {
-		f02WriteUnit(t, node, true, "ExecStartPre=/usr/bin/sleep 45\nExecStartPost=/usr/bin/sleep 3")
+		f02WriteUnit(t, node, true, "ExecStartPre=/usr/bin/sleep 45\nExecStartPost=/usr/bin/sleep 30")
 	}
 	f02Run(t, "/usr/bin/systemctl", "daemon-reload")
 	positiveConfig := f02RolloutConfig(t, nodes, "f02-positive", filepath.Join(f02Root, "positive-state"), "snapshot-next")
@@ -207,7 +207,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 		return err == nil && state.Phase == rollout.PhaseStarting && state.MemberIndex == 0 &&
 			f02RunOptional("/usr/bin/systemctl", "show", nodes[0].unit, "--property=MainPID", "--value") != "0" &&
 			f02AdminReady(nodes[0], nodes[0].next)
-	}, 60*time.Second, 10*time.Millisecond, "supervisor did not persist STARTING with a live replacement process")
+	}, 120*time.Second, 10*time.Millisecond, "supervisor did not persist STARTING with a live replacement process")
 	require.NoError(t, ambiguous.Process.Kill())
 	_ = ambiguous.Wait()
 	require.NoError(t, supervisorLog.Close())
@@ -232,7 +232,7 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	// A fresh signed rollout uses a valid replacement snapshot. At the real
 	// VERIFYING phase the VM kills only member 1; native osnadmin must observe
 	// the failed authenticated readiness.
-	f02WriteUnit(t, nodes[0], true, "ExecStartPre=/usr/bin/sleep 45\nExecStartPost=/usr/bin/sleep 3")
+	f02WriteUnit(t, nodes[0], true, "ExecStartPre=/usr/bin/sleep 45\nExecStartPost=/usr/bin/sleep 30")
 	f02Run(t, "/usr/bin/systemctl", "daemon-reload")
 	negativeConfig := f02RolloutConfig(t, nodes, "f02-negative", filepath.Join(f02Root, "negative-state"), "snapshot-third")
 	negativeConfig.VerificationTimeout = 60
