@@ -1,5 +1,10 @@
 # PQ4.0B.4 review plan
 
+> Historical review plan retained. The later owner-confirmed PQ4.1
+> continuation and final-approval provenance gap are recorded in
+> [pq4.1-gap-analysis.md](pq4.1-gap-analysis.md#administrative-baseline);
+> PQ4.1 still requires its own independent review.
+
 Use the PR #22 integration merge and exact validation revisions recorded in the [evidence matrix](pq4.0b4-evidence-matrix.json). The managed deployment uses Ubuntu 24.04, Go 1.27.4, signed enrollment, a fresh authorized `PactwayPQTransportV1` channel, three Raft orderers, two peer organizations, strict independent CCAAS and strict native `osnadmin`. The F02 deployment uses one trusted VM and the approved systemd units, executable identities and durable rollout state from PR #23.
 
 ## Assurance

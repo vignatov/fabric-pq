@@ -1,6 +1,20 @@
 # PQ4.0 architecture: review draft
 
-**Status: PQ4.0 architecture review in progress; PQ4.1 is not authorized.**
+**Current status: PQ4.1 authorized for the merged implementation and
+acceptance audit.** The project owner confirmed final PQ4.0B security approval
+after PR #22. The separate durable final-approval reference is not available
+in the repository; see the
+[PQ4.1 gate reconciliation](pq4.1-gap-analysis.md#administrative-baseline).
+The original review prose below is retained as historical evaluation, not as
+the current statement of integration coverage.
+
+PQ4.1's current source/evidence assessment is
+[documented separately](pq4.1-architecture.md). It reuses the merged managed
+bootstrap, activation and shared-transport controls rather than proposing a
+second design.
+
+## Historical PQ4.0 review status
+
 The reviewed isolated-development threat model and enforcement design are
 recorded here, but implementation approval still requires the focused proofs
 listed in the gate below.
@@ -116,6 +130,10 @@ Module v1.0.0; the passing test used `GOFIPS140=off`.
 
 ## Gate
 
+> This section preserves the original pre-implementation gate rationale.
+> Current PQ4.1 continuation follows the owner-confirmed PQ4.0B reconciliation
+> and must still obtain independent PQ4.1 acceptance.
+
 For isolated PQ4.0 development, the selected baseline is trusted
 operator-protected local state: approved binaries and protected bootstrap
 configuration, trust anchors and policy checkpoints. Network attackers and
@@ -159,6 +177,10 @@ is:
   collection before release; keep CCAAS private keys out of packages.
 
 ## Revised gate recommendation
+
+> Historical recommendation preserved from the original review. The merged
+> implementation and current evidence are assessed in
+> [PQ4.1 gap analysis](pq4.1-gap-analysis.md), not by this former STOP note.
 
 The revised architecture is a defensible isolated-development design: a
 trusted bootstrap policy can reject missing or weakened configuration before

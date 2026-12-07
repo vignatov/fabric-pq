@@ -1,6 +1,10 @@
 # PQ4.0 transport inventory
 
-**Current bounded cross-milestone gate: INCOMPLETE.** The integrated B.4 assessment adds the deployed CCAAS binding and trusted single-VM F02 rollout evidence to the milestones recorded below. Final independent review and the remaining assurance gaps are pending. [Current B.4 assessment](#pq40b4-integrated-assessment)
+**Current status: this inventory is the source/evidence input to the
+owner-authorized PQ4.1 audit.** The integrated B.4/F02 source is merged and
+reconciled in [pq4.1-gap-analysis.md](pq4.1-gap-analysis.md). The endpoint
+inventory below remains historical-by-milestone; it is not replaced by
+production certification.
 
 ## PQ4.0B.2 current audit
 
@@ -34,7 +38,9 @@ baseline SmartBFT channel on managed strict listeners. Protected-channel
 activation and recovery remain Raft-only.
 
 The [current checkout reconciliation](pq4.0b2-acceptance.md#current-checkout-linux-reconciliation)
-records the remaining review blockers. PQ4.0B and PQ4.0B.2 remain **INCOMPLETE**.
+records the historical review blockers. PQ4.1 treats them according to the
+later B.4 administrative and evidence reconciliation rather than erasing the
+former INCOMPLETE status.
 
 ## Historical baseline inventory
 

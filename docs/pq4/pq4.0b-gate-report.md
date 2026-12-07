@@ -1,10 +1,22 @@
-# PQ4.0B gate report: INCOMPLETE
+# PQ4.0B gate report: historical evaluation reconciled
 
-**Current cross-milestone decision: INCOMPLETE.** The B.4 assessment incorporates the merged single-VM F02 supervisor and its verified native evidence. The findings register records the remaining assurance gaps. All 31 claims still require final independent disposition. The sections below preserve the evaluation history. [Current B.4 assessment](#current-pq40b4-assessment)
+**Current administrative cross-milestone decision: CLOSED for bounded PQ4.1
+continuation, owner-confirmed after PR #22.** The B.4/F02 source, exact reviewed
+tree and technical evidence are identified in
+[the PQ4.1 reconciliation](pq4.1-gap-analysis.md#administrative-baseline).
+The durable separately authenticated final-approval reference is not accessible
+in this repository and remains a documented provenance limitation. It must not
+be represented as a GitHub approval.
+
+The sections and findings below preserve the earlier INCOMPLETE evaluation
+history, failed attempts, retries and bounded scopes. They are not erased by
+the later administrative authorization. PQ4.1 still requires its own
+independent acceptance. [Current B.4 assessment](#current-pq40b4-assessment)
 
 > Historical PQ4.0E status statements in this report describe earlier
 > checkpoints. The [PQ4.0E development decision](pq4.0e-development-decision.md)
-> records the later bounded disposition. PQ4.0B remains incomplete.
+> records the later bounded disposition. See the current administrative
+> reconciliation above.
 
 PQ4.0E demonstrates authenticated managed startup, bounded channel admission
 and staging. Production verification and the broader network transport proof
@@ -17,6 +29,9 @@ fresh-genesis-only contract. Capability implementation and its independent
 acceptance evidence are under development; recognition alone does not prove
 transport enforcement. The existing enrollment capability and baseline
 behavior remain separate.
+
+> The recommendation is the original historical checkpoint. Current status is
+> stated at the top of this report.
 
 ## Evidence provenance
 
@@ -425,9 +440,22 @@ The predecessor merged at `095a7500c03e1515811578bf0e492fca71ddda48`. [PR #20](h
 
 The review of `e4e97514d9fc407e58015015f43e8e41726cf208` supports B.3 development acceptance under the managed deployment assumptions. The acceptance report records the deployed CCAAS and admin results and the component evidence for individual handshake failures. [PR #21 review](https://github.com/vignatov/fabric-pq/pull/21#issuecomment-7426491460) [B.3 architecture](pq4.0b3-architecture.md) [B.3 acceptance report](pq4.0b3-acceptance.md)
 
-PQ4.0B remains **INCOMPLETE** pending separate final cross-milestone acceptance. PQ4.1 remains unauthorized.
+At this historical B.3 checkpoint, PQ4.0B remained **INCOMPLETE** pending
+separate final cross-milestone acceptance and PQ4.1 was unauthorized. Current
+administrative status is stated at the top of this report.
 
 
 ## Current PQ4.0B.4 assessment
 
-The B.4 assessment reconciles later B.1–B.3 evidence, the bounded Pass 3 F01/F04 review, and the merged F02 supervisor. PR #23 supplies native evidence for one-member admin rotation, durable blocking, and authenticated continuation on a single trusted VM. The historical private-data failure and its passing retry remain separately recorded. The current gate remains **INCOMPLETE** pending the blocking assurance gaps and final independent review. PQ4.1 remains unauthorized. [B.4 acceptance report](pq4.0b4-acceptance.md) · [31-row evidence matrix](pq4.0b4-evidence-matrix.json) · [Findings](pq4.0b4-findings.md)
+The B.4 assessment reconciles later B.1–B.3 evidence, the bounded Pass 3
+F01/F04 review, and the merged F02 supervisor. PR #23 supplies native evidence
+for one-member admin rotation, durable blocking, and authenticated continuation
+on a single trusted VM. The historical private-data failure and its passing
+retry remain separately recorded. The final B4-R06 evidence was accepted by
+the technical reviewer and the project owner subsequently confirmed final
+PQ4.0B approval for PQ4.1 continuation. The separately authenticated durable
+approval reference remains unavailable and is recorded as a provenance gap.
+[PQ4.1 reconciliation](pq4.1-gap-analysis.md#administrative-baseline) ·
+[B.4 acceptance report](pq4.0b4-acceptance.md) ·
+[31-row evidence matrix](pq4.0b4-evidence-matrix.json) ·
+[Findings](pq4.0b4-findings.md)

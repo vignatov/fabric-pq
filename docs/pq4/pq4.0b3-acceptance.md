@@ -1,5 +1,9 @@
 # PQ4.0B.3 acceptance — bounded development scope
 
+> Historical milestone disposition preserved. The later PQ4.0B.4/F02 merge
+> and owner-confirmed PQ4.1 continuation are reconciled in
+> [pq4.1-gap-analysis.md](pq4.1-gap-analysis.md#administrative-baseline).
+
 The review of `e4e97514d9fc407e58015015f43e8e41726cf208` supports merging B.3 for the bounded Linux development deployment after required checks. The reviewer assessed the source and hosted artifacts. The network results come from hosted CI. [PR #21 review](https://github.com/vignatov/fabric-pq/pull/21#issuecomment-7426491460)
 
 Verify Build passed all 22 jobs and PQ3 isolated acceptance passed both enrollment profiles on attempt 1 at the reviewed commit. The B.3 artifact records the executable hashes and the native process test result. [Verify Build](https://github.com/vignatov/fabric-pq/actions/runs/47432888613/attempts/1) [PQ3 isolated acceptance](https://github.com/vignatov/fabric-pq/actions/runs/47432888966/attempts/1) [B.3 evidence artifact](https://github.com/vignatov/fabric-pq/actions/runs/47432888613/artifacts/15891739885)
@@ -41,4 +45,8 @@ The `PQ4.0B.3 CCAAS and Admin Transport` hosted job builds all four executables 
 
 Match each process observation to the executable SHA and hash, role, address, authenticated startup/checkpoint reference, public leaf fingerprints, TLS version, hybrid group, chain and hostname checks, application result, and replacement snapshot. Retain only nonsecret evidence. Distinguish weak TLS rejection from generic socket failures and local liveness probes.
 
-This is bounded Linux development evidence. Protected SmartBFT activation, complete trusted-host rollback, quantum-resistant CA chains and production certification remain outside this claim. PQ4.1 remains unauthorized and the overall PQ4.0B gate remains INCOMPLETE pending separate cross-milestone acceptance.
+This is bounded Linux development evidence. Protected SmartBFT activation,
+complete trusted-host rollback, quantum-resistant CA chains and production
+certification remain outside this claim. At this B.3 checkpoint, PQ4.1 was
+unauthorized and the overall PQ4.0B gate remained INCOMPLETE; the later
+administrative reconciliation is linked above.

@@ -1,8 +1,13 @@
 # PQ4.0B.2 acceptance: INCOMPLETE
 
+> Historical B.2 title and disposition preserved. The later B.4/F02 merge and
+> owner-confirmed PQ4.1 continuation are reconciled in
+> [pq4.1-gap-analysis.md](pq4.1-gap-analysis.md#administrative-baseline).
+
 PQ4.0B.2 is ready for independent review within the bounded development
 scope. Acceptance remains **INCOMPLETE** pending the independent security
-decision. PQ4.0B remains **INCOMPLETE** and PQ4.1 remains unauthorized.
+decision. At this B.2 historical checkpoint, PQ4.0B remained **INCOMPLETE**
+and PQ4.1 remained unauthorized; the later reconciliation is linked above.
 
 The Linux evidence covers managed peer and orderer listeners, native CLI
 and discovery clients, peer delivery, cross-organization gossip, Gateway
