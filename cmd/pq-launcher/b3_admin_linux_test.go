@@ -189,15 +189,38 @@ func (c *b3AdminSnapshot) checkRejected(t *testing.T, address string, pair *tlsg
 	t.Helper()
 	config := c.clientTLS(t)
 	config.Certificates = []tls.Certificate{mustManagedKeyPair(t, pair)}
+	err := checkAdminTLSRejected(t, address, config, "remote error: tls:")
+	t.Logf("B3-N17 admin rejected client_leaf=%s address=%s error=%v", b3Leaf(t, pair), address, err)
+}
+
+func (c *b3AdminSnapshot) checkMissingAndClassicalClientRejected(t *testing.T, address string) {
+	t.Helper()
+	config := c.clientTLS(t)
+	config.Certificates = nil
+	checkAdminTLSRejected(t, address, config, "remote error: tls: certificate required")
+	t.Logf("B4-N07 admin refused a missing client certificate address=%s", address)
+
+	classical := newManagedClassicalClientCertificate(t, c.ca)
+	config = c.clientTLS(t)
+	config.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+		return &classical, nil
+	}
+	checkAdminTLSRejected(t, address, config, "remote error: tls:")
+	t.Logf("B4-N07 admin refused a classical client leaf address=%s client_leaf=%x", address, sha256.Sum256(classical.Certificate[0]))
+}
+
+func checkAdminTLSRejected(t *testing.T, address string, config *tls.Config, expected string) error {
+	t.Helper()
 	transport := &http.Transport{TLSClientConfig: config, DisableKeepAlives: true}
 	defer transport.CloseIdleConnections()
 	reply, err := (&http.Client{Transport: transport, Timeout: 3 * time.Second}).Get("https://" + address + "/participation/v1/channels")
 	if reply != nil {
 		reply.Body.Close()
 	}
+	require.Nil(t, reply, "admin returned an HTTP response to an unauthenticated client")
 	require.Error(t, err)
-	require.Contains(t, strings.ToLower(err.Error()), "remote error: tls:")
-	t.Logf("B3-N17 admin rejected client_leaf=%s address=%s error=%v", b3Leaf(t, pair), address, err)
+	require.Contains(t, strings.ToLower(err.Error()), expected)
+	return err
 }
 
 func (c *b3AdminSnapshot) holdConnection(t *testing.T, address string) *tls.Conn {

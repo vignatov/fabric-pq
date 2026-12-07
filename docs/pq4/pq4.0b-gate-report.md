@@ -1,5 +1,7 @@
 # PQ4.0B gate report: INCOMPLETE
 
+**Current cross-milestone decision: INCOMPLETE.** The B.4 assessment incorporates the merged single-VM F02 supervisor and its verified native evidence. The findings register records the remaining assurance gaps. All 31 claims still require final independent disposition. The sections below preserve the evaluation history. [Current B.4 assessment](#current-pq40b4-assessment)
+
 > Historical PQ4.0E status statements in this report describe earlier
 > checkpoints. The [PQ4.0E development decision](pq4.0e-development-decision.md)
 > records the later bounded disposition. PQ4.0B remains incomplete.
@@ -428,4 +430,4 @@ PQ4.0B remains **INCOMPLETE** pending separate final cross-milestone acceptance.
 
 ## Current PQ4.0B.4 assessment
 
-The [B.4 acceptance report](pq4.0b4-acceptance.md) reconciles these historical findings against the frozen integrated implementation. The [B.4 matrix](pq4.0b4-evidence-matrix.json) tracks the current evidence and independent disposition.
+The B.4 assessment reconciles later B.1–B.3 evidence, the bounded Pass 3 F01/F04 review, and the merged F02 supervisor. PR #23 supplies native evidence for one-member admin rotation, durable blocking, and authenticated continuation on a single trusted VM. The historical private-data failure and its passing retry remain separately recorded. The current gate remains **INCOMPLETE** pending the blocking assurance gaps and final independent review. PQ4.1 remains unauthorized. [B.4 acceptance report](pq4.0b4-acceptance.md) · [31-row evidence matrix](pq4.0b4-evidence-matrix.json) · [Findings](pq4.0b4-findings.md)

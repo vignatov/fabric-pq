@@ -780,6 +780,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 				node.b3Admin.current.checkCLI(t, address)
 				node.b3Admin.current.checkListenerEvidence(t, node.log.Name(), address)
 				node.b3Admin.current.checkClassicalRejected(t, address)
+				node.b3Admin.current.checkMissingAndClassicalClientRejected(t, address)
 				node.b3Admin.current.checkRejected(t, address, node.b3Admin.current.unlisted)
 				held := node.b3Admin.current.holdConnection(t, address)
 				require.NoError(t, node.cmd.Process.Signal(syscall.SIGTERM))

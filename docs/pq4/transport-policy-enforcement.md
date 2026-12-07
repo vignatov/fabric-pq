@@ -12,9 +12,11 @@ milestone certifies network-wide transport enforcement or closes PQ4.0B.
 PQ4.0E.3 demonstrates a controlled source-ledger provisioning boundary only;
 it does not add transport policy enforcement or change this gate's status.
 
-Status: **enforcement NOT PROVEN; PQ4.1 is blocked**. PQ4.0D adds the local
-orderer configuration authorization boundary. Strict service endpoint and
-shared-listener enforcement still require integration evidence.
+**Current bounded cross-milestone gate: INCOMPLETE.** PQ4.0D supplied the local
+orderer configuration authorization boundary. The B.1–B.4 milestones add
+bounded native and component observations, including the merged F02
+supervisor. See the integrated review for open assurance gaps. PQ4.1 remains
+unauthorized. [Current B.4 assessment](#pq40b4-integrated-review)
 
 ### Legacy protected channels and the trusted startup boundary
 
@@ -379,4 +381,4 @@ Signed managed enrollment can pin an operator-controlled service credential dire
 
 ## PQ4.0B.4 integrated review
 
-The [B.4 review plan](pq4.0b4-review-plan.md) traces authenticated admission and publication through the shared peer worker, orderer replay, and the independent CCAAS and administration boundaries. The [B.4 findings register](pq4.0b4-findings.md) records the remaining proof obligations.
+The B.4 review traces authenticated admission and publication through the shared peer worker, orderer replay, and independent CCAAS and administration. Pass 3 accepted bounded F01 and F04 evidence. PR #23 supplies the reviewed F02 implementation and native evidence for signed credential policy, durable failed-readiness blocking and authenticated continuation on one trusted VM. The historical gate and candidate sections retain their original assessment boundaries. The remaining cross-milestone proof and separate independent review are tracked in B.4. [Review plan](pq4.0b4-review-plan.md) · [Findings](pq4.0b4-findings.md)

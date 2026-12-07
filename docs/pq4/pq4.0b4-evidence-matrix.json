@@ -317,6 +317,108 @@
       "result": "PASS",
       "tree": "55ae4b3926db1bbbf7ff2d1f3d92f41abe28864b",
       "scope": "PQ4.0E signed startup and service admission under the installed systemd unit on a disposable VM."
+    },
+    "reviewFollowupB1": {
+      "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
+      "run": 47480120343,
+      "attempt": 1,
+      "job": 145548804635,
+      "result": "PASS",
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47480120343/job/145548804635"
+    },
+    "reviewFollowupB2": {
+      "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
+      "run": 47480120343,
+      "attempt": 1,
+      "job": 145548804567,
+      "result": "PASS",
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47480120343/job/145548804567"
+    },
+    "reviewFollowupC": {
+      "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
+      "run": 47480120343,
+      "attempt": 1,
+      "job": 145548804609,
+      "result": "PASS",
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47480120343/job/145548804609"
+    },
+    "reviewFollowupD": {
+      "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
+      "run": 47480120343,
+      "attempt": 1,
+      "job": 145548804630,
+      "result": "PASS",
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47480120343/job/145548804630"
+    },
+    "reviewFollowupSmartBFT": {
+      "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
+      "run": 47480120343,
+      "attempt": 1,
+      "job": 145549548138,
+      "result": "PASS",
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47480120343/job/145549548138"
+    },
+    "f02MergedVM": {
+      "revision": "621d1c0ae84a539d5e600ead9d88be98e6bfe87b",
+      "headRevision": "a21ca541d8a365a5abaccafd151b480a8dc5e829",
+      "tree": "75f225ee0eb1093638baf6a71084ec48583d0336",
+      "run": 47724767273,
+      "workflow": 150843914,
+      "attempt": 1,
+      "job": 146320340342,
+      "result": "PASS",
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47724767273/job/146320340342",
+      "artifact": 16020176857,
+      "archiveVerified": true,
+      "artifactSHA256": "93e7e32f932473bfddf5b70dfc6ca34c01fc9085a9edc059f099d87d19c4fa03",
+      "command": "bash scripts/run-pq40b4-f02-vm.sh",
+      "processExit": 0,
+      "environment": "Ubuntu 24.04 linux/amd64, Go 1.27.4, vendored dependencies, GOFIPS140=off and GOTOOLCHAIN=local at build.",
+      "level": "native process",
+      "executableSHA256": {
+        "f02-vm.test": "d61c3c42fca30781b3aee6ff38485a5b13855d4a410759258a5ecd1e560305aa",
+        "orderer": "11df0a16a29295750e791cc9889b0d12704cd795c57a126771f652f2e1489153",
+        "osnadmin": "2a52805b7b1ee35258e6c98cb141f4fe5c2f94b02d48ec11b18963369e06fe89",
+        "pq-launcher": "e02db0102461dcd9c203a2f09ba782daf50b4acabfd46b36bea907f7f4699ddf",
+        "pq-rollout-supervisor": "1d58244b082697aa67fd3307901c67420d57032e9cd8fb21761b4758d72da786"
+      },
+      "nativeObservations": {
+        "healthyVerifiedBlocks": [
+          1,
+          2,
+          3
+        ],
+        "localClientFault": "Native osnadmin could not load the altered local client credential. Member 1 persisted BLOCKED; later invocation IDs remained unchanged; a new supervisor process refused resume.",
+        "serviceUnavailable": "The replacement orderer became unavailable at VERIFYING and the supervisor retained BLOCKED. This was an availability fault.",
+        "ambiguousStartup": "The supervisor was killed after member 1 began serving strict HTTPS while the journal still read STARTING; a new process freshly verified before the roll could advance.",
+        "unexpectedRestart": "An unexpected systemd restart of member 3 left it inactive with the pq-launcher staged-handoff refusal in the journal; the rollout retained BLOCKED.",
+        "oldClient": "The supervisor requires a live remote TLS alert against a freshly validated old client credential and a matching positive identity immediately before and after that probe.",
+        "member1Recovery": {
+          "stopBlock": 3,
+          "exactVerifiedBlock": 4,
+          "blockHeaderHash": "f1a77fcac6a721e5d06d0dc320b483ed7c19dc88d6947581207bb524cabc2839",
+          "serverLeafSHA256": "6b29ae722eb8e74f133461f3d32856a640084bd9a958168d84888339b0a900eb",
+          "clientLeafSHA256": "74e3de58834b9f908ee7f3ad65cb48dccec7eb1722974b4876bacb3d2fc5642a",
+          "lastBlockAfterExplicitResume": 6
+        }
+      }
+    },
+    "f02MergedComponent": {
+      "revision": "621d1c0ae84a539d5e600ead9d88be98e6bfe87b",
+      "headRevision": "a21ca541d8a365a5abaccafd151b480a8dc5e829",
+      "tree": "75f225ee0eb1093638baf6a71084ec48583d0336",
+      "run": 47724767273,
+      "workflow": 150843914,
+      "attempt": 1,
+      "job": 146320340342,
+      "result": "PASS",
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47724767273/job/146320340342",
+      "artifact": 16018896779,
+      "artifactSHA256": "4605bc865213202d925571e7fadf0cfff4508db55bdb708750696086fa255eb5",
+      "command": "go test -mod=vendor -race -count=1 ./internal/pkg/pqtransport/rollout ./internal/pkg/pqtransport/servicecred ./cmd/pq-rollout-supervisor",
+      "level": "component",
+      "processExit": 0,
+      "scope": "F02-N07 write and parent-directory fsync injection; phase and retry guards; revocation probe controls."
     }
   },
   "rows": [
@@ -346,10 +448,12 @@
         "services",
         "provisioning",
         "reviewCapability",
-        "reviewServices"
+        "reviewServices",
+        "reviewFollowupB1",
+        "reviewFollowupManagedUnit"
       ],
       "level": "native process",
-      "observation": "Managed startup checked authenticated state; unresolved service handoff refused startup.",
+      "observation": "Native restarts covered missing enrollment/checkpoint and authenticated conflicting state; activation and provisioning tests cover their approval boundaries.",
       "identity": null,
       "transport": null,
       "recovery": null,
@@ -358,7 +462,18 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Reconcile all protected admission and independent listener startup paths."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Managed peer/orderer admission for fresh protected channels and authenticated restart.",
+        "observation": "Native restarts covered missing enrollment/checkpoint and authenticated conflicting state; activation and provisioning tests cover their approval boundaries.",
+        "limitations": "The deployment pins the provisioned launcher and authenticated enrollment. Complete host rollback and unprovisioned competing binaries are excluded.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b1",
+          "e"
+        ]
+      }
     },
     {
       "id": "I02",
@@ -381,7 +496,8 @@
         "capability",
         "compatibility",
         "reviewCapability",
-        "reviewPQ3"
+        "reviewPQ3",
+        "reviewFollowupB1"
       ],
       "level": "native process and component",
       "observation": "B.1 source and test evidence cover real capability genesis, forbidden config changes and older binaries.",
@@ -393,7 +509,17 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Extract exact selected compatibility commands and executable hashes."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Fresh genesis capability and authorized configuration changes on the tested peer and Raft orderer versions.",
+        "observation": "The capability was present on native genesis; a Fabric-authorized weakening was refused. Independently built older Pactway and upstream peers/orderers returned explicit unsupported-capability diagnostics.",
+        "limitations": "The old executables come from the B.1 compatibility run; the current B.1 job exercises current-source capability admission and restart.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b1"
+        ]
+      }
     },
     {
       "id": "I03",
@@ -417,10 +543,11 @@
       ],
       "evidence": [
         "lifecycle",
-        "reviewLifecycle"
+        "reviewLifecycle",
+        "reviewFollowupB2"
       ],
       "level": "native process",
-      "observation": "B.2 exercised mixed managed peers and refused capability admission on baseline listeners.",
+      "observation": "The mixed peers accepted strict baseline config queries and refused a classical-only query on the same listener. Separate baseline listeners refused protected admission.",
       "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
       "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
       "recovery": null,
@@ -429,7 +556,17 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Check rejection causes and strict baseline success on the same socket."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "The managed shared peer listener and general orderer listener with baseline and protected channels.",
+        "observation": "The mixed peers accepted strict baseline config queries and refused a classical-only query on the same listener. Separate baseline listeners refused protected admission.",
+        "limitations": "Attribution is for the configured shared listeners. An unmanaged baseline-only listener remains its own control.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b2"
+        ]
+      }
     },
     {
       "id": "I04",
@@ -441,8 +578,10 @@
           "orderer/common/server/main.go",
           "internal/pkg/gateway/endpoint.go",
           "core/deliverservice/deliveryclient.go",
-          "core/chaincode/extcc/extcc_handler.go"
-        ]
+          "core/chaincode/extcc/extcc_handler.go",
+          "cmd/pq-rollout-supervisor/verifier_linux.go"
+        ],
+        "integratedRevision": "19d732ebbaac252ddcc4952396f3ae8b97b4549f"
       },
       "test": [
         {
@@ -456,6 +595,10 @@
         {
           "name": "TestPQ40B4ManagedCCAASPublication",
           "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B4ManagedCCAASPublication$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4F02DisposableVM",
+          "command": "bash scripts/run-pq40b4-f02-vm.sh"
         }
       ],
       "evidence": [
@@ -463,7 +606,11 @@
         "services",
         "nativeB4",
         "reviewNativeB4",
-        "reviewLifecycle"
+        "reviewLifecycle",
+        "reviewFollowupB2",
+        "reviewFollowupAdmin",
+        "reviewFollowupPassed",
+        "f02MergedVM"
       ],
       "level": "native process",
       "observation": "Both peers verified CCAAS transactions in blocks 6, 7 and 9; all three orderers served matching exact envelopes and block headers.",
@@ -475,7 +622,20 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Complete assessment of all mandatory endpoint paths and independent disposition."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Tested native Fabric endpoints, packaged Go shim, independent managed CCAAS, pinned admin and protected operations.",
+        "observation": "The B.2 endpoint inventory attributes CLI, peer gRPC, Gateway, discovery, gossip, Deliver, cluster and deployed Go shim to native connections. B.3/B.4 add CCAAS, native admin and operations; F02 adds pinned admin and strict block-fetch paths.",
+        "limitations": "The endpoint inventory combines role-specific executions. Protected SmartBFT, arbitrary SDKs and external launch configurations are outside the claim.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b2",
+          "b3",
+          "b4",
+          "f02"
+        ]
+      }
     },
     {
       "id": "I05",
@@ -514,7 +674,8 @@
         "nativeB4",
         "reviewNativeB4",
         "reviewLifecycle",
-        "reviewFollowupPassed"
+        "reviewFollowupPassed",
+        "reviewFollowupB2"
       ],
       "level": "native process and component",
       "observation": "B.2 covered native retirement and the B.4 run retired held Deliver and CCAAS streams during the handoff. The controlled handler test rejected late completion after channel-generation cancellation and after service-stream retirement. The deployed peer retired held Deliver and CCAAS streams and refused the held InitAsset proposal before the old CCAAS service returned success.",
@@ -522,13 +683,28 @@
       "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
       "recovery": "Authenticated restart recovered the exact sequence-3 configuration in block 8 and the prior asset. The held proposal yielded no endorsement and its proposed asset was absent.",
       "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Retired listener, gossip, Gateway, Raft and CCAAS generations in the managed topology.",
+        "observation": "Native tests held and retired attributable streams and cached connections, then observed fresh transport. Controlled cases covered canceled dials and late CCAAS completions. The native held application proposal yielded no endorsement or write.",
+        "limitations": "Controlled cancellation covers specifically forced schedules. The live fixture does not enumerate scheduler interleavings; SmartBFT transport evidence is for the baseline control.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b2",
+          "b4"
+        ]
+      },
+      "technicalReview": {
         "name": "vignatov",
         "disposition": "F01 evidence accepted in the bounded development review. Final independent disposition of the full row is pending.",
         "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
         "url": "https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7448624021"
-      },
-      "status": "INCOMPLETE",
-      "pending": "Final independent disposition of the full row is pending."
+      }
     },
     {
       "id": "I06",
@@ -573,13 +749,28 @@
       "transport": null,
       "recovery": "Authenticated restart on the replacement CCAAS identity served the exact configuration and recovered the prior asset.",
       "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Committed protected publication or credential handoff through the shared transport worker and authenticated restart.",
+        "observation": "Both production paths reserve the same worker. Controlled queue ordering and native fencing through exact block-8 commitment were followed by authenticated recovery.",
+        "limitations": "Queue ordering is a component observation; native tests establish external fencing and configuration recovery on the exercised paths.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b2",
+          "b4"
+        ]
+      },
+      "technicalReview": {
         "name": "vignatov",
         "disposition": "F01 evidence accepted in the bounded development review. Final independent disposition of the full row is pending.",
         "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
         "url": "https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7448624021"
-      },
-      "status": "INCOMPLETE",
-      "pending": "Final independent disposition of the full row is pending."
+      }
     },
     {
       "id": "I07",
@@ -589,8 +780,10 @@
         "paths": [
           "orderer/consensus/etcdraft/chain.go",
           "orderer/common/cluster/util.go",
-          "orderer/common/multichannel/registrar.go"
-        ]
+          "orderer/common/multichannel/registrar.go",
+          "cmd/pq-rollout-supervisor/verifier_linux.go"
+        ],
+        "integratedRevision": "19d732ebbaac252ddcc4952396f3ae8b97b4549f"
       },
       "test": [
         {
@@ -600,6 +793,14 @@
         {
           "name": "TestPQ40B3ManagedCCAASAndAdmin",
           "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4F02DisposableVM",
+          "command": "bash scripts/run-pq40b4-f02-vm.sh"
+        },
+        {
+          "name": "TestPQ40DRaftProcessRecovery",
+          "command": "See the native Raft restart step in .github/workflows/verify-build.yml."
         }
       ],
       "evidence": [
@@ -607,7 +808,10 @@
         "lifecycle",
         "services",
         "reviewLifecycle",
-        "reviewServices"
+        "reviewServices",
+        "reviewFollowupB2",
+        "reviewFollowupD",
+        "f02MergedVM"
       ],
       "level": "native process and component",
       "observation": "Preserved membership and quorum commits in the admin roll; stale replay predicates covered at component level.",
@@ -619,7 +823,19 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Bind recovery to exact blocks and fresh Raft observations."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Authenticated Raft membership, committed configuration and fresh quorum progress under exercised retirement, quarantine and admin-rotation cases.",
+        "observation": "B.2 observed the surviving quorum commit the authorized member-leaf change and a former leader catch up on strict Deliver. D checked native restart and membership. F02 checked matching Raft config and exact newer blocks during rolling admin recovery.",
+        "limitations": "F02 rotates admin material with invariant Raft membership. Replay predicates have controlled coverage; the specific live stale-progress gap is recorded under B4-R06.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b2",
+          "d",
+          "f02"
+        ]
+      }
     },
     {
       "id": "I08",
@@ -657,13 +873,28 @@
       "transport": null,
       "recovery": null,
       "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Managed CCAAS archive installation and per-package private credential selection and dispatch.",
+        "observation": "B.3 refused packaged private credential fields. The native peer reached the builder/runtime with both installed lifecycle definitions and rejected the unprovisioned package and mismatched endpoint before endorsement.",
+        "limitations": "The trusted provisioner and service accounts control deployment files; the proof covers the exercised managed builder and runtime.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b3",
+          "b4"
+        ]
+      },
+      "technicalReview": {
         "name": "vignatov",
         "disposition": "F04 evidence accepted in the bounded development review. Final independent disposition of the full row is pending.",
         "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
         "url": "https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7448624021"
-      },
-      "status": "INCOMPLETE",
-      "pending": "Final independent disposition of the full row is pending."
+      }
     },
     {
       "id": "I09",
@@ -677,8 +908,16 @@
           "cmd/pq-launcher/main.go",
           "internal/pkg/pqtransport/enrollment/enrollment.go",
           "internal/pkg/pqtransport/servicecred/directory.go",
-          "sampleconfig/fabric-pq-managed.service"
-        ]
+          "sampleconfig/fabric-pq-managed.service",
+          "cmd/pq-rollout-supervisor/verifier_linux.go",
+          "cmd/pq-rollout-supervisor/systemd_linux.go",
+          "internal/pkg/pqtransport/rollout/credentials.go",
+          "internal/pkg/pqtransport/rollout/controller.go",
+          "internal/pkg/pqtransport/rollout/store.go",
+          "internal/pkg/pqtransport/rollout/lock_linux.go",
+          "internal/pkg/pqtransport/servicecred/promotion_linux.go"
+        ],
+        "integratedRevision": "19d732ebbaac252ddcc4952396f3ae8b97b4549f"
       },
       "test": [
         {
@@ -688,27 +927,51 @@
         {
           "name": "TestPQ40EDisposableVMService",
           "command": "See the disposable VM service step in .github/workflows/verify-build.yml for the binary build, environment and invocation."
+        },
+        {
+          "name": "TestPQ40B4F02DisposableVM",
+          "command": "bash scripts/run-pq40b4-f02-vm.sh"
         }
       ],
       "evidence": [
         "services",
         "reviewServices",
         "reviewFollowupAdmin",
-        "reviewFollowupManagedUnit"
+        "reviewFollowupManagedUnit",
+        "f02MergedVM",
+        "f02MergedComponent"
       ],
-      "level": "native process",
-      "observation": "Native osnadmin list succeeded with pinned leaves; revoked and unlisted leaves refused; next member tested after successful recovery. In the exact reviewed run the native launcher refused an unresolved staged marker on member 2. The B.3 fixture cleared it before continuing the healthy roll. PQ4.0E exercised signed startup in the installed single-service systemd unit.",
+      "level": "native process and component",
+      "observation": "Native B.3 exercised osnadmin identities and retired old connections. The F02 rollout requires a signed directory, persists decision state and verifies strict admin, remote old-client refusal and exact fresh quorum commitment before continuation.",
       "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
       "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
-      "recovery": "The B.3 fixture verified strict osnadmin identity and Raft quorum commitment across the healthy rotation in blocks 9–14.",
+      "recovery": "The VM confirmed member 1 BLOCKED with later invocations unchanged, refused resume in a fresh process, verified exact new block 4 on recovery, then continued only on explicit resume.",
       "reviewer": {
-        "name": "vignatov",
-        "disposition": "F02 remains a P2 missing proof.",
-        "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
-        "url": "https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7448624021"
+        "name": null,
+        "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Identify the actual rollout supervisor version and effective configuration, and verify that it requires the signed service_credentials directory. Record PENDING before restarting member 1. Fail strict admin readiness, restart the supervisor, and verify persisted refusal to rotate member 2 or accept weaker admin credentials. Verify approved member 1 identities using strict osnadmin and exact block commitment by a healthy Raft quorum before the supervisor permits member 2 to rotate."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Pinned strict admin authorization and orderer credential rotation by the approved supervisor on a single trusted Linux VM.",
+        "observation": "Native B.3 exercised osnadmin identities and retired old connections. The F02 rollout requires a signed directory, persists decision state and verifies strict admin, remote old-client refusal and exact fresh quorum commitment before continuation.",
+        "limitations": "Lock ownership is local to the trusted VM. Write and fsync failure injection is component evidence. Full host rollback and unsafe administration outside the managed plan are excluded.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b3",
+          "e",
+          "f02"
+        ]
+      },
+      "technicalReview": {
+        "revision": "a21ca541d8a365a5abaccafd151b480a8dc5e829",
+        "mergeRevision": "2db85ee23f1defb9af2709725038fec53ff30bec",
+        "tree": "75f225ee0eb1093638baf6a71084ec48583d0336",
+        "review": "https://github.com/vignatov/fabric-pq/pull/23#issuecomment-7470438622",
+        "disposition": "Supports the supervisor merge in the trusted single-VM scope.",
+        "reviewType": "PR conversation comment under the repository-owner identity"
+      }
     },
     {
       "id": "I10",
@@ -743,7 +1006,8 @@
         "reviewPrivateData",
         "reviewVerifyBuild",
         "reviewPrVerifyBuild",
-        "reviewPrPQ3"
+        "reviewPrPQ3",
+        "reviewFollowupSmartBFT"
       ],
       "level": "native process and component",
       "observation": "PQ3 and legacy strict refusal evidence exist; exact-main private-data integration failed. The same frozen revision passed all 14 private-data specs in attempt 2. The exact review push revision also passed all 14 private-data specs.",
@@ -755,7 +1019,21 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Independently reconcile baseline compatibility evidence, preserving the failed frozen-merge attempt."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "The tested unmanaged baseline, PQ3 isolated network and legacy Go chaincode interoperability controls.",
+        "observation": "PQ3 and legacy toolchain controls passed. The frozen private-data timeout remains recorded; its retry and later runs passed all 14 specs.",
+        "limitations": "The compatibility controls cover selected binaries and topologies, with baseline SmartBFT separate from protected activation.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b2",
+          "b3",
+          "pq3",
+          "pvtdata",
+          "smartbft"
+        ]
+      }
     },
     {
       "id": "B4-P01",
@@ -786,7 +1064,8 @@
         "nativeB4",
         "nativeB4First",
         "nativeB4Second",
-        "reviewNativeB4"
+        "reviewNativeB4",
+        "reviewFollowupPassed"
       ],
       "level": "native process",
       "observation": "On the review revision, both peers reported VALID for transaction 10c2af4f9b814dc97b7281508ca26bb1792cbde01b2625d88caebabbf61cf80c in block 6. All three orderers returned the same signed envelope and matching block header.",
@@ -798,7 +1077,17 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Independent disposition pending."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "A signed two-organization CCAAS transaction across native client, managed peers and three Raft orderers.",
+        "observation": "The B.4 run attributed fresh strict peer and CCAAS connections, observed both peer VALID events and fetched the same signed envelope and block header from all three orderers.",
+        "limitations": "This is one managed transaction path. B.2 supplies separate native transport attribution for additional roles.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b4"
+        ]
+      }
     },
     {
       "id": "B4-P02",
@@ -824,7 +1113,8 @@
         "lifecycle",
         "pq3",
         "reviewLifecycle",
-        "reviewPQ3"
+        "reviewPQ3",
+        "reviewFollowupB2"
       ],
       "level": "native process",
       "observation": "Managed mixed-channel and isolated baseline fixtures exist.",
@@ -836,7 +1126,18 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Complete shared-address and separate-baseline attribution."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Strict shared-listener coexistence and a separate unmanaged baseline deployment.",
+        "observation": "Native B.2 queried baseline on both peers sharing protected listeners; a classical baseline query on the same address failed at TLS. The isolated baseline control completed.",
+        "limitations": "Controlled baseline and Raft setups only; protected SmartBFT activation is excluded.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b2",
+          "pq3"
+        ]
+      }
     },
     {
       "id": "B4-P03",
@@ -846,21 +1147,29 @@
         "paths": [
           "orderer/common/server/main.go",
           "common/fabhttp/server.go",
-          "internal/osnadmin/httpclient.go"
-        ]
+          "internal/osnadmin/httpclient.go",
+          "cmd/pq-rollout-supervisor/verifier_linux.go"
+        ],
+        "integratedRevision": "19d732ebbaac252ddcc4952396f3ae8b97b4549f"
       },
       "test": [
         {
           "name": "TestPQ40B3ManagedCCAASAndAdmin",
           "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4F02DisposableVM",
+          "command": "bash scripts/run-pq40b4-f02-vm.sh"
         }
       ],
       "evidence": [
         "services",
-        "reviewServices"
+        "reviewServices",
+        "reviewFollowupAdmin",
+        "f02MergedVM"
       ],
       "level": "native process",
-      "observation": "Native list returned 200 for the expected channel with authenticated client and server leaves.",
+      "observation": "Native list returned HTTP 200 and active participation with expected client/server fingerprints and a fresh hybrid session; classical-only exchange was refused. The F02 verifier repeated strict checks before rollout progress.",
       "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
       "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
       "recovery": null,
@@ -869,7 +1178,18 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Independent disposition pending."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Authorized participation through native osnadmin using pinned strict mTLS.",
+        "observation": "Native list returned HTTP 200 and active participation with expected client/server fingerprints and a fresh hybrid session; classical-only exchange was refused. The F02 verifier repeated strict checks before rollout progress.",
+        "limitations": "The native successful operation is channel list; its evidence is scoped to the controlled authorized admin identity and listener.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b3",
+          "f02"
+        ]
+      }
     },
     {
       "id": "B4-P04",
@@ -892,7 +1212,8 @@
         "capability",
         "compatibility",
         "reviewCapability",
-        "reviewPQ3"
+        "reviewPQ3",
+        "reviewFollowupB1"
       ],
       "level": "native process and component",
       "observation": "B.1 uses the real capability and independently built older peers and orderers.",
@@ -904,7 +1225,17 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Match actual binaries and signed changes to assertions."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Real protected genesis lifecycle and capability admission on the tested source and older binaries.",
+        "observation": "Native managed genesis and restart succeeded; authorized attempts to weaken policy and older or upstream binaries were refused at the capability boundary.",
+        "limitations": "The older binaries were built in historical B.1 compatibility CI. Combined B.1 rechecks present-source admission.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b1"
+        ]
+      }
     },
     {
       "id": "B4-P05",
@@ -942,7 +1273,11 @@
         "reviewPrivateData",
         "reviewVerifyBuild",
         "reviewPrVerifyBuild",
-        "reviewPrPQ3"
+        "reviewPrPQ3",
+        "reviewFollowupC",
+        "reviewFollowupD",
+        "reviewFollowupManagedUnit",
+        "reviewFollowupSmartBFT"
       ],
       "level": "native process and component",
       "observation": "On the frozen merge, PQ3 passed and the first private-data attempt failed. The retry passed all 14 specs. The review revision's push passed all 23 Verify Build jobs and PQ3 isolated acceptance. The PR workflow passed both checks on the same source tree.",
@@ -954,7 +1289,24 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Independent disposition of the baseline compatibility and bounded control evidence is pending."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "PQ3, legacy Go shim, B.2 baseline SmartBFT, and bounded C/D/E recovery and provisioning controls.",
+        "observation": "Previous exact-head CI ran the native and regression selections, including the successful private-data suites following the original frozen attempt.",
+        "limitations": "The C/D/E and legacy selections have distinct boundaries; SmartBFT evidence remains baseline only.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b2",
+          "b3",
+          "c",
+          "d",
+          "e",
+          "pq3",
+          "pvtdata",
+          "smartbft"
+        ]
+      }
     },
     {
       "id": "B4-N01",
@@ -977,7 +1329,8 @@
       ],
       "evidence": [
         "lifecycle",
-        "reviewLifecycle"
+        "reviewLifecycle",
+        "reviewFollowupB2"
       ],
       "level": "native process",
       "observation": "B.2 identifies old and replacement sockets during a protected traffic run.",
@@ -989,7 +1342,17 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Attribute termination, fresh dispatch and trust to the relevant roles."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Signed trust replacement across native peer and orderer traffic in the managed topology.",
+        "observation": "B.2 observed held Deliver, cross-org gossip, Gateway remote endorsement and submit, and native Raft connections retire on one signed CA update. Fresh trusted traffic recovered.",
+        "limitations": "The observation applies to the connection roles tracked during that authorized change.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b2"
+        ]
+      }
     },
     {
       "id": "B4-N02",
@@ -1032,13 +1395,27 @@
       "transport": null,
       "recovery": "Authenticated restart on the replacement CCAAS identity served the exact configuration and recovered the prior asset.",
       "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Local managed peer CCAAS credential publication concurrent with committed channel transport handoff.",
+        "observation": "The controlled worker observed actual queue reservation behind a held publication callback. The native case observed the exact configuration committed at sequence 3 in block 8, while admission remained fenced.",
+        "limitations": "The queue order is established in the component test, tied to the common production worker and corroborated by native fencing.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b4"
+        ]
+      },
+      "technicalReview": {
         "name": "vignatov",
         "disposition": "F01 evidence accepted in the bounded development review. Final independent disposition of the full row is pending.",
         "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
         "url": "https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7448624021"
-      },
-      "status": "INCOMPLETE",
-      "pending": "Final independent disposition of the full row is pending."
+      }
     },
     {
       "id": "B4-N03",
@@ -1067,7 +1444,9 @@
       "evidence": [
         "lifecycle",
         "capability",
-        "reviewLifecycle"
+        "reviewLifecycle",
+        "reviewFollowupB1",
+        "reviewFollowupB2"
       ],
       "level": "native process and component",
       "observation": "Native TLS negative cases and mixed-listener/authorization controls exist.",
@@ -1079,7 +1458,18 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Correlate lower TLS, absent identity and application refusal to the appropriate boundary."
+      "pending": "Resolve B4-F06 and obtain final independent disposition.",
+      "assessment": {
+        "boundary": "The managed peer listener concurrently serving baseline and protected channels.",
+        "observation": "B.2 rejected a classical baseline query on the concurrent listener. Native TLS 1.2 and missing-client cases run on other listener scenarios, and authorization refusals are separately tested.",
+        "limitations": "The combined mixed-peer case does not exercise every required negative on the same mixed listener with distinct TLS versus application refusal.",
+        "proposedDisposition": "partially evidenced",
+        "blockingFinding": "B4-F06",
+        "combinedValidationGroups": [
+          "b1",
+          "b2"
+        ]
+      }
     },
     {
       "id": "B4-N04",
@@ -1089,22 +1479,29 @@
         "paths": [
           "common/channelconfig/bundle.go",
           "internal/pkg/pqtransport/activation/activation.go",
-          "orderer/common/multichannel/registrar.go"
+          "orderer/common/multichannel/registrar.go",
+          "cmd/pq-launcher/managed_policy_conflict_linux_test.go",
+          "internal/pkg/pqtransport/enrollment/enrollment.go"
         ]
       },
       "test": [
         {
           "name": "TestPQ40B1ManagedOrdererRestart",
           "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B1ManagedOrdererRestart$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B1ManagedPeerRestart",
+          "command": "See the native managed orderer and peer step in .github/workflows/verify-build.yml."
         }
       ],
       "evidence": [
         "capability",
         "provisioning",
-        "reviewCapability"
+        "reviewCapability",
+        "reviewFollowupB1"
       ],
       "level": "native process",
-      "observation": "B.1/B.2 reviewed managed conflicting policy and recovery evidence.",
+      "observation": "Native B.1 persisted the quarantine reason, rejected protected Deliver on both processes and Broadcast on the orderer, while baseline traffic still worked.",
       "identity": null,
       "transport": null,
       "recovery": null,
@@ -1113,7 +1510,17 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Confirm exact native peer/orderer test names, durable observations and revision."
+      "pending": "Resolve B4-F07 and obtain final independent disposition.",
+      "assessment": {
+        "boundary": "Managed peer and orderer presented with separately signed state that conflicts with the protected checkpoint.",
+        "observation": "Native B.1 persisted the quarantine reason, rejected protected Deliver on both processes and Broadcast on the orderer, while baseline traffic still worked.",
+        "limitations": "The evidence does not compare exact durable protected-ledger contents before and after the conflict process.",
+        "proposedDisposition": "partially evidenced",
+        "blockingFinding": "B4-F07",
+        "combinedValidationGroups": [
+          "b1"
+        ]
+      }
     },
     {
       "id": "B4-N05",
@@ -1153,7 +1560,8 @@
         "reviewNativeB4",
         "reviewLifecycle",
         "reviewFollowupFirst",
-        "reviewFollowupPassed"
+        "reviewFollowupPassed",
+        "reviewFollowupB2"
       ],
       "level": "native process and component",
       "observation": "The native run observed Deliver and CCAAS stream retirement during the handoff. B.2 supplied separate gossip, Gateway and Raft observations. The controlled handler test rejected late completion after channel-generation cancellation and after service-stream retirement. The deployed peer retired held Deliver and CCAAS streams and refused the held InitAsset proposal before the old CCAAS service returned success.",
@@ -1161,13 +1569,28 @@
       "transport": null,
       "recovery": "Authenticated restart recovered the exact sequence-3 configuration in block 8 and the prior asset. The held proposal yielded no endorsement and its proposed asset was absent.",
       "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Active Deliver, gossip, Gateway, Raft and CCAAS operations in the exercised managed retirement paths.",
+        "observation": "B.2 tracked native stream/connection closure. The controlled handler rejected both late completion conditions, and B.4 refused the held native CCAAS proposal before the old service returned success.",
+        "limitations": "Some in-flight races are forced only in the component harness. The native proposal proves cancellation at the application boundary for its exercised interleaving.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b2",
+          "b4"
+        ]
+      },
+      "technicalReview": {
         "name": "vignatov",
         "disposition": "F01 evidence accepted in the bounded development review. Final independent disposition of the full row is pending.",
         "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
         "url": "https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7448624021"
-      },
-      "status": "INCOMPLETE",
-      "pending": "Final independent disposition of the full row is pending."
+      }
     },
     {
       "id": "B4-N06",
@@ -1198,7 +1621,8 @@
         "services",
         "reviewServices",
         "reviewFollowupFirst",
-        "reviewFollowupPassed"
+        "reviewFollowupPassed",
+        "reviewFollowupAdmin"
       ],
       "level": "native process and component",
       "observation": "Native metadata cases rejected missing TLS and credential fields. The review revision's Linux runtime component checks rejected the unprovisioned package and conflicting endpoint before dispatch, and the provisioned control registered. Two installed and committed definitions reached the deployed managed CCAAS runtime. It refused the unprovisioned package ID and conflicting endpoint before registration, and neither invocation returned an endorsement.",
@@ -1206,13 +1630,28 @@
       "transport": null,
       "recovery": null,
       "reviewer": {
+        "name": null,
+        "disposition": "pending"
+      },
+      "status": "INCOMPLETE",
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Managed package installation and the deployed external builder/runtime before registration and endorsement.",
+        "observation": "Native B.3 refused missing TLS and packaged key fields. Native B.4 refused the installed unprovisioned ID and conflicting endpoint with no endorsement.",
+        "limitations": "The test targets managed metadata and lifecycle artifacts, with a working positive CCAAS control.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b3",
+          "b4"
+        ]
+      },
+      "technicalReview": {
         "name": "vignatov",
         "disposition": "F04 evidence accepted in the bounded development review. Final independent disposition of the full row is pending.",
         "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
         "url": "https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7448624021"
-      },
-      "status": "INCOMPLETE",
-      "pending": "Final independent disposition of the full row is pending."
+      }
     },
     {
       "id": "B4-N07",
@@ -1222,21 +1661,30 @@
         "paths": [
           "orderer/common/server/main.go",
           "common/fabhttp/server.go",
-          "internal/osnadmin/httpclient.go"
-        ]
+          "internal/osnadmin/httpclient.go",
+          "cmd/pq-rollout-supervisor/verifier_linux.go",
+          "cmd/pq-launcher/b3_admin_linux_test.go"
+        ],
+        "integratedRevision": "19d732ebbaac252ddcc4952396f3ae8b97b4549f"
       },
       "test": [
         {
           "name": "TestPQ40B3ManagedCCAASAndAdmin",
           "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4F02DisposableVM",
+          "command": "bash scripts/run-pq40b4-f02-vm.sh"
         }
       ],
       "evidence": [
         "services",
-        "reviewServices"
+        "reviewServices",
+        "reviewFollowupAdmin",
+        "f02MergedVM"
       ],
-      "level": "native process and component",
-      "observation": "Native admin tests observed TLS rejection of revoked/unlisted and classical-only clients.",
+      "level": "native process",
+      "observation": "Historical native B.3 rejected unlisted or revoked clients and classical-only exchange. F02 requires remote TLS rejection of the retired identity during rotation.",
       "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
       "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
       "recovery": null,
@@ -1245,7 +1693,18 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Verify missing-admin-certificate refusal and authorization across the listener."
+      "pending": "Resolve B4-F09 and obtain final independent disposition.",
+      "assessment": {
+        "boundary": "The pinned HTTPS administration endpoint on real managed orderers.",
+        "observation": "B.3 and F02 attribute refusal to a remote TLS alert for unlisted or revoked identities. Earlier B.3 also refused classical-only exchange. The combined fixture adds explicit missing-certificate and classical-leaf requests.",
+        "limitations": "F02 local corrupt-client and orderer-unavailable failures do not count as remote identity refusal. The added assertions must pass on the integrated head.",
+        "proposedDisposition": "partially evidenced",
+        "blockingFinding": "B4-F09",
+        "combinedValidationGroups": [
+          "b3",
+          "f02"
+        ]
+      }
     },
     {
       "id": "B4-N08",
@@ -1272,7 +1731,9 @@
       "evidence": [
         "lifecycle",
         "nativeB4",
-        "reviewNativeB4"
+        "reviewNativeB4",
+        "reviewFollowupB2",
+        "reviewFollowupPassed"
       ],
       "level": "native process",
       "observation": "The native run rejected the stale CCAAS trust and retained the listener fence after the committed channel change.",
@@ -1284,7 +1745,18 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Independent disposition pending."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Committed Fabric transport publication failure while managed protected admission is fenced.",
+        "observation": "The native B.2/B.4 cases exercised publication failure and fail-closed service, including stale CCAAS refusal and authenticated replacement recovery.",
+        "limitations": "F02-N08 is a separate unexpected systemd restart with staged credentials.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b2",
+          "b4"
+        ]
+      }
     },
     {
       "id": "B4-N09",
@@ -1294,8 +1766,12 @@
         "paths": [
           "internal/pkg/pqtransport/enrollment/enrollment.go",
           "internal/peer/node/start.go",
-          "orderer/common/server/main.go"
-        ]
+          "orderer/common/server/main.go",
+          "cmd/pq-rollout-supervisor/verifier_linux.go",
+          "cmd/pq-launcher/main.go",
+          "internal/pkg/pqtransport/rollout/credentials.go"
+        ],
+        "integratedRevision": "19d732ebbaac252ddcc4952396f3ae8b97b4549f"
       },
       "test": [
         {
@@ -1305,16 +1781,24 @@
         {
           "name": "TestPQ40B3ManagedCCAASAndAdmin",
           "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4F02DisposableVM",
+          "command": "bash scripts/run-pq40b4-f02-vm.sh"
         }
       ],
       "evidence": [
         "capability",
         "services",
         "reviewCapability",
-        "reviewServices"
+        "reviewServices",
+        "reviewFollowupB1",
+        "reviewFollowupAdmin",
+        "f02MergedVM",
+        "f02MergedComponent"
       ],
       "level": "native process",
-      "observation": "B.3 rejected missing manifest and unresolved handoff before healthy recovery.",
+      "observation": "Native B.1 refused missing signed proof; native B.3 blocked staged handoff. F02 refused a conflicting credential directory selection before rotation and observed pq-launcher refuse an unexpected systemd restart during BLOCKED.",
       "identity": null,
       "transport": null,
       "recovery": null,
@@ -1323,7 +1807,20 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Verify mismatched service credentials fail before protected readiness."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Managed protected startup and the supervisor's approved signed admin credential plan.",
+        "observation": "Native B.1 refused missing signed proof; native B.3 blocked staged handoff. F02 refused a conflicting credential directory selection before rotation and observed pq-launcher refuse an unexpected systemd restart during BLOCKED.",
+        "limitations": "The F02 VM's stop-before-admission case exercises a conflicting credential-directory selection. The rollout source also requires a nonempty signed directory.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b1",
+          "b3",
+          "e",
+          "f02"
+        ]
+      }
     },
     {
       "id": "B4-N10",
@@ -1350,7 +1847,8 @@
         "services",
         "compatibility",
         "reviewPQ3",
-        "reviewServices"
+        "reviewServices",
+        "reviewFollowupAdmin"
       ],
       "level": "native process and component",
       "observation": "Go 1.25.2 shim rejects strict startup; older Fabric binaries reject the actual capability.",
@@ -1362,7 +1860,18 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Bind native client and shim evidence to exact command and reason."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Older Fabric capability consumers and legacy Go shim strict-profile selection.",
+        "observation": "Older and upstream Fabric peers/orderers refused the actual capability. Go 1.25.2 shim config and independent server rejected explicit strict selection.",
+        "limitations": "Coverage is for the tested Fabric versions and in-repository clients and shim. External SDKs are excluded.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b1",
+          "b3"
+        ]
+      }
     },
     {
       "id": "B4-R01",
@@ -1394,7 +1903,8 @@
         "lifecycle",
         "services",
         "nativeB4",
-        "reviewNativeB4"
+        "reviewNativeB4",
+        "reviewFollowupPassed"
       ],
       "level": "native process",
       "observation": "The affected peer authenticated its startup, served the exact config, returned the previously committed asset, and validated a new transaction.",
@@ -1406,7 +1916,18 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Independent disposition pending."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Authenticated managed peer recovery after the exercised interrupted trust publication.",
+        "observation": "B.4 recovered the exact committed configuration and prior asset, left the refused proposal's write absent, and validated a fresh transaction on both peers.",
+        "limitations": "The trusted checkpoint and ledger persist in the tested recovery; complete trusted-host rollback is excluded.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b2",
+          "b4"
+        ]
+      }
     },
     {
       "id": "B4-R02",
@@ -1416,8 +1937,10 @@
         "paths": [
           "orderer/consensus/etcdraft/chain.go",
           "orderer/common/cluster/util.go",
-          "orderer/common/multichannel/registrar.go"
-        ]
+          "orderer/common/multichannel/registrar.go",
+          "cmd/pq-rollout-supervisor/verifier_linux.go"
+        ],
+        "integratedRevision": "19d732ebbaac252ddcc4952396f3ae8b97b4549f"
       },
       "test": [
         {
@@ -1427,6 +1950,14 @@
         {
           "name": "TestPQ40B3ManagedCCAASAndAdmin",
           "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B3ManagedCCAASAndAdmin$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4F02DisposableVM",
+          "command": "bash scripts/run-pq40b4-f02-vm.sh"
+        },
+        {
+          "name": "TestPQ40DRaftProcessRecovery",
+          "command": "See the native Raft restart step in .github/workflows/verify-build.yml."
         }
       ],
       "evidence": [
@@ -1434,7 +1965,10 @@
         "recovery",
         "services",
         "reviewServices",
-        "reviewLifecycle"
+        "reviewLifecycle",
+        "reviewFollowupB2",
+        "reviewFollowupD",
+        "f02MergedVM"
       ],
       "level": "native process and component",
       "observation": "Existing lead rotation and Raft replay plus B.3 rolling restart evidence.",
@@ -1446,7 +1980,19 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Match replay to the active transport transition, readiness and exact blocks."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Native restart and protected Raft recovery during authorized transport or membership transition.",
+        "observation": "B.2 observed committed leaf rotation, strict recovery Deliver and resumed member traffic. D exercises restart, quarantine and quorum. F02 adds fresh exact quorum progress during admin-only recovery.",
+        "limitations": "Admin restart does not substitute for B.2 Raft certificate change or D replay and membership evidence.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b2",
+          "d",
+          "f02"
+        ]
+      }
     },
     {
       "id": "B4-R03",
@@ -1473,7 +2019,8 @@
       "evidence": [
         "services",
         "nativeB4",
-        "reviewNativeB4"
+        "reviewNativeB4",
+        "reviewFollowupPassed"
       ],
       "level": "native process",
       "observation": "Supervised restart used the replacement service identity after the previous trust chain was rejected. Both peers committed a fresh transaction at block 9.",
@@ -1485,7 +2032,18 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Independent disposition pending."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Authenticated replacement of the independent managed CCAAS service after a failed handoff.",
+        "observation": "The retired service failed authentication. Restart recovered the exact config and prior asset, and both organizations committed again using the replacement.",
+        "limitations": "This is the supervised restart path for the exercised CCAAS credential generation and excludes privileged credential tampering.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b3",
+          "b4"
+        ]
+      }
     },
     {
       "id": "B4-R04",
@@ -1499,8 +2057,16 @@
           "cmd/pq-launcher/main.go",
           "internal/pkg/pqtransport/enrollment/enrollment.go",
           "internal/pkg/pqtransport/servicecred/directory.go",
-          "sampleconfig/fabric-pq-managed.service"
-        ]
+          "sampleconfig/fabric-pq-managed.service",
+          "cmd/pq-rollout-supervisor/verifier_linux.go",
+          "cmd/pq-rollout-supervisor/systemd_linux.go",
+          "internal/pkg/pqtransport/rollout/credentials.go",
+          "internal/pkg/pqtransport/rollout/controller.go",
+          "internal/pkg/pqtransport/rollout/store.go",
+          "internal/pkg/pqtransport/rollout/lock_linux.go",
+          "internal/pkg/pqtransport/servicecred/promotion_linux.go"
+        ],
+        "integratedRevision": "19d732ebbaac252ddcc4952396f3ae8b97b4549f"
       },
       "test": [
         {
@@ -1510,27 +2076,50 @@
         {
           "name": "TestPQ40EDisposableVMService",
           "command": "See the disposable VM service step in .github/workflows/verify-build.yml for the binary build, environment and invocation."
+        },
+        {
+          "name": "TestPQ40B4F02DisposableVM",
+          "command": "bash scripts/run-pq40b4-f02-vm.sh"
         }
       ],
       "evidence": [
         "services",
         "reviewServices",
         "reviewFollowupAdmin",
-        "reviewFollowupManagedUnit"
+        "reviewFollowupManagedUnit",
+        "f02MergedVM",
+        "f02MergedComponent"
       ],
-      "level": "native process",
-      "observation": "The review revision's native B.3 roll retired old admin connections on all three orderers and observed quorum commits in blocks 9–14. In the exact reviewed run the native launcher refused an unresolved staged marker on member 2. The B.3 fixture cleared it before continuing the healthy roll. PQ4.0E exercised signed startup in the installed single-service systemd unit.",
+      "level": "native process and component",
+      "observation": "B.3 retired live old connections and observed quorum blocks 9–14. F02 completed separate healthy and failed rolls; a new process refused BLOCKED, then approved recovery verified block 4 before explicit resume continued members 2 and 3.",
       "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
       "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
-      "recovery": "The B.3 fixture verified strict osnadmin identity and Raft quorum commitment across the healthy rotation in blocks 9–14.",
+      "recovery": "The VM confirmed member 1 BLOCKED with later invocations unchanged, refused resume in a fresh process, verified exact new block 4 on recovery, then continued only on explicit resume.",
       "reviewer": {
-        "name": "vignatov",
-        "disposition": "F02 remains a P2 missing proof.",
-        "revision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
-        "url": "https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7448624021"
+        "name": null,
+        "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Identify the actual rollout supervisor version and effective configuration, and verify that it requires the signed service_credentials directory. Record PENDING before restarting member 1. Fail strict admin readiness, restart the supervisor, and verify persisted refusal to rotate member 2 or accept weaker admin credentials. Verify approved member 1 identities using strict osnadmin and exact block commitment by a healthy Raft quorum before the supervisor permits member 2 to rotate."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "One-member-at-a-time orderer admin credential rotation on three systemd orderers on one trusted VM.",
+        "observation": "B.3 retired live old connections and observed quorum blocks 9–14. F02 completed separate healthy and failed rolls; a new process refused BLOCKED, then approved recovery verified block 4 before explicit resume continued members 2 and 3.",
+        "limitations": "The local certificate error and real service outage are separate. N07 persistence fault injection is component-level. The lock covers the configured single VM.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b3",
+          "f02"
+        ]
+      },
+      "technicalReview": {
+        "revision": "a21ca541d8a365a5abaccafd151b480a8dc5e829",
+        "mergeRevision": "2db85ee23f1defb9af2709725038fec53ff30bec",
+        "tree": "75f225ee0eb1093638baf6a71084ec48583d0336",
+        "review": "https://github.com/vignatov/fabric-pq/pull/23#issuecomment-7470438622",
+        "disposition": "Supports the supervisor merge in the trusted single-VM scope.",
+        "reviewType": "PR conversation comment under the repository-owner identity"
+      }
     },
     {
       "id": "B4-R05",
@@ -1552,7 +2141,8 @@
       ],
       "evidence": [
         "lifecycle",
-        "reviewLifecycle"
+        "reviewLifecycle",
+        "reviewFollowupB2"
       ],
       "level": "native process",
       "observation": "B.2 exercised overlapping baseline/protected updates on the same managed peers.",
@@ -1564,7 +2154,17 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Correlate exact committed configs, serialized publication and restored service."
+      "pending": "Final independent disposition of the row is pending.",
+      "assessment": {
+        "boundary": "Overlapping baseline/protected publication and recovery on the shared native managed topology.",
+        "observation": "The mixed native fixtures observed overlapping reservations serialize on both peers and checked exact committed configs and restored availability.",
+        "limitations": "Observed managed Raft topology and exercised publication schedules. SmartBFT is a separate baseline regression.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
+        "combinedValidationGroups": [
+          "b2"
+        ]
+      }
     },
     {
       "id": "B4-R06",
@@ -1574,8 +2174,10 @@
         "paths": [
           "orderer/consensus/etcdraft/chain.go",
           "orderer/common/cluster/util.go",
-          "orderer/common/multichannel/registrar.go"
-        ]
+          "orderer/common/multichannel/registrar.go",
+          "cmd/pq-rollout-supervisor/verifier_linux.go"
+        ],
+        "integratedRevision": "19d732ebbaac252ddcc4952396f3ae8b97b4549f"
       },
       "test": [
         {
@@ -1585,14 +2187,25 @@
         {
           "name": "TestPQ40B2ManagedConcurrentMixedTransportUpdates",
           "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B2ManagedConcurrentMixedTransportUpdates$' ./cmd/pq-launcher"
+        },
+        {
+          "name": "TestPQ40B4F02DisposableVM",
+          "command": "bash scripts/run-pq40b4-f02-vm.sh"
+        },
+        {
+          "name": "TestPQ40DRaftProcessRecovery",
+          "command": "See the native Raft restart step in .github/workflows/verify-build.yml."
         }
       ],
       "evidence": [
         "lifecycle",
         "recovery",
-        "reviewLifecycle"
+        "reviewLifecycle",
+        "reviewFollowupB2",
+        "reviewFollowupD",
+        "f02MergedVM"
       ],
-      "level": "component and native process",
+      "level": "native process and component",
       "observation": "B.2 explicitly tests stale epoch, unapplied log and pending membership; native fixtures check exact committed updates.",
       "identity": null,
       "transport": null,
@@ -1602,7 +2215,41 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Confirm actual fresh quorum/readiness signals and preserve prior failed attempts."
+      "pending": "Resolve B4-F08 and obtain final independent disposition.",
+      "assessment": {
+        "boundary": "Stale Raft transport-epoch observations, canceled proposals and readiness during authenticated recovery.",
+        "observation": "Controlled replay tests reject stale reads, in-flight or unapplied entries and pending membership. B.2 checks exact committed updates and recovered native Step, D checks process replay, and F02 confirms fresh exact blocks before admin continuation.",
+        "limitations": "F02 does not drive a stale protected Raft observation. The controlled stale-read and cancellation predicates lack attributable native coverage in the same recovered process interleaving.",
+        "proposedDisposition": "partially evidenced",
+        "blockingFinding": "B4-F08",
+        "combinedValidationGroups": [
+          "b2",
+          "d",
+          "f02"
+        ]
+      }
     }
-  ]
+  ],
+  "integration": {
+    "mainRevision": "2db85ee23f1defb9af2709725038fec53ff30bec",
+    "mainTree": "75f225ee0eb1093638baf6a71084ec48583d0336",
+    "pr22BeforeIntegration": "a61f3a588aa68895e76dcc73eaf0f9cfd405cb5b",
+    "mergeRevision": "19d732ebbaac252ddcc4952396f3ae8b97b4549f",
+    "mergeParents": [
+      "a61f3a588aa68895e76dcc73eaf0f9cfd405cb5b",
+      "2db85ee23f1defb9af2709725038fec53ff30bec"
+    ],
+    "mergeTree": "9cbe6993b1ad7b31cf576d4b12c3ec236611fcef",
+    "conflict": "Retained both job definitions at their shared insertion point in .github/workflows/verify-build.yml.",
+    "pr22Scope": "Acceptance documentation, Linux process and component tests, one test-only chaincode fixture, and the B.4 runner/workflow job.",
+    "finalIndependentDisposition": "pending"
+  },
+  "f02TechnicalReview": {
+    "revision": "a21ca541d8a365a5abaccafd151b480a8dc5e829",
+    "mergeRevision": "2db85ee23f1defb9af2709725038fec53ff30bec",
+    "tree": "75f225ee0eb1093638baf6a71084ec48583d0336",
+    "review": "https://github.com/vignatov/fabric-pq/pull/23#issuecomment-7470438622",
+    "disposition": "Supports the supervisor merge in the trusted single-VM scope.",
+    "reviewType": "PR conversation comment under the repository-owner identity"
+  }
 }

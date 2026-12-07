@@ -1,18 +1,26 @@
 # PQ4.0B.4 acceptance
 
-**Overall bounded development gate: INCOMPLETE.** This report records the B.4 assessment at the frozen implementation and the evidence still needed for the independent decision.
+**Overall bounded development gate: INCOMPLETE.** The assessment includes the merged F02 supervisor. Final independent disposition and the open assurance gaps in the findings register block acceptance.
 
 | Category | Decision | Evidence and open work |
 | --- | --- | --- |
-| Capability and downgrade enforcement | INCOMPLETE | B.1 verifies actual capability and unsupported-binary refusal. Complete the independent exact-revision evidence reconciliation. |
-| Peer/orderer strict transport | INCOMPLETE | Native B.4 matched a signed transaction at both peers and all three orderers. Review of the mandatory endpoint inventory is pending. |
-| CCAAS and administration | INCOMPLETE | Pass 3 accepted deployed CCAAS package and endpoint binding evidence. Native B.3 passed the healthy three-member roll. The rollout supervisor’s mandatory directory policy and durable stop after failed readiness remain open. |
+| Capability and downgrade enforcement | INCOMPLETE | B.1 verifies actual capability and unsupported-binary refusal. Final independent disposition is pending. |
+| Peer/orderer strict transport | INCOMPLETE | Native B.4 matched the signed transaction at both peers and three orderers. The mixed listener's complete negative-case attribution remains open under B4-F06. |
+| CCAAS and administration | INCOMPLETE | Pass 3 accepted the deployed CCAAS package/endpoint evidence. PR #23 supplies the bounded F02 supervisor evidence. The added native admin identity controls require combined-head evidence. |
 | Revocation and generation retirement | INCOMPLETE | Pass 3 accepted the combined source, component and native evidence for peer publication scheduling and refusal of held CCAAS application work within the bounded claim. Final matrix disposition is pending. |
-| Authenticated recovery and Raft safety | INCOMPLETE | Native B.4 recovered the exact committed configuration and prior asset after failed publication. Independent disposition of replay and quorum evidence is pending. |
+| Authenticated recovery and Raft safety | INCOMPLETE | Native B.4 recovered the exact configuration and prior asset. The protected ledger comparison after conflicting-state admission and native attribution of the stale-progress interleaving remain open under B4-F07 and F08. |
 | Baseline compatibility | INCOMPLETE | PQ3 and private-data passed on the review revision. The frozen-merge private-data timeout remains in the historical record. Independent disposition is pending. |
 | Overall bounded PQ4.0B security gate | INCOMPLETE | Mandatory proof and independent disposition are pending. |
 
-## Frozen implementation and observed evidence
+## Integrated source and observed evidence
+
+PR #22 merged current `main` at `2db85ee23f1defb9af2709725038fec53ff30bec`, tree `75f225ee0eb1093638baf6a71084ec48583d0336`. The integration merge `19d732ebbaac252ddcc4952396f3ae8b97b4549f` has tree `9cbe6993b1ad7b31cf576d4b12c3ec236611fcef` and parents `a61f3a588aa68895e76dcc73eaf0f9cfd405cb5b` and `2db85ee23f1defb9af2709725038fec53ff30bec`. Both B.4 validation job definitions were retained at their shared insertion point in `verify-build.yml`. The diff from updated `main` contains acceptance documents, Linux test fixtures and the B.4 evidence runner and job. The supervisor source comes from PR #23. [Integration merge](https://github.com/vignatov/fabric-pq/commit/19d732ebbaac252ddcc4952396f3ae8b97b4549f) · [PR #23](https://github.com/vignatov/fabric-pq/pull/23)
+
+The independently downloaded PR #23 VM archive `16020176857` matched its published SHA-256. Its checkout was `621d1c0ae84a539d5e600ead9d88be98e6bfe87b`, a synthetic merge of the frozen B.3 main and PR #23 final head `a21ca541d8a365a5abaccafd151b480a8dc5e829`. The two revisions and the final PR #23 merge share the exact F02 tree. The Ubuntu 24.04 job used Go 1.27.4 and recorded all five binary hashes. The VM process test passed. [Native VM job](https://github.com/vignatov/fabric-pq/actions/runs/47724767273/job/146320340342) · [Native artifact](https://github.com/vignatov/fabric-pq/actions/runs/47724767273/artifacts/16020176857) · [Verify Build](https://github.com/vignatov/fabric-pq/actions/runs/47724767273) · [PQ3](https://github.com/vignatov/fabric-pq/actions/runs/47724767289)
+
+F02's technical review supports the bounded single-VM supervisor merge. I09 and B4-R04 use the native supervisor and B.3 evidence together. F02 contributes strict admin and staged-startup observations to B4-N07 and B4-N09, and fresh quorum and block commitment to I07, B4-R02 and B4-R06. The supervisor does not rotate Raft membership. The B.2 member-leaf restart and D replay cases retain their own evidence and scope. [F02 technical review](https://github.com/vignatov/fabric-pq/pull/23#issuecomment-7470438622) · [Findings and VM case boundaries](pq4.0b4-findings.md#f02-deployment-evidence)
+
+## Frozen B.3 history
 
 The first-parent history on main is B.3 `c659bae6de5fd1c7bb9689f8d79d1143e6de1892`, B.2 `095a7500c03e1515811578bf0e492fca71ddda48`, B.1 `f1c033d6361a496c7c9ab0400614cbda2b4e5715`, with intervening development evidence. B.1/B.2 merge trees match their reviewed heads. B.3 merge tree `bc626c28e1725a761f2f77d2f33fa1d1bff9cbc1` matches PR head `212570ef87864fd6423357bbbb02c409278a933b`. The diff from reviewed `e4e97514d9fc407e58015015f43e8e41726cf208` to the merge changes only the historical gate report and B.3 acceptance document. [Merged source](https://github.com/vignatov/fabric-pq/commit/c659bae6de5fd1c7bb9689f8d79d1143e6de1892)
 
@@ -52,7 +60,11 @@ At `8ae05b0ee0335c3e2bac26a3cb2236776d8fa376`, the reviewer accepted the F01 and
 
 All 23 Verify Build jobs and PQ3 passed on the reviewed push and same-tree PR merge. The matrix records the immutable evidence for the reviewed source. [Push Verify Build](https://github.com/vignatov/fabric-pq/actions/runs/47480120343) · [PR Verify Build](https://github.com/vignatov/fabric-pq/actions/runs/47480124424) · [Push PQ3](https://github.com/vignatov/fabric-pq/actions/runs/47480120401) · [PR PQ3](https://github.com/vignatov/fabric-pq/actions/runs/47480124376)
 
-F02 remains INCOMPLETE. B.3 demonstrates staged-marker refusal and a healthy strict admin roll. PQ4.0E demonstrates signed startup through the installed systemd unit. The outstanding proof is a durable failed-readiness decision by the assessed rollout supervisor, including refusal to rotate member 2 after supervisor restart until strict member 1 recovery and quorum commitment. See F02 in the [findings](pq4.0b4-findings.md) for the required deployment evidence. Final independent disposition of the 31 rows remains pending.
+At Pass 3, the actual rollout supervisor and its durable failed-readiness decision remained missing. The merged PR #23 F02 evidence above resolves that missing operational component within the trusted single-VM scope. Final independent disposition of the cross-milestone rows remains pending.
+
+## Proposed dispositions
+
+The [matrix](pq4.0b4-evidence-matrix.json) gives a proposed disposition, evidence boundary and limitations for each of the 31 rows. Before combined validation, 27 are supported and four are partially evidenced (B4-N03, N04, N07 and R06). Historical technical review comments are linked separately from final independent approval. The [findings register](pq4.0b4-findings.md) lists the exact blockers. PR #22 remains draft.
 
 ## Reconciliation of the historical gate
 
@@ -61,7 +73,7 @@ F02 remains INCOMPLETE. B.3 demonstrates staged-marker refusal and a healthy str
 | Missing bootstrap policy, invalid signature, conflicting checkpoint or node/network, and inconsistent capability (negative 1–4, 9) | C/D/E and B.1 supply managed enrollment, native admission and restart evidence. Recheck I01 and B4-N04/N09 on the frozen source and actual deployment. |
 | Actual capability/local agreement/join, Fabric-authorized weakening, and older-binary refusal (negative 10–11) | B.1 resolves the earlier capability implementation and binary provenance gaps in its bounded scope. |
 | Clone/restart downgrade, native listener and outbound constructors, and shared-listener coverage (negative 13–14) | B.2 resolves the earlier peer/orderer lifecycle and native transport gaps for the exercised paths. B.4 tracks combined service publication and full endpoint attribution separately. |
-| Strict CCAAS, strict admin and private key distribution (negative 12) | B.3 supplies native service and admin evidence plus package validation. Pass 3 accepted the deployed package and endpoint mismatch evidence. The supervisor’s failed-readiness decision remains open. |
+| Strict CCAAS, strict admin and private key distribution (negative 12) | B.3 supplies native service and admin evidence plus package validation. Pass 3 accepted deployed package and endpoint mismatch evidence. PR #23 supplies the bounded single-VM stop, recovery and explicit continuation evidence. |
 | Peer snapshot provenance | The separate [PQ4.0E development decision](pq4.0e-development-decision.md) accepts the controlled provisioning boundary. This evidence applies to bounded provenance. |
 | Baseline Raft rollback characterization | The historical panic remains a historical observation. Complete trusted-host rollback is outside the claim. B4-R06 separately requires authenticated fresh replay and checks for incorrect readiness. |
 | Full CI and independent review | The review revision passed Verify Build and PQ3. Independent review is pending. Prior masked, skipped, canceled and failed attempts retain their original status. |
@@ -70,4 +82,4 @@ F02 remains INCOMPLETE. B.3 demonstrates staged-marker refusal and a healthy str
 
 The required profile is `pactway-pq-tls-v1`: TLS 1.3, X25519MLKEM768, verified ML-DSA-65 leaves, required mutual TLS, ordinary X.509 path, hostname, validity and usage checks, and refusal of resumption or weaker profiles. Trusted Linux service management, credential storage and enrollment provisioning are in scope.
 
-The decision excludes privileged-host compromise, complete trusted-host rollback, universal protection against competing unmanaged startup without enrollment evidence, quantum-resistant CA or intermediate signatures, protected SmartBFT activation, arbitrary external clients or SDKs, and production certification. Acceptance of B.1–B.3 stays bounded to their documented reviews. PQ4.1 remains unauthorized.
+The decision excludes privileged-host compromise, complete trusted-host rollback, universal protection against competing unmanaged startup without enrollment evidence, quantum-resistant CA or intermediate signatures, protected SmartBFT activation, arbitrary external clients or SDKs, distributed multi-host rollout-supervisor guarantees, and production certification. Acceptance of B.1–B.3 stays bounded to their documented reviews. PQ4.1 remains unauthorized.
