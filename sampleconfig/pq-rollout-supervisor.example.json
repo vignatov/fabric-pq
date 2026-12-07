@@ -1,0 +1,219 @@
+{
+  "version": 1,
+  "rollout_id": "f02-replace-admin-v2",
+  "network": "replace-with-signed-network",
+  "channel": "replace-with-channel",
+  "state_dir": "/var/lib/fabric-pq/rollout",
+  "lock_file": "/var/lib/fabric-pq/rollout/rollout.lock",
+  "osnadmin": {
+    "path": "/usr/local/libexec/fabric-pq/osnadmin",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "minimum_quorum": 2,
+  "member_start_timeout_seconds": 90,
+  "verification_timeout_seconds": 120,
+  "members": [
+    {
+      "name": "orderer-1",
+      "node": "replace-with-signed-node-1",
+      "executable": {
+        "path": "/usr/local/libexec/fabric-pq/orderer",
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "unit": {
+        "name": "fabric-pq-orderer-1.service",
+        "fragment_path": "/etc/systemd/system/fabric-pq-orderer-1.service",
+        "fragment_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "user": "fabric-pq",
+        "launcher": "/usr/local/libexec/fabric-pq/pq-launcher",
+        "enrollment": {
+          "authority": "/etc/fabric-pq/orderer-1/enrollment/authority.pub",
+          "manifest": "/etc/fabric-pq/orderer-1/enrollment/manifest.json",
+          "history": "/etc/fabric-pq/orderer-1/enrollment/history.json"
+        }
+      },
+      "service_credentials": "/var/lib/fabric-pq/orderer-1/service-credentials",
+      "active_snapshot": "snapshot-original",
+      "active_server_leaf": "2222222222222222222222222222222222222222222222222222222222222222",
+      "current_client": {
+        "ca": "/etc/fabric-pq/rollout/orderer-1/current-server-roots.pem",
+        "certificate": "/etc/fabric-pq/rollout/orderer-1/current-client.pem",
+        "private_key": "/etc/fabric-pq/rollout/orderer-1/current-client-key.pem",
+        "client_leaf": "3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "replacement": {
+        "name": "snapshot-next",
+        "generation": 2,
+        "server_leaf": "4444444444444444444444444444444444444444444444444444444444444444",
+        "authorized_client_leaves": [
+          "5555555555555555555555555555555555555555555555555555555555555555"
+        ],
+        "revoked_client_leaves": [
+          "3333333333333333333333333333333333333333333333333333333333333333"
+        ],
+        "replacement_client": {
+          "ca": "/etc/fabric-pq/rollout/orderer-1/next-server-roots.pem",
+          "certificate": "/etc/fabric-pq/rollout/orderer-1/next-client.pem",
+          "private_key": "/etc/fabric-pq/rollout/orderer-1/next-client-key.pem",
+          "client_leaf": "5555555555555555555555555555555555555555555555555555555555555555"
+        }
+      },
+      "admin_address": "127.0.0.1:9443",
+      "admin_server_name": "127.0.0.1",
+      "delivery": {
+        "address": "127.0.0.1:7050",
+        "server_name": "127.0.0.1",
+        "server_leaf": "6666666666666666666666666666666666666666666666666666666666666666",
+        "tls": {
+          "ca": "/etc/fabric-pq/rollout/orderer-1/deliver-server-roots.pem",
+          "certificate": "/etc/fabric-pq/rollout/orderer-1/deliver-client.pem",
+          "private_key": "/etc/fabric-pq/rollout/orderer-1/deliver-client-key.pem",
+          "client_leaf": "abababababababababababababababababababababababababababababababab"
+        },
+        "msp_dir": "/etc/fabric-pq/rollout/orderer-1/msp",
+        "msp_id": "OrdererOrg"
+      },
+      "raft": {
+        "address": "127.0.0.1:7050",
+        "client_leaf": "6666666666666666666666666666666666666666666666666666666666666666",
+        "server_leaf": "6666666666666666666666666666666666666666666666666666666666666666"
+      }
+    },
+    {
+      "name": "orderer-2",
+      "node": "replace-with-signed-node-2",
+      "executable": {
+        "path": "/usr/local/libexec/fabric-pq/orderer",
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "unit": {
+        "name": "fabric-pq-orderer-2.service",
+        "fragment_path": "/etc/systemd/system/fabric-pq-orderer-2.service",
+        "fragment_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "user": "fabric-pq",
+        "launcher": "/usr/local/libexec/fabric-pq/pq-launcher",
+        "enrollment": {
+          "authority": "/etc/fabric-pq/orderer-2/enrollment/authority.pub",
+          "manifest": "/etc/fabric-pq/orderer-2/enrollment/manifest.json",
+          "history": "/etc/fabric-pq/orderer-2/enrollment/history.json"
+        }
+      },
+      "service_credentials": "/var/lib/fabric-pq/orderer-2/service-credentials",
+      "active_snapshot": "snapshot-original",
+      "active_server_leaf": "7777777777777777777777777777777777777777777777777777777777777777",
+      "current_client": {
+        "ca": "/etc/fabric-pq/rollout/orderer-2/current-server-roots.pem",
+        "certificate": "/etc/fabric-pq/rollout/orderer-2/current-client.pem",
+        "private_key": "/etc/fabric-pq/rollout/orderer-2/current-client-key.pem",
+        "client_leaf": "8888888888888888888888888888888888888888888888888888888888888888"
+      },
+      "replacement": {
+        "name": "snapshot-next",
+        "generation": 2,
+        "server_leaf": "9999999999999999999999999999999999999999999999999999999999999999",
+        "authorized_client_leaves": [
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "revoked_client_leaves": [
+          "8888888888888888888888888888888888888888888888888888888888888888"
+        ],
+        "replacement_client": {
+          "ca": "/etc/fabric-pq/rollout/orderer-2/next-server-roots.pem",
+          "certificate": "/etc/fabric-pq/rollout/orderer-2/next-client.pem",
+          "private_key": "/etc/fabric-pq/rollout/orderer-2/next-client-key.pem",
+          "client_leaf": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "admin_address": "127.0.0.1:9444",
+      "admin_server_name": "127.0.0.1",
+      "delivery": {
+        "address": "127.0.0.1:8050",
+        "server_name": "127.0.0.1",
+        "server_leaf": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "tls": {
+          "ca": "/etc/fabric-pq/rollout/orderer-2/deliver-server-roots.pem",
+          "certificate": "/etc/fabric-pq/rollout/orderer-2/deliver-client.pem",
+          "private_key": "/etc/fabric-pq/rollout/orderer-2/deliver-client-key.pem",
+          "client_leaf": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        },
+        "msp_dir": "/etc/fabric-pq/rollout/orderer-2/msp",
+        "msp_id": "OrdererOrg"
+      },
+      "raft": {
+        "address": "127.0.0.1:8050",
+        "client_leaf": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "server_leaf": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    },
+    {
+      "name": "orderer-3",
+      "node": "replace-with-signed-node-3",
+      "executable": {
+        "path": "/usr/local/libexec/fabric-pq/orderer",
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "unit": {
+        "name": "fabric-pq-orderer-3.service",
+        "fragment_path": "/etc/systemd/system/fabric-pq-orderer-3.service",
+        "fragment_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "user": "fabric-pq",
+        "launcher": "/usr/local/libexec/fabric-pq/pq-launcher",
+        "enrollment": {
+          "authority": "/etc/fabric-pq/orderer-3/enrollment/authority.pub",
+          "manifest": "/etc/fabric-pq/orderer-3/enrollment/manifest.json",
+          "history": "/etc/fabric-pq/orderer-3/enrollment/history.json"
+        }
+      },
+      "service_credentials": "/var/lib/fabric-pq/orderer-3/service-credentials",
+      "active_snapshot": "snapshot-original",
+      "active_server_leaf": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "current_client": {
+        "ca": "/etc/fabric-pq/rollout/orderer-3/current-server-roots.pem",
+        "certificate": "/etc/fabric-pq/rollout/orderer-3/current-client.pem",
+        "private_key": "/etc/fabric-pq/rollout/orderer-3/current-client-key.pem",
+        "client_leaf": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "replacement": {
+        "name": "snapshot-next",
+        "generation": 2,
+        "server_leaf": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "authorized_client_leaves": [
+          "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        ],
+        "revoked_client_leaves": [
+          "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        ],
+        "replacement_client": {
+          "ca": "/etc/fabric-pq/rollout/orderer-3/next-server-roots.pem",
+          "certificate": "/etc/fabric-pq/rollout/orderer-3/next-client.pem",
+          "private_key": "/etc/fabric-pq/rollout/orderer-3/next-client-key.pem",
+          "client_leaf": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        }
+      },
+      "admin_address": "127.0.0.1:9445",
+      "admin_server_name": "127.0.0.1",
+      "delivery": {
+        "address": "127.0.0.1:9050",
+        "server_name": "127.0.0.1",
+        "server_leaf": "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
+        "tls": {
+          "ca": "/etc/fabric-pq/rollout/orderer-3/deliver-server-roots.pem",
+          "certificate": "/etc/fabric-pq/rollout/orderer-3/deliver-client.pem",
+          "private_key": "/etc/fabric-pq/rollout/orderer-3/deliver-client-key.pem",
+          "client_leaf": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+        },
+        "msp_dir": "/etc/fabric-pq/rollout/orderer-3/msp",
+        "msp_id": "OrdererOrg"
+      },
+      "raft": {
+        "address": "127.0.0.1:9050",
+        "client_leaf": "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
+        "server_leaf": "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
+      }
+    }
+  ],
+  "source": {
+    "commit": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
+    "tree": "bc626c28e1725a761f2f77d2f33fa1d1bff9cbc1"
+  }
+}
