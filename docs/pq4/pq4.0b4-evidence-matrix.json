@@ -418,7 +418,71 @@
       "command": "go test -mod=vendor -race -count=1 ./internal/pkg/pqtransport/rollout ./internal/pkg/pqtransport/servicecred ./cmd/pq-rollout-supervisor",
       "level": "component",
       "processExit": 0,
-      "scope": "F02-N07 write and parent-directory fsync injection; phase and retry guards; revocation probe controls."
+      "scope": "F02-N07 write and parent-directory fsync injection; phase and retry guards; revocation probe controls.",
+      "tests": [
+        "TestControllerPendingPersistenceFailureDoesNotStopMember",
+        "TestStoreDoesNotAdvanceOnPersistenceFailure",
+        "TestStoreDirectorySyncFailureIsExplicit",
+        "TestRevokedClientProbeRequiresRemoteTLSRefusal"
+      ]
+    },
+    "f02HistoricalPushFailure": {
+      "headRevision": "d1232d5906bf82404c36a983543d984aa20e4b0a",
+      "run": 47629642632,
+      "attempt": 1,
+      "job": 146018970411,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47629642632/job/146018970411",
+      "result": "FAIL",
+      "observation": "The VM fixture expected an error from its negative rollout step and the process returned success, so the test failed before demonstrating the required refusal."
+    },
+    "f02HistoricalPrFailure": {
+      "headRevision": "9080bb09e01ff0293ba635740714f9ac75dae9b5",
+      "run": 47634488869,
+      "attempt": 1,
+      "job": 146034337005,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47634488869/job/146034337005",
+      "result": "FAIL",
+      "observation": "The VM fixture expected an error from its negative rollout step and the process returned success, so the test failed before demonstrating the required refusal."
+    },
+    "f02Pass2CanceledPush": {
+      "headRevision": "05437255e3de77c49fb654eebf5b2880e7145bfc",
+      "run": 47711069829,
+      "attempt": 1,
+      "job": 146276604914,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47711069829/job/146276604914",
+      "result": "CANCELED",
+      "observation": "The F02 job was canceled on this push. The separate PR run passed."
+    },
+    "compatibilityB1OldExecutables": {
+      "revision": "eef1ae357403822466d0e2cb040b1c8168fecf0c",
+      "run": 46183836305,
+      "attempt": 1,
+      "job": 141099191572,
+      "result": "PASS",
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/46183836305/job/141099191572",
+      "selection": "PQ4.0B.1 real capability compatibility, 2 passed; 16 unselected specs skipped in this focused invocation.",
+      "olderPactway": {
+        "revision": "45fd1e34520b8be6cd2a23897649209eb566ae1b",
+        "peerSHA256": "f04c5fdcc19f67561d1ea62acf5b6c71f1bdde6861590eccc582da8a104b93eb",
+        "ordererSHA256": "7d3acfbd9f20b47aa1411e1d4095ec85a8d5d20f23b3a468af8ba0f738ae5207"
+      },
+      "upstreamFabric": {
+        "revision": "86c1172bec37e6590c6b1ae6f847833df48d65fc",
+        "peerSHA256": "5188252bbf314b333a176c71a5bc2b139ffba904ed37d0c53c73f235e4078fb9",
+        "ordererSHA256": "2cf1adf009a23ff310370dfdea86e8f5559efb7f06e7d968a47d5b486b06d4b5"
+      },
+      "observation": "The older and upstream peer joins and orderer participation joins each explicitly rejected the required PactwayPQTransportV1 capability before protected service. The orderer process listening for participation was a valid control."
+    },
+    "combinedFirstB2Failure": {
+      "revision": "2f883174828ad03f4fd0e76c979c5bfbbfc86a2d",
+      "tree": "3db01b333c67594f983d5bdfb363ad66c67ca3a9",
+      "run": 47741493860,
+      "attempt": 1,
+      "job": 146373479904,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47741493860/job/146373479904",
+      "result": "FAIL",
+      "processExit": 1,
+      "observation": "TestPQ40B2ManagedLeaderCertificateRotation received a Broadcast acknowledgment but block 2 did not arrive before Deliver timed out after a leader change. The test stopped in setup before the targeted leaf rotation."
     }
   },
   "rows": [
@@ -497,7 +561,8 @@
         "compatibility",
         "reviewCapability",
         "reviewPQ3",
-        "reviewFollowupB1"
+        "reviewFollowupB1",
+        "compatibilityB1OldExecutables"
       ],
       "level": "native process and component",
       "observation": "B.1 source and test evidence cover real capability genesis, forbidden config changes and older binaries.",
@@ -811,7 +876,8 @@
         "reviewServices",
         "reviewFollowupB2",
         "reviewFollowupD",
-        "f02MergedVM"
+        "f02MergedVM",
+        "combinedFirstB2Failure"
       ],
       "level": "native process and component",
       "observation": "Preserved membership and quorum commits in the admin roll; stale replay predicates covered at component level.",
@@ -955,7 +1021,7 @@
       "assessment": {
         "boundary": "Pinned strict admin authorization and orderer credential rotation by the approved supervisor on a single trusted Linux VM.",
         "observation": "Native B.3 exercised osnadmin identities and retired old connections. The F02 rollout requires a signed directory, persists decision state and verifies strict admin, remote old-client refusal and exact fresh quorum commitment before continuation.",
-        "limitations": "Lock ownership is local to the trusted VM. Write and fsync failure injection is component evidence. Full host rollback and unsafe administration outside the managed plan are excluded.",
+        "limitations": "The local lock coordinates processes using the same approved root-owned lock path on the trusted VM. Persistence fault injection is component evidence. Complete host rollback is excluded.",
         "proposedDisposition": "supported",
         "blockingFinding": null,
         "combinedValidationGroups": [
@@ -1213,7 +1279,8 @@
         "compatibility",
         "reviewCapability",
         "reviewPQ3",
-        "reviewFollowupB1"
+        "reviewFollowupB1",
+        "compatibilityB1OldExecutables"
       ],
       "level": "native process and component",
       "observation": "B.1 uses the real capability and independently built older peers and orderers.",
@@ -1684,7 +1751,7 @@
         "f02MergedVM"
       ],
       "level": "native process",
-      "observation": "Historical native B.3 rejected unlisted or revoked clients and classical-only exchange. F02 requires remote TLS rejection of the retired identity during rotation.",
+      "observation": "The combined B.3 native check received remote TLS refusal with no HTTP response for missing client authentication and a classical client leaf on all three orderers. B.3 and F02 separately attribute remote TLS refusal to unlisted or revoked identities, and B.3 also refuses classical-only exchange.",
       "identity": "Role, endpoint and public leaf SHA-256 recorded in the referenced job log; no identity inferred from test selection.",
       "transport": "TLS 1.3 / X25519MLKEM768 / authenticated ML-DSA-65 / no resumption where observed",
       "recovery": null,
@@ -1693,13 +1760,13 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Resolve B4-F09 and obtain final independent disposition.",
+      "pending": "Final independent disposition of the row is pending.",
       "assessment": {
         "boundary": "The pinned HTTPS administration endpoint on real managed orderers.",
-        "observation": "B.3 and F02 attribute refusal to a remote TLS alert for unlisted or revoked identities. Earlier B.3 also refused classical-only exchange. The combined fixture adds explicit missing-certificate and classical-leaf requests.",
-        "limitations": "F02 local corrupt-client and orderer-unavailable failures do not count as remote identity refusal. The added assertions must pass on the integrated head.",
-        "proposedDisposition": "partially evidenced",
-        "blockingFinding": "B4-F09",
+        "observation": "The combined B.3 native check received remote TLS refusal with no HTTP response for missing client authentication and a classical client leaf on all three orderers. B.3 and F02 separately attribute remote TLS refusal to unlisted or revoked identities, and B.3 also refuses classical-only exchange.",
+        "limitations": "The endpoints and client identities are the ones in the signed deployment fixtures. F02 local certificate corruption and orderer unavailability are separate failure observations.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
         "combinedValidationGroups": [
           "b3",
           "f02"
@@ -1848,7 +1915,8 @@
         "compatibility",
         "reviewPQ3",
         "reviewServices",
-        "reviewFollowupAdmin"
+        "reviewFollowupAdmin",
+        "compatibilityB1OldExecutables"
       ],
       "level": "native process and component",
       "observation": "Go 1.25.2 shim rejects strict startup; older Fabric binaries reject the actual capability.",
@@ -1968,7 +2036,8 @@
         "reviewLifecycle",
         "reviewFollowupB2",
         "reviewFollowupD",
-        "f02MergedVM"
+        "f02MergedVM",
+        "combinedFirstB2Failure"
       ],
       "level": "native process and component",
       "observation": "Existing lead rotation and Raft replay plus B.3 rolling restart evidence.",
@@ -2104,7 +2173,7 @@
       "assessment": {
         "boundary": "One-member-at-a-time orderer admin credential rotation on three systemd orderers on one trusted VM.",
         "observation": "B.3 retired live old connections and observed quorum blocks 9–14. F02 completed separate healthy and failed rolls; a new process refused BLOCKED, then approved recovery verified block 4 before explicit resume continued members 2 and 3.",
-        "limitations": "The local certificate error and real service outage are separate. N07 persistence fault injection is component-level. The lock covers the configured single VM.",
+        "limitations": "The local client-material error and real service outage are separate. F02-N07 persistence fault injection is component-level. The lock coordinates processes using the same approved lock path on this single VM.",
         "proposedDisposition": "supported",
         "blockingFinding": null,
         "combinedValidationGroups": [
@@ -2195,6 +2264,10 @@
         {
           "name": "TestPQ40DRaftProcessRecovery",
           "command": "See the native Raft restart step in .github/workflows/verify-build.yml."
+        },
+        {
+          "name": "TestPQ40B2ManagedLeaderCertificateRotation",
+          "command": "See the native lifecycle cases in .github/workflows/verify-build.yml."
         }
       ],
       "evidence": [
@@ -2203,7 +2276,8 @@
         "reviewLifecycle",
         "reviewFollowupB2",
         "reviewFollowupD",
-        "f02MergedVM"
+        "f02MergedVM",
+        "combinedFirstB2Failure"
       ],
       "level": "native process and component",
       "observation": "B.2 explicitly tests stale epoch, unapplied log and pending membership; native fixtures check exact committed updates.",
@@ -2218,8 +2292,8 @@
       "pending": "Resolve B4-F08 and obtain final independent disposition.",
       "assessment": {
         "boundary": "Stale Raft transport-epoch observations, canceled proposals and readiness during authenticated recovery.",
-        "observation": "Controlled replay tests reject stale reads, in-flight or unapplied entries and pending membership. B.2 checks exact committed updates and recovered native Step, D checks process replay, and F02 confirms fresh exact blocks before admin continuation.",
-        "limitations": "F02 does not drive a stale protected Raft observation. The controlled stale-read and cancellation predicates lack attributable native coverage in the same recovered process interleaving.",
+        "observation": "Native B.2 fenced stale former-leader forwarding before resubmission, exact surviving-quorum commitment and authenticated restart. Controlled replay tests reject stale reads, in-flight or unapplied entries and pending membership. D checks process replay and F02 confirms fresh exact blocks before admin continuation.",
+        "limitations": "The exact stale quorum read and canceled-proposal predicates are forced in component tests. Native forwarding rejection proves a stale generation boundary, and F02 proves fresh admin recovery, leaving stale protected Raft progress at the original replay interleaving without native attribution.",
         "proposedDisposition": "partially evidenced",
         "blockingFinding": "B4-F08",
         "combinedValidationGroups": [

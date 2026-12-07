@@ -616,7 +616,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 	require.NoError(t, nodes[2].log.Close())
 	start(nodes[2])
 	waitActive(nodes[2])
-	broadcast(updateAfterRestart.GetLastUpdate())
+	broadcastCommitted(updateAfterRestart, 2)
 	checkBlock(2, 2)
 	waitManagedHandshake(nodes[2])
 	t.Log("all three orderers delivered configuration block 2 after the third restarted")

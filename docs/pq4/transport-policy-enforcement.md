@@ -18,6 +18,10 @@ bounded native and component observations, including the merged F02
 supervisor. See the integrated review for open assurance gaps. PQ4.1 remains
 unauthorized. [Current B.4 assessment](#pq40b4-integrated-review)
 
+The original D-era evaluation left shared-listener and strict service
+endpoint enforcement unproved. The historical gate and candidate sections
+retain that assessment and its evidence boundaries.
+
 ### Legacy protected channels and the trusted startup boundary
 
 Ordinary baseline channels use existing Fabric compatibility and need no

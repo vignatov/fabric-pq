@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Capability and downgrade enforcement | INCOMPLETE | B.1 verifies actual capability and unsupported-binary refusal. Final independent disposition is pending. |
 | Peer/orderer strict transport | INCOMPLETE | Native B.4 matched the signed transaction at both peers and three orderers. The mixed listener's complete negative-case attribution remains open under B4-F06. |
-| CCAAS and administration | INCOMPLETE | Pass 3 accepted the deployed CCAAS package/endpoint evidence. PR #23 supplies the bounded F02 supervisor evidence. The added native admin identity controls require combined-head evidence. |
+| CCAAS and administration | INCOMPLETE | Pass 3 accepted the deployed CCAAS package/endpoint evidence. PR #23 supplies the bounded F02 supervisor evidence. The added native admin identity refusal checks passed on the combined source. Final independent disposition is pending. |
 | Revocation and generation retirement | INCOMPLETE | Pass 3 accepted the combined source, component and native evidence for peer publication scheduling and refusal of held CCAAS application work within the bounded claim. Final matrix disposition is pending. |
 | Authenticated recovery and Raft safety | INCOMPLETE | Native B.4 recovered the exact configuration and prior asset. The protected ledger comparison after conflicting-state admission and native attribution of the stale-progress interleaving remain open under B4-F07 and F08. |
 | Baseline compatibility | INCOMPLETE | PQ3 and private-data passed on the review revision. The frozen-merge private-data timeout remains in the historical record. Independent disposition is pending. |
@@ -19,6 +19,8 @@ PR #22 merged current `main` at `2db85ee23f1defb9af2709725038fec53ff30bec`, tree
 The independently downloaded PR #23 VM archive `16020176857` matched its published SHA-256. Its checkout was `621d1c0ae84a539d5e600ead9d88be98e6bfe87b`, a synthetic merge of the frozen B.3 main and PR #23 final head `a21ca541d8a365a5abaccafd151b480a8dc5e829`. The two revisions and the final PR #23 merge share the exact F02 tree. The Ubuntu 24.04 job used Go 1.27.4 and recorded all five binary hashes. The VM process test passed. [Native VM job](https://github.com/vignatov/fabric-pq/actions/runs/47724767273/job/146320340342) · [Native artifact](https://github.com/vignatov/fabric-pq/actions/runs/47724767273/artifacts/16020176857) · [Verify Build](https://github.com/vignatov/fabric-pq/actions/runs/47724767273) · [PQ3](https://github.com/vignatov/fabric-pq/actions/runs/47724767289)
 
 F02's technical review supports the bounded single-VM supervisor merge. I09 and B4-R04 use the native supervisor and B.3 evidence together. F02 contributes strict admin and staged-startup observations to B4-N07 and B4-N09, and fresh quorum and block commitment to I07, B4-R02 and B4-R06. The supervisor does not rotate Raft membership. The B.2 member-leaf restart and D replay cases retain their own evidence and scope. [F02 technical review](https://github.com/vignatov/fabric-pq/pull/23#issuecomment-7470438622) · [Findings and VM case boundaries](pq4.0b4-findings.md#f02-deployment-evidence)
+
+Two earlier F02 VM jobs failed when the fixture expected an error from the negative rollout step and the process exited successfully. The final F02 evidence uses the later explicit readiness cases. A prior superseded push run on the Pass 2 revision was canceled. The PR run on that revision and both final runs passed. [First failed VM job](https://github.com/vignatov/fabric-pq/actions/runs/47629642632/job/146018970411) · [Second failed VM job](https://github.com/vignatov/fabric-pq/actions/runs/47634488869/job/146034337005) · [Canceled push](https://github.com/vignatov/fabric-pq/actions/runs/47711069829) · [Passing Pass 2 PR run](https://github.com/vignatov/fabric-pq/actions/runs/47711077352) · [Final push run](https://github.com/vignatov/fabric-pq/actions/runs/47724762814)
 
 ## Frozen B.3 history
 
@@ -64,7 +66,9 @@ At Pass 3, the actual rollout supervisor and its durable failed-readiness decisi
 
 ## Proposed dispositions
 
-The [matrix](pq4.0b4-evidence-matrix.json) gives a proposed disposition, evidence boundary and limitations for each of the 31 rows. Before combined validation, 27 are supported and four are partially evidenced (B4-N03, N04, N07 and R06). Historical technical review comments are linked separately from final independent approval. The [findings register](pq4.0b4-findings.md) lists the exact blockers. PR #22 remains draft.
+The [matrix](pq4.0b4-evidence-matrix.json) gives a proposed disposition, evidence boundary and limitations for each of the 31 rows. Twenty-eight are supported and three are partially evidenced (B4-N03, N04 and R06). Historical technical review comments are linked separately from final independent approval. PR #22 remains draft. [Findings register](pq4.0b4-findings.md)
+
+The first combined push at `2f883174828ad03f4fd0e76c979c5bfbbfc86a2d` failed the B.2 `TestPQ40B2ManagedLeaderCertificateRotation` setup. After all three orderers delivered block 1, a leader change coincided with an acknowledged Broadcast for block 2, and the first Deliver check timed out. The fixture now uses the existing exact-configuration commit helper for block 2 before checking all orderers. The failure occurred before the targeted leaf-rotation assertions. [Failed B.2 job](https://github.com/vignatov/fabric-pq/actions/runs/47741493860/job/146373479904)
 
 ## Reconciliation of the historical gate
 
