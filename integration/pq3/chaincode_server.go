@@ -10,9 +10,12 @@ import (
 	"errors"
 	"log"
 	"os"
+	"path/filepath"
+	"time"
 
 	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
 	"github.com/hyperledger/fabric-chaincode-go/v2/shim"
+	pb "github.com/hyperledger/fabric-protos-go-apiv2/peer"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/servicecred"
 )
 
@@ -43,6 +46,9 @@ func main() {
 		if !strict || provisioned == "" {
 			log.Fatal("managed CCAAS requires strict TLS and a private service credential directory")
 		}
+		if dir := os.Getenv("PQ40B4_TEST_INVOCATION_DIR"); dir != "" {
+			server.CC = heldAssetInvocation{dir: dir}
+		}
 		if err := startStrictCCAAS(server, provisioned); err != nil {
 			log.Fatalf("start strict CCAAS: %v", err)
 		}
@@ -50,6 +56,47 @@ func main() {
 	}
 	if err := server.Start(); err != nil {
 		log.Fatalf("start chaincode server: %v", err)
+	}
+}
+
+// heldAssetInvocation lets the B.4 process test observe a real invocation
+// after simulation and before the shim can send its completion.
+type heldAssetInvocation struct {
+	assetChaincode
+	dir string
+}
+
+func (c heldAssetInvocation) Invoke(stub shim.ChaincodeStubInterface) *pb.Response {
+	function, args := stub.GetFunctionAndParameters()
+	result := c.assetChaincode.Invoke(stub)
+	if result.GetStatus() != shim.OK || function != "InitAsset" || len(args) == 0 || args[0] != "b4-retired-invocation" {
+		return result
+	}
+	txID := []byte(stub.GetTxID())
+	if err := os.WriteFile(filepath.Join(c.dir, "entered"), txID, 0o600); err != nil {
+		return shim.Error(err.Error())
+	}
+	timeout := time.NewTimer(30 * time.Second)
+	defer timeout.Stop()
+	ticker := time.NewTicker(20 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-timeout.C:
+			return shim.Error("B.4 test never released the invocation")
+		case <-ticker.C:
+			release, err := os.ReadFile(filepath.Join(c.dir, "release"))
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err != nil || string(release) != string(txID) {
+				return shim.Error("invalid B.4 invocation release")
+			}
+			if err := os.WriteFile(filepath.Join(c.dir, "returning"), txID, 0o600); err != nil {
+				return shim.Error(err.Error())
+			}
+			return result
+		}
 	}
 }
 

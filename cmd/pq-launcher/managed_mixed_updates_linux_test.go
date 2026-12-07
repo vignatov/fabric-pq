@@ -22,6 +22,7 @@ import (
 	cb "github.com/hyperledger/fabric-protos-go-apiv2/common"
 	ab "github.com/hyperledger/fabric-protos-go-apiv2/orderer"
 	pb "github.com/hyperledger/fabric-protos-go-apiv2/peer"
+	"github.com/hyperledger/fabric/common/crypto/tlsgen"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation/testfixture"
 	"github.com/hyperledger/fabric/orderer/common/types"
 	"github.com/hyperledger/fabric/protoutil"
@@ -29,6 +30,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	grpcpeer "google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
@@ -178,6 +180,27 @@ func readManagedConfigBlock(ctx context.Context, client ab.AtomicBroadcastClient
 	return response.GetBlock()
 }
 
+func verifyManagedBlockNotFound(t *testing.T, endpoint string, config *tls.Config, fixture testfixture.Fixture, number uint64) {
+	t.Helper()
+	conn, err := grpc.NewClient(endpoint, grpc.WithTransportCredentials(credentials.NewTLS(config.Clone())))
+	require.NoError(t, err)
+	defer conn.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	stream, err := ab.NewAtomicBroadcastClient(conn).Deliver(ctx)
+	require.NoError(t, err)
+	seek := managedConfigBlockSeek(t, fixture, config, testfixture.ChannelID, number)
+	require.NoError(t, stream.Send(seek))
+	reply, err := stream.Recv()
+	require.NoError(t, err)
+	require.Equal(t, cb.Status_NOT_FOUND, reply.GetStatus())
+	require.Nil(t, reply.GetBlock())
+	remote, ok := grpcpeer.FromContext(stream.Context())
+	require.True(t, ok)
+	verifyManagedRPCTransport(t, "B4-R06 pre-resubmission Deliver", remote, nil)
+	t.Logf("B4-R06 endpoint=%s refused block %d as NOT_FOUND before fresh proposal", endpoint, number)
+}
+
 func holdManagedPeerDeliver(t *testing.T, peer *managedOrgPeer, fixture testfixture.Fixture, channels ...string) func() {
 	t.Helper()
 	config := peer.clientTLS.Clone()
@@ -286,12 +309,16 @@ func verifyMixedPublicationOrder(t *testing.T, peer *managedOrgPeer, offset int)
 }
 
 func exerciseManagedMixedTransportUpdates(t *testing.T, fixture testfixture.Fixture, peers []*managedOrgPeer,
-	baseline *cb.Block, expected [2]*cb.Config, oldTrust, newTrust [2]*tls.Config, submit func(),
+	baseline *cb.Block, ca tlsgen.CA, expected [2]*cb.Config, oldTrust, newTrust [2]*tls.Config, submit func(),
 ) {
 	t.Helper()
 	for _, peer := range peers {
 		verifyManagedMixedPeer(t, peer, baseline)
+		peer.waitForConfig(t, testfixture.ChannelID, expected[0].GetSequence()-1)
+		verifyManagedPeerTLSNegatives(t, peer.address, peer.clientTLS, ca)
+		t.Logf("B4-N03 shared listener %s endpoint=%s refused TLS 1.2, X25519 only and missing client certificate", peer.mspID, peer.address)
 	}
+	verifyManagedMixedACL(t, peers[0], peers[1].admin, baseline)
 	waitManagedBilateralGossip(t, peers, 3)
 	for _, config := range oldTrust {
 		verifyGossipClientTrust(t, peers, config, nil)

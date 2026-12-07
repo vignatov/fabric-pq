@@ -1,9 +1,10 @@
 # PQ4.0 transport inventory
 
+**Current bounded cross-milestone gate: INCOMPLETE.** The integrated B.4 assessment adds the deployed CCAAS binding and trusted single-VM F02 rollout evidence to the milestones recorded below. Final independent review and the remaining assurance gaps are pending. [Current B.4 assessment](#pq40b4-integrated-assessment)
+
 ## PQ4.0B.2 current audit
 
-
-The table below records where the native paths construct their transport and
+This audit records the B.2 milestone. The table below records where the native paths construct their transport and
 what the Linux runs observed. The [N22 acceptance evidence](pq4.0b2-acceptance.md#n22-native-transport-attribution)
 records the test cases and evidence boundaries.
 
@@ -107,3 +108,8 @@ client TLS certificates. Transport and enrollment credentials are distinct.
 ## PQ4.0B.3 coverage
 
 The [B.3 endpoint inventory](pq4.0b3-architecture.md#endpoint-audit) reconciles the CCAAS reader and runtime, independent shim server, orderer participation and native client, operations, native registration, and local diagnostics. [B.3 acceptance](pq4.0b3-acceptance.md) identifies current evidence levels.
+
+
+## PQ4.0B.4 integrated assessment
+
+The integrated endpoint inventory combines B.2 native attribution, B.3 native CCAAS and administration, and B.4 transaction and fail-closed publication evidence. The merged F02 supervisor adds mandatory signed admin credential selection, strict `osnadmin`, remote refusal of retired identities and exact quorum block verification on a single trusted VM. The mixed-listener follow-up verifies TLS 1.2, X25519-only exchange, missing client authentication, and channel ACL refusal on the shared native peer listener. Protected SmartBFT activation and arbitrary external clients remain outside the bounded claim. [B.4 matrix](pq4.0b4-evidence-matrix.json) · [B.4 acceptance report](pq4.0b4-acceptance.md)

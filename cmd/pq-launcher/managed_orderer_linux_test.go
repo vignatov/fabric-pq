@@ -43,6 +43,7 @@ import (
 	"github.com/hyperledger/fabric/common/ledger/blockledger/fileledger"
 	"github.com/hyperledger/fabric/core/config/configtest"
 	coreledger "github.com/hyperledger/fabric/core/ledger"
+	"github.com/hyperledger/fabric/core/ledger/kvledger"
 	"github.com/hyperledger/fabric/core/scc/cscc"
 	"github.com/hyperledger/fabric/core/scc/qscc"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
@@ -344,10 +345,14 @@ func testManagedOrdererRestart(t *testing.T, transportCapability bool) {
 	require.Error(t, err)
 	require.Contains(t, string(output), "checkpoint")
 	if transportCapability {
+		before := managedProtectedBlockFiles(t, ledger)
 		conflict, conflictState := contradictoryManagedPolicy(t, ledger, binary, []string{"start"}, fixture, genesis, latestConfig)
 		environment = append(environment, conflict...)
 		verifyManagedOrdererPolicyConflict(t, command(), client, url, "127.0.0.1:"+mainPort, baseline,
 			fixture, latestConfig, conflictState, ordererServer.Certificate[0])
+		after := managedProtectedBlockFiles(t, ledger)
+		require.Equal(t, before, after)
+		t.Logf("B4-N04 orderer protected block files unchanged before=%v after=%v with baseline Deliver available", before, after)
 	}
 }
 
@@ -677,6 +682,7 @@ func testManagedPeerRestart(t *testing.T, transportCapability bool) {
 	requireManagedStartupRejected(t, command(), "CORE_PEER_PROFILE_ENABLED=true", "forbids the profiling listener")
 	attempts := 3
 	var conflictState string
+	var beforeConflict []string
 	if transportCapability {
 		attempts++
 	}
@@ -838,8 +844,13 @@ func testManagedPeerRestart(t *testing.T, transportCapability bool) {
 			require.ErrorContains(t, err, "load operator approval")
 		case 2:
 			if transportCapability {
+				beforeConflict = managedProtectedBlockFiles(t, kvledger.BlockStorePath(ledgerRoot))
 				evidence, conflictState = contradictoryManagedPolicy(t, ledgerRoot, binary, []string{"node", "start"}, fixture, genesis, base)
 			}
+		case 3:
+			after := managedProtectedBlockFiles(t, kvledger.BlockStorePath(ledgerRoot))
+			require.Equal(t, beforeConflict, after)
+			t.Logf("B4-N04 peer protected block files unchanged before=%v after=%v", beforeConflict, after)
 		}
 	}
 }

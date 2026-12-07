@@ -14,6 +14,7 @@ import (
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation/testfixture"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 )
 
 func workerBundle(t *testing.T) *channelconfig.Bundle {
@@ -180,6 +181,72 @@ func TestPeerTransportWorkerSerializesMixedHandoffs(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatalf("%s publication did not finish", expected)
 		}
+	}
+}
+
+func TestPQ40B4PeerTransportWorkerQueuesCommittedHandoff(t *testing.T) {
+	store := &activation.Store{}
+	localEntered, allowLocal, networkEntered := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	allowPublication := sync.OnceFunc(func() { close(allowLocal) })
+	t.Cleanup(allowPublication)
+	worker, err := newPeerTransportWorker(func() (*activation.TransportAdmissionBarrier, error) {
+		return store.BeginTransportAdmission(), nil
+	}, func(job peerTransportJob) error {
+		defer job.barrier.Release()
+		if job.localTLS {
+			return job.baselineAfter()
+		}
+		close(networkEntered)
+		return nil
+	}, func(channel string, err error) { t.Errorf("%s: %v", channel, err) })
+	require.NoError(t, err)
+	peer := &Peer{transportWorker: worker}
+	localResult := make(chan error, 1)
+	go func() {
+		localResult <- peer.PublishLocalTransport(func() error {
+			close(localEntered)
+			<-allowLocal
+			return nil
+		})
+	}()
+	select {
+	case <-localEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("local credential callback never acquired publication")
+	}
+
+	candidate := workerBundle(t)
+	handoff, err := worker.start(testfixture.ChannelID, candidate, nil, false)
+	require.NoError(t, err)
+	worker.mu.Lock()
+	beforeHandoff := len(worker.queue)
+	worker.mu.Unlock()
+	require.Zero(t, beforeHandoff, "a reservation alone must not publish a config")
+	require.NoError(t, handoff())
+	worker.mu.Lock()
+	queued := append([]peerTransportJob(nil), worker.queue...)
+	worker.mu.Unlock()
+	require.Len(t, queued, 1)
+	require.False(t, queued[0].localTLS)
+	require.Equal(t, testfixture.ChannelID, queued[0].channel)
+	require.True(t, proto.Equal(candidate.ConfigtxValidator().ConfigProto(), queued[0].expected))
+	select {
+	case <-networkEntered:
+		t.Fatal("channel publication overlapped the held local publication")
+	default:
+	}
+
+	allowPublication()
+	select {
+	case err := <-localResult:
+		require.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("local credential publication did not return")
+	}
+	select {
+	case <-networkEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("queued channel publication did not run after local publication")
 	}
 }
 

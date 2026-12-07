@@ -334,10 +334,12 @@ var _ = Describe("Chain", func() {
 			It("starts proactive campaign", func() {
 				// Keep the campaign ticker running while Raft applies its initial membership.
 				// Only the proactive campaign can elect a leader within this test's timeout.
-				Eventually(func() <-chan raft.SoftState {
+				// Read the leader gauge because the observer can drop updates under load.
+				Eventually(func() float64 {
 					clock.Increment(2 * HEARTBEAT_TICK * interval)
-					return observeC
-				}, LongEventualTimeout, 10*time.Millisecond).Should(Receive(StateEqual(1, raft.StateLeader)))
+					gauge := fakeFields.fakeIsLeader
+					return gauge.SetArgsForCall(gauge.SetCallCount() - 1)
+				}, LongEventualTimeout, 10*time.Millisecond).Should(Equal(float64(1)))
 			})
 		})
 
