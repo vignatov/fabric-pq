@@ -1119,6 +1119,155 @@
         "run": 47744716816,
         "attempt": 1
       }
+    },
+    "assuranceFirstAttempt": {
+      "revision": "83119dc38334082e757e34bf8e858a832c0df5bf",
+      "tree": "b05e08fbde6ee5b23b100403789f80df8445dc65",
+      "result": "FAIL",
+      "observations": [
+        "Basic Checks reported gofumpt formatting in the fixture.",
+        "B.2 verified shared-listener TLS refusal but the chainless foreign-signer request failed in the node's local MSP before reaching the channel ACL.",
+        "The B.1 byte comparison and the B.2 retired-proposal case passed as individual tests on both events."
+      ],
+      "runs": [
+        {
+          "run": 47790032129,
+          "attempt": 1,
+          "baseChecksJob": 146529698154,
+          "b1Job": 146529697835,
+          "b2Job": 146529698045
+        },
+        {
+          "run": 47790042491,
+          "attempt": 1,
+          "baseChecksJob": 146529729573,
+          "b1Job": 146529729431,
+          "b2Job": 146529729716
+        }
+      ],
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47790032129"
+    },
+    "assuranceN03": {
+      "revision": "ee5f94edb4fae188ad6dea6df6d6203f8d3a17f7",
+      "tree": "5eda1342074a498ea55417a941bdfd8f2920398b",
+      "result": "PASS",
+      "level": "native process",
+      "test": "TestPQ40B2ManagedConcurrentMixedTransportUpdates",
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47791752134/job/146535441175",
+      "runs": [
+        {
+          "run": 47791752134,
+          "workflow": 150843914,
+          "event": "push",
+          "attempt": 1,
+          "job": 146535441175,
+          "checkoutRevision": "ee5f94edb4fae188ad6dea6df6d6203f8d3a17f7",
+          "url": "https://github.com/vignatov/fabric-pq/actions/runs/47791752134/job/146535441175",
+          "observations": [
+            "2026-12-07T09:41:37.0644936Z     managed_three_orderers_linux_test.go:108: B4-N03 shared listener SampleOrg endpoint=127.0.0.1:37695 refused TLS 1.2, X25519 only and missing client certificate",
+            "2026-12-07T09:41:37.1589299Z     managed_three_orderers_linux_test.go:108: B4-N03 shared listener SecondOrg endpoint=127.0.0.1:39225 refused TLS 1.2, X25519 only and missing client certificate",
+            "2026-12-07T09:41:37.1627959Z     managed_three_orderers_linux_test.go:108: B4-N03 shared-listener config block query endpoint=127.0.0.1:37695 leaf=29c66a3ce6c6db3420af9d9d3de3ab2169c380acb188b543d71d55da5dafbb20 verified=ML-DSA-65 version=0x304 group=X25519MLKEM768 resumed=false",
+            "2026-12-07T09:41:37.1646214Z     managed_three_orderers_linux_test.go:108: B4-N03 shared-listener config block query endpoint=127.0.0.1:37695 leaf=29c66a3ce6c6db3420af9d9d3de3ab2169c380acb188b543d71d55da5dafbb20 verified=ML-DSA-65 version=0x304 group=X25519MLKEM768 resumed=false",
+            "2026-12-07T09:41:37.1648007Z     managed_three_orderers_linux_test.go:108: B4-N03 endpoint=127.0.0.1:37695 authorized config block query succeeded and the same query from the SecondOrg signer was refused by the channel ACL"
+          ]
+        },
+        {
+          "run": 47791761864,
+          "workflow": 150843914,
+          "event": "pull_request",
+          "attempt": 1,
+          "job": 146535474859,
+          "checkoutRevision": "1259876a0114731c609a33ad01ffe5b3afcd2fa3",
+          "url": "https://github.com/vignatov/fabric-pq/actions/runs/47791761864/job/146535474859",
+          "observations": [
+            "2026-12-07T09:44:08.5984662Z     managed_three_orderers_linux_test.go:108: B4-N03 shared listener SampleOrg endpoint=127.0.0.1:46331 refused TLS 1.2, X25519 only and missing client certificate",
+            "2026-12-07T09:44:08.6930821Z     managed_three_orderers_linux_test.go:108: B4-N03 shared listener SecondOrg endpoint=127.0.0.1:37689 refused TLS 1.2, X25519 only and missing client certificate",
+            "2026-12-07T09:44:08.6969817Z     managed_three_orderers_linux_test.go:108: B4-N03 shared-listener config block query endpoint=127.0.0.1:46331 leaf=215fcf513b8a9887087ab3ce7d58c0ddf3ffb7823b7f88a08856422b70e32dab verified=ML-DSA-65 version=0x304 group=X25519MLKEM768 resumed=false",
+            "2026-12-07T09:44:08.6988111Z     managed_three_orderers_linux_test.go:108: B4-N03 shared-listener config block query endpoint=127.0.0.1:46331 leaf=215fcf513b8a9887087ab3ce7d58c0ddf3ffb7823b7f88a08856422b70e32dab verified=ML-DSA-65 version=0x304 group=X25519MLKEM768 resumed=false",
+            "2026-12-07T09:44:08.6989884Z     managed_three_orderers_linux_test.go:108: B4-N03 endpoint=127.0.0.1:46331 authorized config block query succeeded and the same query from the SecondOrg signer was refused by the channel ACL"
+          ]
+        }
+      ]
+    },
+    "assuranceN04": {
+      "revision": "ee5f94edb4fae188ad6dea6df6d6203f8d3a17f7",
+      "tree": "5eda1342074a498ea55417a941bdfd8f2920398b",
+      "result": "PASS",
+      "level": "native process",
+      "test": "TestPQ40B1ManagedOrdererRestart and TestPQ40B1ManagedPeerRestart",
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47791752134/job/146535440858",
+      "runs": [
+        {
+          "run": 47791752134,
+          "workflow": 150843914,
+          "event": "push",
+          "attempt": 1,
+          "job": 146535440858,
+          "checkoutRevision": "ee5f94edb4fae188ad6dea6df6d6203f8d3a17f7",
+          "url": "https://github.com/vignatov/fabric-pq/actions/runs/47791752134/job/146535440858",
+          "observations": [
+            "2026-12-07T09:37:49.4670048Z     managed_orderer_linux_test.go:355: B4-N04 orderer protected block files unchanged before=[blockfile_000000=dc07c0a7956319a31a8e5748e1eaaedb96dbf2a15540eed504112fc1cf64fa38] after=[blockfile_000000=dc07c0a7956319a31a8e5748e1eaaedb96dbf2a15540eed504112fc1cf64fa38] with baseline Deliver available",
+            "2026-12-07T09:37:51.9316343Z     managed_orderer_linux_test.go:853: B4-N04 peer protected block files unchanged before=[blockfile_000000=6d1be20c4e5c8a8b9face2d50bb2b5450594b6bb55fba9cbfe71152225f44713] after=[blockfile_000000=6d1be20c4e5c8a8b9face2d50bb2b5450594b6bb55fba9cbfe71152225f44713]"
+          ]
+        },
+        {
+          "run": 47791761864,
+          "workflow": 150843914,
+          "event": "pull_request",
+          "attempt": 1,
+          "job": 146535474585,
+          "checkoutRevision": "1259876a0114731c609a33ad01ffe5b3afcd2fa3",
+          "url": "https://github.com/vignatov/fabric-pq/actions/runs/47791761864/job/146535474585",
+          "observations": [
+            "2026-12-07T09:40:04.9190605Z     managed_orderer_linux_test.go:355: B4-N04 orderer protected block files unchanged before=[blockfile_000000=d3b7b32f6be06888773eb40205e3f1dcacb5d58ee0187b47485515c96a66742c] after=[blockfile_000000=d3b7b32f6be06888773eb40205e3f1dcacb5d58ee0187b47485515c96a66742c] with baseline Deliver available",
+            "2026-12-07T09:40:07.9682599Z     managed_orderer_linux_test.go:853: B4-N04 peer protected block files unchanged before=[blockfile_000000=8bd117e0c48c6c7098e61a7b4ad712e31d92b835bb1389b4a6a36b22d11a7b18] after=[blockfile_000000=8bd117e0c48c6c7098e61a7b4ad712e31d92b835bb1389b4a6a36b22d11a7b18]"
+          ]
+        }
+      ]
+    },
+    "assuranceR06": {
+      "revision": "ee5f94edb4fae188ad6dea6df6d6203f8d3a17f7",
+      "tree": "5eda1342074a498ea55417a941bdfd8f2920398b",
+      "result": "PASS",
+      "level": "native process",
+      "test": "TestPQ40B2ManagedLeaderCertificateRotation",
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47791752134/job/146535441175",
+      "runs": [
+        {
+          "run": 47791752134,
+          "workflow": 150843914,
+          "event": "push",
+          "attempt": 1,
+          "job": 146535441175,
+          "checkoutRevision": "ee5f94edb4fae188ad6dea6df6d6203f8d3a17f7",
+          "url": "https://github.com/vignatov/fabric-pq/actions/runs/47791752134/job/146535441175",
+          "observations": [
+            "2026-12-07T09:39:49.0451881Z     managed_three_orderers_linux_test.go:84: B4-R06 old leader forwarding was refused as protected admission closed or stale",
+            "2026-12-07T09:39:49.0733448Z     managed_three_orderers_linux_test.go:84: B4-R06 pre-resubmission Deliver endpoint=127.0.0.1:33355 leaf=12cd0aba738740974ef5956c8a292dffb6708223366129187485caca2b97789d verified=ML-DSA-65 version=0x304 group=X25519MLKEM768 resumed=false",
+            "2026-12-07T09:39:49.0734956Z     managed_three_orderers_linux_test.go:84: B4-R06 endpoint=127.0.0.1:33355 refused block 3 as NOT_FOUND before fresh proposal",
+            "2026-12-07T09:39:49.0980122Z     managed_three_orderers_linux_test.go:84: B4-R06 pre-resubmission Deliver endpoint=127.0.0.1:42457 leaf=3a1db931b30f5007cae100a4513e44f3be223aa04493592260f9e47f373dac71 verified=ML-DSA-65 version=0x304 group=X25519MLKEM768 resumed=false",
+            "2026-12-07T09:39:49.0981153Z     managed_three_orderers_linux_test.go:84: B4-R06 endpoint=127.0.0.1:42457 refused block 3 as NOT_FOUND before fresh proposal",
+            "2026-12-07T09:39:51.9245852Z     managed_three_orderers_linux_test.go:84: B4-R06 former-leader forwarding refused, surviving quorum retained block 2, fresh proposal committed block 3 hash=c944af46ecde6ddd10a087cb5b8b303f55086478b0b61bce65b8f31252b728df, former leader fetched it over strict Deliver, all members served exact block 4"
+          ]
+        },
+        {
+          "run": 47791761864,
+          "workflow": 150843914,
+          "event": "pull_request",
+          "attempt": 1,
+          "job": 146535474859,
+          "checkoutRevision": "1259876a0114731c609a33ad01ffe5b3afcd2fa3",
+          "url": "https://github.com/vignatov/fabric-pq/actions/runs/47791761864/job/146535474859",
+          "observations": [
+            "2026-12-07T09:41:55.5981821Z     managed_three_orderers_linux_test.go:84: B4-R06 old leader forwarding was refused as protected admission closed or stale",
+            "2026-12-07T09:41:55.6274977Z     managed_three_orderers_linux_test.go:84: B4-R06 pre-resubmission Deliver endpoint=127.0.0.1:41607 leaf=866c4f15ac9ae46d83fdac9b1f2a0cc8384bb00e086777cdae8872fa69b6a399 verified=ML-DSA-65 version=0x304 group=X25519MLKEM768 resumed=false",
+            "2026-12-07T09:41:55.6276958Z     managed_three_orderers_linux_test.go:84: B4-R06 endpoint=127.0.0.1:41607 refused block 3 as NOT_FOUND before fresh proposal",
+            "2026-12-07T09:41:55.6522313Z     managed_three_orderers_linux_test.go:84: B4-R06 pre-resubmission Deliver endpoint=127.0.0.1:42473 leaf=7bf190955f3659e07e09336f41b5c8d11ee54f9c188db39691be4c705d32f6f0 verified=ML-DSA-65 version=0x304 group=X25519MLKEM768 resumed=false",
+            "2026-12-07T09:41:55.6523899Z     managed_three_orderers_linux_test.go:84: B4-R06 endpoint=127.0.0.1:42473 refused block 3 as NOT_FOUND before fresh proposal",
+            "2026-12-07T09:41:58.7921327Z     managed_three_orderers_linux_test.go:84: B4-R06 former-leader forwarding refused, surviving quorum retained block 2, fresh proposal committed block 3 hash=4d3c748c7952d76acda072ecb309dbc11095fc6d0ecc1dfc7982d55475bfbbef, former leader fetched it over strict Deliver, all members served exact block 4"
+          ]
+        }
+      ]
     }
   },
   "rows": [
@@ -2179,8 +2328,12 @@
         "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",
         "paths": [
           "internal/pkg/comm/server.go",
-          "third_party/fabric-chaincode-go/pkg/pqtls/tls.go"
-        ]
+          "third_party/fabric-chaincode-go/pkg/pqtls/tls.go",
+          "cmd/pq-launcher/managed_mixed_updates_linux_test.go",
+          "cmd/pq-launcher/managed_two_orgs_linux_test.go",
+          "core/scc/cscc/configure.go"
+        ],
+        "followupRevision": "ee5f94edb4fae188ad6dea6df6d6203f8d3a17f7"
       },
       "test": [
         {
@@ -2194,6 +2347,10 @@
         {
           "name": "TestPQ40B1OrdererRejectsFabricAuthorizedCapabilityChanges",
           "command": "go test -mod=vendor -race -count=1 -v -run '^TestPQ40B1OrdererRejectsFabricAuthorizedCapabilityChanges$' ./orderer/common/multichannel"
+        },
+        {
+          "name": "TestPQ40B2ManagedConcurrentMixedTransportUpdates",
+          "command": "See the B.2 native transaction and trust-rotation selection in .github/workflows/verify-build.yml."
         }
       ],
       "evidence": [
@@ -2203,10 +2360,12 @@
         "reviewFollowupB1",
         "reviewFollowupB2",
         "combinedB1",
-        "combinedB2"
+        "combinedB2",
+        "assuranceFirstAttempt",
+        "assuranceN03"
       ],
       "level": "native process and component",
-      "observation": "Native TLS negative cases and mixed-listener/authorization controls exist.",
+      "observation": "Both managed peer listeners served the baseline and protected configurations and refused TLS 1.2, X25519-only exchange and missing client authentication. On the SampleOrg listener, the same channel-bound config-block query succeeded for SampleOrg and returned an application ACL denial with no payload or endorsement for the SecondOrg signer over verified strict TLS.",
       "identity": null,
       "transport": null,
       "recovery": null,
@@ -2215,13 +2374,13 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Resolve B4-F06 and obtain final independent disposition.",
+      "pending": "Final independent disposition of the row is pending.",
       "assessment": {
         "boundary": "The managed peer listener concurrently serving baseline and protected channels.",
-        "observation": "B.2 rejected a classical baseline query on the concurrent listener. Native TLS 1.2 and missing-client cases run on other listener scenarios, and authorization refusals are separately tested.",
-        "limitations": "The combined mixed-peer case does not exercise every required negative on the same mixed listener with distinct TLS versus application refusal.",
-        "proposedDisposition": "partially evidenced",
-        "blockingFinding": "B4-F06",
+        "observation": "Both managed peer listeners served the baseline and protected configurations and refused TLS 1.2, X25519-only exchange and missing client authentication. On the SampleOrg listener, the same channel-bound config-block query succeeded for SampleOrg and returned an application ACL denial with no payload or endorsement for the SecondOrg signer over verified strict TLS.",
+        "limitations": "The ACL observation covers GetConfigBlock under the fixture's baseline-channel policy on the shared SampleOrg listener.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
         "combinedValidationGroups": [
           "b1",
           "b2"
@@ -2238,8 +2397,11 @@
           "internal/pkg/pqtransport/activation/activation.go",
           "orderer/common/multichannel/registrar.go",
           "cmd/pq-launcher/managed_policy_conflict_linux_test.go",
-          "internal/pkg/pqtransport/enrollment/enrollment.go"
-        ]
+          "internal/pkg/pqtransport/enrollment/enrollment.go",
+          "cmd/pq-launcher/managed_orderer_linux_test.go",
+          "common/ledger/blkstorage/blockfile_mgr.go"
+        ],
+        "followupRevision": "ee5f94edb4fae188ad6dea6df6d6203f8d3a17f7"
       },
       "test": [
         {
@@ -2256,10 +2418,12 @@
         "provisioning",
         "reviewCapability",
         "reviewFollowupB1",
-        "combinedB1"
+        "combinedB1",
+        "assuranceFirstAttempt",
+        "assuranceN04"
       ],
       "level": "native process",
-      "observation": "Native B.1 persisted the quarantine reason, rejected protected Deliver on both processes and Broadcast on the orderer, while baseline traffic still worked.",
+      "observation": "Managed peer and orderer rejected protected service under separately authenticated conflicting checkpoint state. The stopped processes' complete protected block-file sets and per-file SHA-256 values matched before and after startup. Baseline Deliver continued on the orderer.",
       "identity": null,
       "transport": null,
       "recovery": null,
@@ -2268,13 +2432,13 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Resolve B4-F07 and obtain final independent disposition.",
+      "pending": "Final independent disposition of the row is pending.",
       "assessment": {
         "boundary": "Managed peer and orderer presented with separately signed state that conflicts with the protected checkpoint.",
-        "observation": "Native B.1 persisted the quarantine reason, rejected protected Deliver on both processes and Broadcast on the orderer, while baseline traffic still worked.",
-        "limitations": "The evidence does not compare exact durable protected-ledger contents before and after the conflict process.",
-        "proposedDisposition": "partially evidenced",
-        "blockingFinding": "B4-F07",
+        "observation": "Managed peer and orderer rejected protected service under separately authenticated conflicting checkpoint state. The stopped processes' complete protected block-file sets and per-file SHA-256 values matched before and after startup. Baseline Deliver continued on the orderer.",
+        "limitations": "The filesystem comparison covers protected block storage for the fixture. Auxiliary indexes, state databases and full-host rollback are outside this comparison.",
+        "proposedDisposition": "supported",
+        "blockingFinding": null,
         "combinedValidationGroups": [
           "b1"
         ]
@@ -2962,9 +3126,12 @@
           "orderer/consensus/etcdraft/chain.go",
           "orderer/common/cluster/util.go",
           "orderer/common/multichannel/registrar.go",
-          "cmd/pq-rollout-supervisor/verifier_linux.go"
+          "cmd/pq-rollout-supervisor/verifier_linux.go",
+          "cmd/pq-launcher/managed_three_orderers_linux_test.go",
+          "orderer/consensus/etcdraft/pq_replay_test.go"
         ],
-        "integratedRevision": "19d732ebbaac252ddcc4952396f3ae8b97b4549f"
+        "integratedRevision": "19d732ebbaac252ddcc4952396f3ae8b97b4549f",
+        "followupRevision": "ee5f94edb4fae188ad6dea6df6d6203f8d3a17f7"
       },
       "test": [
         {
@@ -3000,10 +3167,12 @@
         "combinedUnitCampaignFailure",
         "combinedB2",
         "combinedD",
-        "combinedF02"
+        "combinedF02",
+        "assuranceFirstAttempt",
+        "assuranceR06"
       ],
       "level": "native process and component",
-      "observation": "B.2 explicitly tests stale epoch, unapplied log and pending membership; native fixtures check exact committed updates.",
+      "observation": "Native B.2 refused the former leader's forwarding under stale or closed protected admission. Both survivors served the exact block 2 and returned NOT_FOUND for block 3 before fresh submission. The new leader committed the exact rotation block 3, the former leader fetched that block over strict Deliver, and all members served exact block 4. Controlled replay tests separately exercise stale quorum-read epochs and readiness transitions.",
       "identity": null,
       "transport": null,
       "recovery": null,
@@ -3012,11 +3181,11 @@
         "disposition": "pending"
       },
       "status": "INCOMPLETE",
-      "pending": "Resolve B4-F08 and obtain final independent disposition.",
+      "pending": "Obtain native attribution of the stale quorum-read/readiness interleaving and final independent disposition.",
       "assessment": {
         "boundary": "Stale Raft transport-epoch observations, canceled proposals and readiness during authenticated recovery.",
-        "observation": "Native B.2 fenced stale former-leader forwarding before resubmission, exact surviving-quorum commitment and authenticated restart. Controlled replay tests reject stale reads, in-flight or unapplied entries and pending membership. D checks process replay and F02 confirms fresh exact blocks before admin continuation.",
-        "limitations": "The exact stale quorum read and canceled-proposal predicates are forced in component tests. Native forwarding rejection proves a stale generation boundary, and F02 proves fresh admin recovery, leaving stale protected Raft progress at the original replay interleaving without native attribution.",
+        "observation": "Native B.2 refused the former leader's forwarding under stale or closed protected admission. Both survivors served the exact block 2 and returned NOT_FOUND for block 3 before fresh submission. The new leader committed the exact rotation block 3, the former leader fetched that block over strict Deliver, and all members served exact block 4. Controlled replay tests separately exercise stale quorum-read epochs and readiness transitions.",
+        "limitations": "Native evidence follows the retired proposal and exact durable progress. The stale ReadIndex and readiness-gate ordering is directly controlled at component level. The native run does not capture delivery of a stale quorum-read result into the same process while its readiness gate is closed.",
         "proposedDisposition": "partially evidenced",
         "blockingFinding": "B4-F08",
         "combinedValidationGroups": [
@@ -3633,6 +3802,404 @@
       "The dedicated B.1 compatibility run selected two older-binary specs and left sixteen unrelated cases unselected.",
       "The Raft worker subtest's direct selection is skipped outside its spawned process. The parent TestPQ40DRaftProcessRecovery ran.",
       "B.2 baseline SmartBFT and the baseline integration run exercise compatibility. Protected SmartBFT activation is excluded."
+    ]
+  },
+  "assuranceFollowup": {
+    "revision": "ee5f94edb4fae188ad6dea6df6d6203f8d3a17f7",
+    "tree": "5eda1342074a498ea55417a941bdfd8f2920398b",
+    "prCheckout": "1259876a0114731c609a33ad01ffe5b3afcd2fa3",
+    "workflowResults": [
+      {
+        "id": 47791752134,
+        "workflow_id": 150843914,
+        "event": "push",
+        "run_attempt": 1,
+        "head_sha": "ee5f94edb4fae188ad6dea6df6d6203f8d3a17f7",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/vignatov/fabric-pq/actions/runs/47791752134",
+        "jobs": [
+          {
+            "id": 146535440428,
+            "name": "PQ4.0B Component Checks (gate incomplete)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535440656,
+            "name": "PQ4.0B.3 CCAAS and Admin Transport (gate incomplete)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535440731,
+            "name": "PQ4.0D Raft Quarantine and Replay",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535440732,
+            "name": "PQ4.0C Activation Proof",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535440753,
+            "name": "PQ4.0E.1 Fabric Provenance and Join Approval",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535440782,
+            "name": "PQ4.0E.3 Independent Provisioning Boundary",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535440829,
+            "name": "PQ4.0 Feasibility",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535440858,
+            "name": "PQ4.0B.1 Capability Checks (gate incomplete)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535440893,
+            "name": "PQ4.0B.4 Cross-Milestone Validation (gate incomplete)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535440931,
+            "name": "PQ4.0B.4 F02 Trusted Rollout (gate incomplete)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535441007,
+            "name": "Basic Checks",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535441118,
+            "name": "PQ4.0E Bootstrap and Admission (incomplete)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535441136,
+            "name": "PQ4.0E.2 Trusted Snapshot Evidence",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535441175,
+            "name": "PQ4.0B.2 Transport Lifecycle (gate incomplete)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146537655247,
+            "name": "Unit Tests",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146537655471,
+            "name": "Integration Tests (ledger)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146537655511,
+            "name": "Integration Tests (lifecycle)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146537655553,
+            "name": "Integration Tests (pvtdata)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146537655559,
+            "name": "Integration Tests (sbe nwo msp)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146537655560,
+            "name": "Integration Tests (discovery gossip devmode pluggable)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146537655561,
+            "name": "Integration Tests (pvtdatapurge e2e)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146537655578,
+            "name": "Integration Tests (gateway idemix pkcs11 configtx configtxlator)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146537655692,
+            "name": "Integration Tests (smartbft)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146537656385,
+            "name": "Integration Tests (raft)",
+            "conclusion": "success",
+            "attempt": 1
+          }
+        ]
+      },
+      {
+        "id": 47791761864,
+        "workflow_id": 150843914,
+        "event": "pull_request",
+        "run_attempt": 1,
+        "head_sha": "ee5f94edb4fae188ad6dea6df6d6203f8d3a17f7",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/vignatov/fabric-pq/actions/runs/47791761864",
+        "jobs": [
+          {
+            "id": 146535474215,
+            "name": "PQ4.0B Component Checks (gate incomplete)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535474452,
+            "name": "PQ4.0B.4 F02 Trusted Rollout (gate incomplete)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535474487,
+            "name": "PQ4.0E Bootstrap and Admission (incomplete)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535474576,
+            "name": "PQ4.0 Feasibility",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535474577,
+            "name": "Basic Checks",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535474585,
+            "name": "PQ4.0B.1 Capability Checks (gate incomplete)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535474603,
+            "name": "PQ4.0E.1 Fabric Provenance and Join Approval",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535474617,
+            "name": "PQ4.0D Raft Quarantine and Replay",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535474623,
+            "name": "PQ4.0E.3 Independent Provisioning Boundary",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535474647,
+            "name": "PQ4.0B.4 Cross-Milestone Validation (gate incomplete)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535474680,
+            "name": "PQ4.0B.3 CCAAS and Admin Transport (gate incomplete)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535474706,
+            "name": "PQ4.0E.2 Trusted Snapshot Evidence",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535474797,
+            "name": "PQ4.0C Activation Proof",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146535474859,
+            "name": "PQ4.0B.2 Transport Lifecycle (gate incomplete)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146538229405,
+            "name": "Unit Tests",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146538229503,
+            "name": "Integration Tests (smartbft)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146538229531,
+            "name": "Integration Tests (discovery gossip devmode pluggable)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146538229541,
+            "name": "Integration Tests (lifecycle)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146538229555,
+            "name": "Integration Tests (pvtdata)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146538229571,
+            "name": "Integration Tests (raft)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146538229616,
+            "name": "Integration Tests (pvtdatapurge e2e)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146538229644,
+            "name": "Integration Tests (gateway idemix pkcs11 configtx configtxlator)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146538229702,
+            "name": "Integration Tests (sbe nwo msp)",
+            "conclusion": "success",
+            "attempt": 1
+          },
+          {
+            "id": 146538229904,
+            "name": "Integration Tests (ledger)",
+            "conclusion": "success",
+            "attempt": 1
+          }
+        ]
+      },
+      {
+        "id": 47791752068,
+        "workflow_id": 422514759,
+        "event": "push",
+        "run_attempt": 1,
+        "head_sha": "ee5f94edb4fae188ad6dea6df6d6203f8d3a17f7",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/vignatov/fabric-pq/actions/runs/47791752068",
+        "jobs": [
+          {
+            "id": 146535440454,
+            "name": "PQ3 isolated acceptance",
+            "conclusion": "success",
+            "attempt": 1
+          }
+        ]
+      },
+      {
+        "id": 47791761844,
+        "workflow_id": 422514759,
+        "event": "pull_request",
+        "run_attempt": 1,
+        "head_sha": "ee5f94edb4fae188ad6dea6df6d6203f8d3a17f7",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/vignatov/fabric-pq/actions/runs/47791761844",
+        "jobs": [
+          {
+            "id": 146535474071,
+            "name": "PQ3 isolated acceptance",
+            "conclusion": "success",
+            "attempt": 1
+          }
+        ]
+      }
+    ],
+    "review": {
+      "url": "https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7448624021",
+      "reviewedRevision": "8ae05b0ee0335c3e2bac26a3cb2236776d8fa376",
+      "scope": "Latest visible technical conversation review. Final independent disposition remains pending."
+    },
+    "historicalAttempts": [
+      {
+        "revision": "83119dc38334082e757e34bf8e858a832c0df5bf",
+        "event": "push",
+        "run": 47790032129,
+        "name": "Verify Build",
+        "workflow": 150843914,
+        "status": "completed",
+        "conclusion": "failure"
+      },
+      {
+        "revision": "83119dc38334082e757e34bf8e858a832c0df5bf",
+        "event": "push",
+        "run": 47790031866,
+        "name": "PQ3 Isolated Network",
+        "workflow": 422514759,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "revision": "83119dc38334082e757e34bf8e858a832c0df5bf",
+        "event": "pull_request",
+        "run": 47790042453,
+        "name": "PQ3 Isolated Network",
+        "workflow": 422514759,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "revision": "83119dc38334082e757e34bf8e858a832c0df5bf",
+        "event": "pull_request",
+        "run": 47790042491,
+        "name": "Verify Build",
+        "workflow": 150843914,
+        "status": "completed",
+        "conclusion": "failure"
+      }
     ]
   }
 }

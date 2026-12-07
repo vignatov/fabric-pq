@@ -5,10 +5,10 @@
 | Category | Decision | Evidence and open work |
 | --- | --- | --- |
 | Capability and downgrade enforcement | INCOMPLETE | B.1 verifies actual capability and unsupported-binary refusal. Final independent disposition is pending. |
-| Peer/orderer strict transport | INCOMPLETE | Native B.4 matched the signed transaction at both peers and three orderers. The mixed listener's complete negative-case attribution remains open under B4-F06. |
+| Peer/orderer strict transport | INCOMPLETE | Native B.4 matched the signed transaction at both peers and three orderers. B4-F06 now has native mixed-listener TLS and ACL refusal evidence. Final independent disposition is pending. |
 | CCAAS and administration | INCOMPLETE | Pass 3 accepted the deployed CCAAS package/endpoint evidence. PR #23 supplies the bounded F02 supervisor evidence. The added native admin identity refusal checks passed on the combined source. Final independent disposition is pending. |
 | Revocation and generation retirement | INCOMPLETE | Pass 3 accepted the combined source, component and native evidence for peer publication scheduling and refusal of held CCAAS application work within the bounded claim. Final matrix disposition is pending. |
-| Authenticated recovery and Raft safety | INCOMPLETE | Native B.4 recovered the exact configuration and prior asset. The protected ledger comparison after conflicting-state admission and native attribution of the stale-progress interleaving remain open under B4-F07 and F08. |
+| Authenticated recovery and Raft safety | INCOMPLETE | The native block-file comparison and retired-proposal recovery now have exact-source evidence. Native stale quorum-read and readiness attribution remains open under B4-F08. |
 | Baseline compatibility | INCOMPLETE | PQ3 and private-data passed on the review revision. The frozen-merge private-data timeout remains in the historical record. Independent disposition is pending. |
 | Overall bounded PQ4.0B security gate | INCOMPLETE | Mandatory proof and independent disposition are pending. |
 
@@ -66,7 +66,15 @@ At Pass 3, the actual rollout supervisor and its durable failed-readiness decisi
 
 ## Proposed dispositions
 
-The [matrix](pq4.0b4-evidence-matrix.json) gives a proposed disposition, evidence boundary and limitations for each of the 31 rows. Twenty-eight are supported and three are partially evidenced (B4-N03, N04 and R06). Historical technical review comments are linked separately from final independent approval. PR #22 remains draft. [Findings register](pq4.0b4-findings.md)
+The [matrix](pq4.0b4-evidence-matrix.json) gives a proposed disposition, evidence boundary and limitations for each of the 31 rows. Thirty are supported and B4-R06 is partially evidenced. Historical technical review comments are linked separately from final independent approval. PR #22 remains draft. [Findings register](pq4.0b4-findings.md)
+
+### Follow-up for the three P2 assurance cases
+
+The first source revision `83119dc38334082e757e34bf8e858a832c0df5bf` preserved the B4-N04 comparison and retired-proposal observations. Its B.2 job failed when a channel-less request from the SecondOrg signer reached the local MSP instead of the channel ACL. Basic Checks separately reported formatting. The revised probe binds both signers' requests to the baseline channel and verifies strict TLS and the channel ACL outcome independently. [Initial push jobs](https://github.com/vignatov/fabric-pq/actions/runs/47790032129) · [Initial PR jobs](https://github.com/vignatov/fabric-pq/actions/runs/47790042491)
+
+At `ee5f94edb4fae188ad6dea6df6d6203f8d3a17f7` (tree `5eda1342074a498ea55417a941bdfd8f2920398b`), B.1 verified unchanged protected block-file digests on both native processes. B.2 verified shared-listener transport and ACL refusal, and traced the retired proposal through exact block recovery. The same-tree PR checked out `1259876a0114731c609a33ad01ffe5b3afcd2fa3`. The matrix records endpoint and digest observations for both events. [Push B.1](https://github.com/vignatov/fabric-pq/actions/runs/47791752134/job/146535440858) · [Push B.2](https://github.com/vignatov/fabric-pq/actions/runs/47791752134/job/146535441175) · [PR B.1](https://github.com/vignatov/fabric-pq/actions/runs/47791761864/job/146535474585) · [PR B.2](https://github.com/vignatov/fabric-pq/actions/runs/47791761864/job/146535474859)
+
+Verify Build passed all 24 jobs and PQ3 passed on both events at that test revision, all on attempt 1. The existing component tests establish stale quorum-read and readiness-gate behavior under controlled interleavings. B4-R06 still requires native attribution of that readiness sequence. [Push Verify Build](https://github.com/vignatov/fabric-pq/actions/runs/47791752134) · [PR Verify Build](https://github.com/vignatov/fabric-pq/actions/runs/47791761864) · [Push PQ3](https://github.com/vignatov/fabric-pq/actions/runs/47791752068) · [PR PQ3](https://github.com/vignatov/fabric-pq/actions/runs/47791761844)
 
 The first combined push at `2f883174828ad03f4fd0e76c979c5bfbbfc86a2d` failed the B.2 `TestPQ40B2ManagedLeaderCertificateRotation` setup. After all three orderers delivered block 1, a leader change coincided with an acknowledged Broadcast for block 2, and the first Deliver check timed out. The fixture now uses the existing exact-configuration commit helper for block 2 before checking all orderers. The failure occurred before the targeted leaf-rotation assertions. [Failed B.2 job](https://github.com/vignatov/fabric-pq/actions/runs/47741493860/job/146373479904)
 
