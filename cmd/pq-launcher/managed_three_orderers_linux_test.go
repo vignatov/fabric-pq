@@ -74,6 +74,7 @@ const (
 	managedPeerDockerChaincode
 	managedPeerCCAAS
 	managedPeerCCAASPublication
+	managedOrdererStaleRead
 )
 
 func TestPQ40B2ManagedSeparateRaftListener(t *testing.T) {
@@ -137,6 +138,11 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 	binary := os.Getenv("PQ40E_MANAGED_ORDERER")
 	if binary == "" {
 		t.Skip("set PQ40E_MANAGED_ORDERER to the built orderer")
+	}
+	var replayProbeDir, replayProbeBinary string
+	if peerMode == managedOrdererStaleRead {
+		replayProbeDir = t.TempDir()
+		replayProbeBinary = buildManagedReplayProbeOrderer(t)
 	}
 	withCCAAS := peerMode == managedPeerCCAAS || peerMode == managedPeerCCAASPublication
 	fixture := testfixture.New(t)
@@ -349,7 +355,11 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			node.b3Admin = newB3AdminCredentials(t)
 			serviceCredentials = node.b3Admin.dir
 		}
-		node.env = append(managedEvidenceForNode(t, node.root, node.state, node.ledger, binary, []string{"start"}, fixture, store, nodeID, serviceCredentials),
+		executable := binary
+		if replayProbeBinary != "" && i == 0 {
+			executable = replayProbeBinary
+		}
+		node.env = append(managedEvidenceForNode(t, node.root, node.state, node.ledger, executable, []string{"start"}, fixture, store, nodeID, serviceCredentials),
 			"FABRIC_CFG_PATH="+configtest.GetDevConfigDir(), "FABRIC_LOGGING_SPEC=comm.tls=debug:orderer.common.cluster.step=debug:orderer.common.cluster.puller=debug:info", "ORDERER_GENERAL_BOOTSTRAPMETHOD=none",
 			"ORDERER_GENERAL_LOCALMSPDIR="+configtest.GetDevMspDir(), "ORDERER_GENERAL_LISTENADDRESS=127.0.0.1",
 			"ORDERER_GENERAL_LISTENPORT="+node.port, "ORDERER_FILELEDGER_LOCATION="+node.ledger,
@@ -364,6 +374,9 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			"ORDERER_OPERATIONS_TLS_CERTIFICATE="+certFile, "ORDERER_OPERATIONS_TLS_PRIVATEKEY="+keyFile,
 			"ORDERER_OPERATIONS_TLS_CLIENTAUTHREQUIRED=true", "ORDERER_OPERATIONS_TLS_CLIENTROOTCAS="+caFile,
 			"ORDERER_CONSENSUS_WALDIR="+filepath.Join(node.ledger, "wal"), "ORDERER_CONSENSUS_SNAPDIR="+filepath.Join(node.ledger, "snap"))
+		if executable == replayProbeBinary {
+			node.env = append(node.env, "PQ40B4_REPLAY_PROBE_DIR="+replayProbeDir)
+		}
 		if withCCAAS {
 			node.env = append(node.env, "FABRIC_LOGGING_SPEC=comm.tls=debug:orderer.common.server=debug:orderer.common.cluster.step=debug:orderer.common.cluster.puller=debug:info")
 		}
@@ -448,6 +461,10 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		}, 60*time.Second, 200*time.Millisecond)
 	}
 	for _, node := range nodes {
+		if node == nodes[0] && replayProbeDir != "" {
+			verifyManagedReplayProbe(t, replayProbeDir, "127.0.0.1:"+node.port, clientTLS,
+				mustManagedKeyPair(t, node.pair).Certificate[0], fixture, genesis, update.GetLastUpdate())
+		}
 		waitActive(node)
 	}
 	waitManagedHandshake := func(from *managedNode) {
@@ -588,6 +605,18 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			require.NoError(t, conn.Close())
 		}
 		return blocks
+	}
+	if replayProbeDir != "" {
+		broadcastCommitted(update, 1)
+		blocks := checkBlock(1, 1)
+		hash := protoutil.BlockHeaderHash(blocks[0].GetHeader())
+		for _, block := range blocks {
+			require.True(t, proto.Equal(update.GetConfig(), testfixture.Config(t, block)))
+			require.Equal(t, protoutil.BlockHeaderHash(genesis.GetHeader()), block.GetHeader().GetPreviousHash())
+			require.Equal(t, hash, protoutil.BlockHeaderHash(block.GetHeader()))
+		}
+		t.Logf("B4-R06 all three native orderers served the exact authorized block 1 after fresh replay hash=%x", hash)
+		return
 	}
 	// A batch-size update advances the checkpoint without changing trust.
 	// Hold an idle authenticated connection with redial disabled so delivery

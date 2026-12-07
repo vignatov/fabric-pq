@@ -57,7 +57,7 @@ run_status=0
 PQ40E_MANAGED_PEER="$scratch/peer" PQ40E_MANAGED_ORDERER="$scratch/orderer" \
     PQ40B3_OSNADMIN="$scratch/osnadmin" PQ40B3_CHAINCODE="$scratch/ccaas" PQ40B3_BUILDER="$scratch/builder" \
     go test -mod=vendor -race -count=1 -v -timeout=12m \
-        -run '^TestPQ40B4ManagedCCAASPublication$' ./cmd/pq-launcher 2>&1 | cat > "$scratch/process.log" || run_status=$?
+        -run '^TestPQ40B4Managed(CCAASPublication|StaleQuorumRead)$' ./cmd/pq-launcher 2>&1 | cat > "$scratch/process.log" || run_status=$?
 printf 'test_exit=%s\n' "$run_status" | tee -a "$OUT/provenance.log"
 # Retain only provenance, explicitly logged public evidence and test verdicts.
 # Assertion locations aid diagnosis without retaining raw fixture diagnostics.
@@ -68,7 +68,8 @@ if (( run_status != 0 )); then
     exit "$run_status"
 fi
 if grep -Eq '^[[:space:]]*--- SKIP:' "$OUT/process.log" ||
-    ! grep -q '^--- PASS: TestPQ40B4ManagedCCAASPublication ' "$OUT/process.log"; then
+    ! grep -q '^--- PASS: TestPQ40B4ManagedCCAASPublication ' "$OUT/process.log" ||
+    ! grep -q '^--- PASS: TestPQ40B4ManagedStaleQuorumRead ' "$OUT/process.log"; then
     printf 'Required B.4 process test did not pass\n' >&2
     exit 1
 fi

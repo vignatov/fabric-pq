@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Fixture-only methods appended to the native orderer node source by a build overlay.
+
+type b4ReplayWitness struct {
+	Request     string
+	Term        uint64
+	Leader      uint64
+	ReadIndex   uint64
+	CommitIndex uint64
+	ReadEpoch   uint64
+	Epoch       uint64
+	Height      uint64
+	Ready       bool
+}
+
+func (n *node) b4ProbeReplay(b *replayBarrier, rd raft.Ready) (func() error, error) {
+	dir := os.Getenv("PQ40B4_REPLAY_PROBE_DIR")
+	if dir == "" || n.chain.activation.Ready() || len(rd.ReadStates) == 0 ||
+		len(rd.Entries) != 0 || len(rd.CommittedEntries) != 0 || !raft.IsEmptySnap(rd.Snapshot) {
+		return nil, nil
+	}
+	channel := n.chain.activation
+	status := n.Status()
+	if len(b.requestID) == 0 || b.leader == raft.None || b.leader != status.Lead ||
+		b.term != status.GetTerm() || b.transportEpoch != channel.TransportEpoch() {
+		return nil, nil
+	}
+	for _, read := range rd.ReadStates {
+		if string(read.RequestCtx) != string(b.requestID) || read.Index == 0 || read.Index != b.commit || b.commit != n.lastIndex() {
+			continue
+		}
+		witness := b4ReplayWitness{
+			Request: fmt.Sprintf("%x", read.RequestCtx), Term: b.term, Leader: b.leader,
+			ReadIndex: read.Index, CommitIndex: b.commit, ReadEpoch: b.transportEpoch,
+		}
+		_, err := os.Stat(filepath.Join(dir, "stale"))
+		if os.IsNotExist(err) {
+			// The Ready batch is already owned by this loop. Retire its transport
+			// epoch before the native observer receives the genuine ReadState.
+			release, err := channel.Store.FenceTransportAdmission()
+			if err != nil {
+				return nil, err
+			}
+			return func() error {
+				defer release()
+				witness.Epoch, witness.Ready = channel.TransportEpoch(), channel.Ready()
+				if b.index != 0 || witness.Ready || witness.ReadEpoch >= witness.Epoch || len(b.requestID) != 0 {
+					return errors.New("B4-R06 stale quorum result survived the transport fence")
+				}
+				if err := n.b4WriteReplayWitness(dir, "stale", witness); err != nil {
+					return err
+				}
+				return b4WaitReplayProbe(dir, "release-stale")
+			}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		witness.Epoch, witness.Ready = channel.TransportEpoch(), channel.Ready()
+		if err := n.b4WriteReplayWitness(dir, "fresh", witness); err != nil {
+			return nil, err
+		}
+		if err := b4WaitReplayProbe(dir, "release-fresh"); err != nil {
+			return nil, err
+		}
+		return func() error {
+			witness.Epoch, witness.Ready = channel.TransportEpoch(), channel.Ready()
+			if b.index != witness.ReadIndex || !witness.Ready || witness.ReadEpoch != witness.Epoch {
+				return errors.New("B4-R06 current quorum result did not reopen admission")
+			}
+			return n.b4WriteReplayWitness(dir, "opened", witness)
+		}, nil
+	}
+	return nil, nil
+}
+
+func (n *node) b4WriteReplayWitness(dir, stage string, witness b4ReplayWitness) error {
+	height, err := n.chain.activation.Ledger.Height()
+	if err != nil {
+		return err
+	}
+	witness.Height = height
+	data, err := json.Marshal(witness)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(dir, stage)
+	if err := os.WriteFile(path+".tmp", data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(path+".tmp", path)
+}
+
+func b4WaitReplayProbe(dir, stage string) error {
+	until := time.Now().Add(30 * time.Second)
+	for time.Now().Before(until) {
+		if _, err := os.Stat(filepath.Join(dir, stage)); !os.IsNotExist(err) {
+			return err
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return fmt.Errorf("B4-R06 timed out waiting for %s", stage)
+}
