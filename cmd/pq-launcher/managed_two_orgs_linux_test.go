@@ -258,17 +258,48 @@ func (n *managedOrgPeer) start(t *testing.T, binary string, fixture testfixture.
 
 func (n *managedOrgPeer) configProposal(t *testing.T, channel string) *pb.SignedProposal {
 	t.Helper()
-	creator, err := n.admin.Serialize()
+	return managedConfigProposal(t, n.admin, cscc.GetChannelConfig, channel)
+}
+
+func managedConfigProposal(t *testing.T, signer msp.SigningIdentity, operation, channel string) *pb.SignedProposal {
+	t.Helper()
+	creator, err := signer.Serialize()
 	require.NoError(t, err)
 	proposal, _, err := protoutil.CreateChaincodeProposal(cb.HeaderType_ENDORSER_TRANSACTION, "",
 		&pb.ChaincodeInvocationSpec{ChaincodeSpec: &pb.ChaincodeSpec{
 			ChaincodeId: &pb.ChaincodeID{Name: "cscc"},
-			Input:       &pb.ChaincodeInput{Args: [][]byte{[]byte(cscc.GetChannelConfig), []byte(channel)}},
+			Input:       &pb.ChaincodeInput{Args: [][]byte{[]byte(operation), []byte(channel)}},
 		}}, creator)
 	require.NoError(t, err)
-	signed, err := protoutil.GetSignedProposal(proposal, n.admin)
+	signed, err := protoutil.GetSignedProposal(proposal, signer)
 	require.NoError(t, err)
 	return signed
+}
+
+func verifyManagedMixedACL(t *testing.T, node *managedOrgPeer, denied msp.SigningIdentity, baseline *cb.Block) {
+	t.Helper()
+	query := func(signer msp.SigningIdentity) *pb.ProposalResponse {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		var remote grpcpeer.Peer
+		proposal := managedConfigProposal(t, signer, cscc.GetConfigBlock, mixedBaselineChannel)
+		response, err := pb.NewEndorserClient(node.conn).ProcessProposal(ctx, proposal, grpc.Peer(&remote))
+		require.NoError(t, err)
+		verifyManagedRPCTransport(t, "B4-N03 shared-listener config block query", &remote, nil)
+		return response
+	}
+	authorized := query(node.admin)
+	require.Equal(t, int32(200), authorized.GetResponse().GetStatus(), authorized.GetResponse().GetMessage())
+	block, err := protoutil.UnmarshalBlock(authorized.GetResponse().GetPayload())
+	require.NoError(t, err)
+	require.True(t, proto.Equal(baseline.GetHeader(), block.GetHeader()))
+	refused := query(denied)
+	require.Equal(t, int32(500), refused.GetResponse().GetStatus(), refused.GetResponse().GetMessage())
+	require.Contains(t, refused.GetResponse().GetMessage(), "access denied for [GetConfigBlock]["+mixedBaselineChannel+"]")
+	require.Empty(t, refused.GetResponse().GetPayload())
+	require.Nil(t, refused.GetEndorsement())
+	t.Logf("B4-N03 endpoint=%s authorized config block query succeeded and the same query from the SecondOrg signer was refused by the channel ACL", node.address)
 }
 
 func (n *managedOrgPeer) waitForConfig(t *testing.T, channel string, sequence uint64) {

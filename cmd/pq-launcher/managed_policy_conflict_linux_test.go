@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -20,6 +21,7 @@ import (
 	ab "github.com/hyperledger/fabric-protos-go-apiv2/orderer"
 	"github.com/hyperledger/fabric/common/capabilities"
 	"github.com/hyperledger/fabric/common/channelconfig"
+	"github.com/hyperledger/fabric/common/ledger/blkstorage"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation/testfixture"
 	"github.com/hyperledger/fabric/orderer/common/types"
@@ -32,6 +34,29 @@ import (
 )
 
 const managedPolicyConflict = "committed configuration conflicts with protected checkpoint"
+
+// Read the protected channel's block files with the native process stopped.
+// Indexes and other auxiliary state can legitimately change during startup.
+func managedProtectedBlockFiles(t *testing.T, storage string) []string {
+	t.Helper()
+	directory := filepath.Join(storage, blkstorage.ChainsDir, testfixture.ChannelID)
+	entries, err := os.ReadDir(directory)
+	require.NoError(t, err)
+	var files []string
+	for _, entry := range entries {
+		if !strings.HasPrefix(entry.Name(), "blockfile_") {
+			continue
+		}
+		require.True(t, entry.Type().IsRegular())
+		data, err := os.ReadFile(filepath.Join(directory, entry.Name()))
+		require.NoError(t, err)
+		require.NotEmpty(t, data)
+		digest := sha256.Sum256(data)
+		files = append(files, entry.Name()+"="+hex.EncodeToString(digest[:]))
+	}
+	require.NotEmpty(t, files, "protected channel block files are required")
+	return files
+}
 
 // Provision an independently authenticated checkpoint for the same node and
 // channel, at the ledger's sequence but with a different capability digest.

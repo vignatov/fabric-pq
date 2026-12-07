@@ -38,6 +38,7 @@ import (
 	"github.com/hyperledger/fabric/common/crypto/tlsgen"
 	commongenesis "github.com/hyperledger/fabric/common/genesis"
 	"github.com/hyperledger/fabric/common/ledger/blockledger/fileledger"
+	"github.com/hyperledger/fabric/core/aclmgmt/resources"
 	"github.com/hyperledger/fabric/core/config/configtest"
 	coreledger "github.com/hyperledger/fabric/core/ledger"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation"
@@ -295,6 +296,11 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		baselineOldTLS, _ = rotationClient(oldClient)
 		baselineNewTLS, _ = rotationClient(newClient)
 		baselineConfig := managedBaselineConfig(t, base)
+		acl := channelconfig.ACLValues(map[string]string{
+			resources.Cscc_GetConfigBlock: "/Channel/Application/SampleOrg/Admins",
+		})
+		baselineConfig.GetChannelGroup().GetGroups()["Application"].GetValues()[acl.Key()] =
+			&cb.ConfigValue{Value: protoutil.MarshalOrPanic(acl.Value()), ModPolicy: "Admins"}
 		setChannelTLSRoots(baselineConfig, nil)
 		setOrgTLSRoots(baselineConfig, "SampleOrg", baselinePrevious.CertBytes())
 		baselineGenesis = commongenesis.NewFactoryImpl(baselineConfig.GetChannelGroup()).Block(mixedBaselineChannel)
@@ -859,7 +865,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			return
 		}
 		if peerMode == managedPeerMixedUpdates {
-			exerciseManagedMixedTransportUpdates(t, fixture, peers, baselineGenesis,
+			exerciseManagedMixedTransportUpdates(t, fixture, peers, baselineGenesis, ca,
 				[2]*cb.Config{rotationUpdate.GetConfig(), baselineUpdate.GetConfig()},
 				[2]*tls.Config{oldTLS, baselineOldTLS}, [2]*tls.Config{newTLS, baselineNewTLS}, func() {
 					endpoints := [2]string{"127.0.0.1:" + nodes[0].port, "127.0.0.1:" + nodes[1].port}
@@ -1114,7 +1120,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			}
 			return false
 		}, 15*time.Second, 100*time.Millisecond, "no stale-generation rejection from the old leader")
-		t.Log("old leader forwarding was fenced; submitting the signed rotation update under the new leader")
+		t.Log("B4-R06 old leader forwarding was refused as protected admission closed or stale")
 		// Stop the former leader before the rotation commits so restart must
 		// fetch the missing block through the native follower Deliver path.
 		require.NoError(t, target.cmd.Process.Signal(syscall.SIGTERM))
@@ -1126,10 +1132,22 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		}
 		require.NoError(t, target.log.Close())
 		waitActive(nodes[elected-1])
+		// Verify the quorum still serves the last committed block and has no
+		// rotation block before the new leader receives the authorized update.
+		for _, node := range survivors {
+			endpoint := "127.0.0.1:" + node.port
+			conn, err := grpc.NewClient(endpoint, grpc.WithTransportCredentials(credentials.NewTLS(clientTLS.Clone())))
+			require.NoError(t, err)
+			_, block := managedDeliver(t, ab.NewAtomicBroadcastClient(conn), fixture, testfixture.ChannelID, 2, clientHash[:])
+			require.True(t, proto.Equal(current, testfixture.Config(t, block)))
+			require.NoError(t, conn.Close())
+			verifyManagedBlockNotFound(t, endpoint, clientTLS, fixture, 3)
+		}
 		broadcastTo(nodes[elected-1], combined.GetLastUpdate())
 		var rotatedHash []byte
 		for _, node := range survivors {
 			block := checkRotatedManagedDelivery(t, "127.0.0.1:"+node.port, newTLS, fixture, newHash[:], 3)
+			require.True(t, proto.Equal(combined.GetConfig(), testfixture.Config(t, block)))
 			hash := protoutil.BlockHeaderHash(block.GetHeader())
 			if rotatedHash == nil {
 				rotatedHash = hash
@@ -1194,11 +1212,16 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			survivorDelivery["127.0.0.1:"+node.port] = sha256.Sum256(pair.Certificate[0])
 		}
 		verifyNativeDeliverTransport(t, target.log.Name(), 3, survivorDelivery)
+		recovered := checkRotatedManagedDelivery(t, "127.0.0.1:"+target.port, newTLS, fixture, newHash[:], 3)
+		require.Equal(t, rotatedHash, protoutil.BlockHeaderHash(recovered.GetHeader()))
+		require.True(t, proto.Equal(combined.GetConfig(), testfixture.Config(t, recovered)))
 		t.Logf("strict Raft accepted the replacement leaf %s and refused the old member certificate", leaf)
 		broadcastTo(nodes[elected-1], followUp.GetLastUpdate())
 		for _, block := range checkBlock(4, 4) {
 			require.Equal(t, rotatedHash, block.GetHeader().GetPreviousHash(), "follow-up skipped the rotation block")
+			require.True(t, proto.Equal(followUp.GetConfig(), testfixture.Config(t, block)))
 		}
+		t.Logf("B4-R06 former-leader forwarding refused, surviving quorum retained block 2, fresh proposal committed block 3 hash=%x, former leader fetched it over strict Deliver, all members served exact block 4", rotatedHash)
 		return
 	}
 
