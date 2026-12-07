@@ -315,6 +315,8 @@ jobs:
           go test -mod=vendor -race -count=1 ./internal/pkg/pqtransport/rollout \
             ./internal/pkg/pqtransport/servicecred ./cmd/pq-rollout-supervisor 2>&1 |
             tee "$RUNNER_TEMP/pq40b4-f02-unit.log"
+          go test -mod=vendor -race -count=25 -run '^TestRevokedClientProbeRequiresRemoteTLSRefusal$' \
+            ./cmd/pq-rollout-supervisor 2>&1 | tee -a "$RUNNER_TEMP/pq40b4-f02-unit.log"
       - name: Vet rollout implementation
         run: |
           go vet -mod=vendor ./internal/pkg/pqtransport/rollout ./cmd/pq-rollout-supervisor

@@ -10,12 +10,14 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
 	"github.com/hyperledger/fabric/common/crypto/tlsgen"
@@ -120,7 +122,7 @@ func startStrictAdminProbeServer(t *testing.T, caPEM []byte, server *tlsgen.Cert
 	if err != nil {
 		t.Fatal(err)
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,8 +133,33 @@ func startStrictAdminProbeServer(t *testing.T, caPEM []byte, server *tlsgen.Cert
 		}),
 	}
 	t.Cleanup(func() { _ = httpServer.Close() })
-	go func() { _ = httpServer.Serve(tls.NewListener(listener, config)) }()
+	go func() { _ = httpServer.Serve(tls.NewListener(adminProbeListener{listener}, config)) }()
 	return listener.Addr().String()
+}
+
+type adminProbeListener struct {
+	*net.TCPListener
+}
+
+func (l adminProbeListener) Accept() (net.Conn, error) {
+	conn, err := l.AcceptTCP()
+	if err != nil {
+		return nil, err
+	}
+	return adminProbeConn{conn}, nil
+}
+
+type adminProbeConn struct {
+	*net.TCPConn
+}
+
+func (c adminProbeConn) Close() error {
+	// Let the client read the TLS alert even if its first HTTP write is in
+	// flight. An immediate close with unread data can reset the loopback TCP connection.
+	if c.CloseWrite() == nil && c.SetReadDeadline(time.Now().Add(time.Second)) == nil {
+		_, _ = io.Copy(io.Discard, c.TCPConn)
+	}
+	return c.TCPConn.Close()
 }
 
 func mustTLSCert(t *testing.T, pair *tlsgen.CertKeyPair) tls.Certificate {
