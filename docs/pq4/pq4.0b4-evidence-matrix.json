@@ -483,6 +483,28 @@
       "result": "FAIL",
       "processExit": 1,
       "observation": "TestPQ40B2ManagedLeaderCertificateRotation received a Broadcast acknowledgment but block 2 did not arrive before Deliver timed out after a leader change. The test stopped in setup before the targeted leaf rotation."
+    },
+    "combinedFirstSmartBFTFailure": {
+      "revision": "2f883174828ad03f4fd0e76c979c5bfbbfc86a2d",
+      "tree": "3db01b333c67594f983d5bdfb363ad66c67ca3a9",
+      "run": 47741493860,
+      "attempt": 1,
+      "job": 146374723061,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47741493860/job/146374723061",
+      "result": "FAIL",
+      "processExit": 2,
+      "observation": "SmartBFT assisted synchronization without rotation timed out waiting for the tx ID on both peers. 23 of 24 integration specs passed."
+    },
+    "combinedProactiveCampaignFailure": {
+      "revision": "9613ec57b9387f433e65531b8bed576b15afd92d",
+      "tree": "4d8dc40b96117b4544a272a60cde4877ba6b1631",
+      "run": 47742754202,
+      "attempt": 1,
+      "job": 146377557799,
+      "url": "https://github.com/vignatov/fabric-pq/actions/runs/47742754202/job/146377557799",
+      "result": "FAIL",
+      "processExit": 1,
+      "observation": "The proactive-campaign component test timed out on the optional observer after seeing a candidate state. The log shows the local node became leader and started serving. The D native recovery step had passed."
     }
   },
   "rows": [
@@ -877,7 +899,8 @@
         "reviewFollowupB2",
         "reviewFollowupD",
         "f02MergedVM",
-        "combinedFirstB2Failure"
+        "combinedFirstB2Failure",
+        "combinedProactiveCampaignFailure"
       ],
       "level": "native process and component",
       "observation": "Preserved membership and quorum commits in the admin roll; stale replay predicates covered at component level.",
@@ -1073,7 +1096,8 @@
         "reviewVerifyBuild",
         "reviewPrVerifyBuild",
         "reviewPrPQ3",
-        "reviewFollowupSmartBFT"
+        "reviewFollowupSmartBFT",
+        "combinedFirstSmartBFTFailure"
       ],
       "level": "native process and component",
       "observation": "PQ3 and legacy strict refusal evidence exist; exact-main private-data integration failed. The same frozen revision passed all 14 private-data specs in attempt 2. The exact review push revision also passed all 14 private-data specs.",
@@ -1344,7 +1368,9 @@
         "reviewFollowupC",
         "reviewFollowupD",
         "reviewFollowupManagedUnit",
-        "reviewFollowupSmartBFT"
+        "reviewFollowupSmartBFT",
+        "combinedFirstSmartBFTFailure",
+        "combinedProactiveCampaignFailure"
       ],
       "level": "native process and component",
       "observation": "On the frozen merge, PQ3 passed and the first private-data attempt failed. The retry passed all 14 specs. The review revision's push passed all 23 Verify Build jobs and PQ3 isolated acceptance. The PR workflow passed both checks on the same source tree.",
@@ -2037,7 +2063,8 @@
         "reviewFollowupB2",
         "reviewFollowupD",
         "f02MergedVM",
-        "combinedFirstB2Failure"
+        "combinedFirstB2Failure",
+        "combinedProactiveCampaignFailure"
       ],
       "level": "native process and component",
       "observation": "Existing lead rotation and Raft replay plus B.3 rolling restart evidence.",
@@ -2277,7 +2304,8 @@
         "reviewFollowupB2",
         "reviewFollowupD",
         "f02MergedVM",
-        "combinedFirstB2Failure"
+        "combinedFirstB2Failure",
+        "combinedProactiveCampaignFailure"
       ],
       "level": "native process and component",
       "observation": "B.2 explicitly tests stale epoch, unapplied log and pending membership; native fixtures check exact committed updates.",

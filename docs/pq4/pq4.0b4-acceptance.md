@@ -70,6 +70,8 @@ The [matrix](pq4.0b4-evidence-matrix.json) gives a proposed disposition, evidenc
 
 The first combined push at `2f883174828ad03f4fd0e76c979c5bfbbfc86a2d` failed the B.2 `TestPQ40B2ManagedLeaderCertificateRotation` setup. After all three orderers delivered block 1, a leader change coincided with an acknowledged Broadcast for block 2, and the first Deliver check timed out. The fixture now uses the existing exact-configuration commit helper for block 2 before checking all orderers. The failure occurred before the targeted leaf-rotation assertions. [Failed B.2 job](https://github.com/vignatov/fabric-pq/actions/runs/47741493860/job/146373479904)
 
+The same initial push ran all 24 SmartBFT integration specs. The assisted synchronization without rotation case timed out while waiting for the transaction ID on both peers. That run remains failed. On `9613ec57b9387f433e65531b8bed576b15afd92d`, the D job's proactive-campaign unit case saw a candidate notification but timed out despite the local Raft node becoming leader. The test now observes the leader gauge while retaining the same fake clock and election threshold. The production consensus code is unchanged. [First SmartBFT integration job](https://github.com/vignatov/fabric-pq/actions/runs/47741493860/job/146374723061) · [Failed D job](https://github.com/vignatov/fabric-pq/actions/runs/47742754202/job/146377557799)
+
 ## Reconciliation of the historical gate
 
 | Historical findings | Current evidence and limit |
