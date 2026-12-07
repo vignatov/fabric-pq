@@ -266,6 +266,49 @@ jobs:
         run: |
           go version
           go test -count=1 -v ./shim ./shim/internal -run '^TestLegacyToolchain(ChaincodeServer|TLSProfile)$'
+  pq40b4-f02-rollout:
+    name: PQ4.0B.4 F02 Trusted Rollout (gate incomplete)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GOFIPS140: "off"
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version: 1.27.4
+      - name: Race-test durable rollout boundaries
+        shell: bash
+        run: |
+          set -o pipefail
+          go test -mod=vendor -race -count=1 ./internal/pkg/pqtransport/rollout \
+            ./internal/pkg/pqtransport/servicecred ./cmd/pq-rollout-supervisor 2>&1 |
+            tee "$RUNNER_TEMP/pq40b4-f02-unit.log"
+      - name: Vet rollout implementation
+        run: |
+          go vet -mod=vendor ./internal/pkg/pqtransport/rollout ./cmd/pq-rollout-supervisor
+      - name: Retain interrupted-state unit evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pq40b4-f02-unit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pq40b4-f02-unit.log
+          if-no-files-found: error
+      - name: Run real three-systemd-orderer failure and recovery
+        shell: bash
+        run: bash scripts/run-pq40b4-f02-vm.sh
+      - name: Retain nonsecret VM evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pq40b4-f02-vm-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/pq40b4-f02/provenance.log
+            ${{ runner.temp }}/pq40b4-f02/process.log
+          if-no-files-found: error
   pq40c-activation:
     name: PQ4.0C Activation Proof
     runs-on: ubuntu-24.04

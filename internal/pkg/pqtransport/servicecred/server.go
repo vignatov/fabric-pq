@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"errors"
+	"slices"
 
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
 )
@@ -20,6 +22,7 @@ type serverDescriptor struct {
 
 // Server holds startup TLS credentials for an independent service.
 type Server struct {
+	ServerName     string
 	Identity       tls.Certificate
 	CertificatePEM []byte
 	KeyPEM         []byte
@@ -59,9 +62,54 @@ func (d *Directory) LoadServer() (*Server, error) {
 		pins[pin] = struct{}{}
 	}
 	return &Server{
-		Identity: identity, CertificatePEM: certPEM, KeyPEM: keyPEM,
+		ServerName: descriptor.ServerName, Identity: identity, CertificatePEM: certPEM, KeyPEM: keyPEM,
 		ClientRoots: clientRoots, ClientRootsPEM: clientRootsPEM, ClientLeaves: pins,
 	}, nil
+}
+
+// SnapshotIdentity records public information from one validated snapshot.
+// It intentionally omits private-key bytes and private trust material.
+type SnapshotIdentity struct {
+	Name              string
+	ServerName        string
+	ServerLeaf        string
+	CertificatePEM    []byte
+	ClientRootsPEM    []byte
+	AuthorizedClients []string
+}
+
+func InspectSnapshot(rootPath, name string) (*SnapshotIdentity, error) {
+	root, err := Open(rootPath)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	snapshot, err := root.Snapshot(name)
+	if err != nil {
+		return nil, err
+	}
+	defer snapshot.Close()
+	server, err := snapshot.LoadServer()
+	if err != nil {
+		return nil, err
+	}
+	clients := make([]string, 0, len(server.ClientLeaves))
+	for leaf := range server.ClientLeaves {
+		clients = append(clients, hex.EncodeToString(leaf[:]))
+	}
+	slices.Sort(clients)
+	return &SnapshotIdentity{
+		Name: name, ServerName: server.ServerName,
+		ServerLeaf:        hex.EncodeToString(sha256Digest(server.Identity.Certificate[0])),
+		CertificatePEM:    append([]byte(nil), server.CertificatePEM...),
+		ClientRootsPEM:    append([]byte(nil), server.ClientRootsPEM...),
+		AuthorizedClients: clients,
+	}, nil
+}
+
+func sha256Digest(value []byte) []byte {
+	digest := sha256.Sum256(value)
+	return digest[:]
 }
 
 // MutualTLS returns the base TLS configuration for the authenticated profile.
