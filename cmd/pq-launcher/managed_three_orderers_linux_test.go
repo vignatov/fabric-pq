@@ -611,11 +611,22 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		blocks := checkBlock(1, 1)
 		hash := protoutil.BlockHeaderHash(blocks[0].GetHeader())
 		for _, block := range blocks {
-			require.True(t, proto.Equal(update.GetConfig(), testfixture.Config(t, block)))
+			envelope, err := protoutil.ExtractEnvelope(block, 0)
+			require.NoError(t, err)
+			committed := &cb.ConfigEnvelope{}
+			header, err := protoutil.UnmarshalEnvelopeOfType(envelope, cb.HeaderType_CONFIG, committed)
+			require.NoError(t, err)
+			require.Equal(t, testfixture.ChannelID, header.GetChannelId())
+			require.True(t, proto.Equal(update.GetConfig(), committed.GetConfig()))
+			require.True(t, proto.Equal(update.GetLastUpdate(), committed.GetLastUpdate()))
+			dataHash, err := protoutil.BlockDataHash(block.GetData())
+			require.NoError(t, err)
+			require.Equal(t, dataHash, block.GetHeader().GetDataHash())
 			require.Equal(t, protoutil.BlockHeaderHash(genesis.GetHeader()), block.GetHeader().GetPreviousHash())
 			require.Equal(t, hash, protoutil.BlockHeaderHash(block.GetHeader()))
 		}
-		t.Logf("B4-R06 all three native orderers served the exact authorized block 1 after fresh replay hash=%x", hash)
+		t.Logf("B4-R06 all three native orderers served the exact authorized block 1 after fresh replay hash=%x signed_update_sha256=%x",
+			hash, sha256.Sum256(protoutil.MarshalOrPanic(update.GetLastUpdate())))
 		return
 	}
 	// A batch-size update advances the checkpoint without changing trust.
