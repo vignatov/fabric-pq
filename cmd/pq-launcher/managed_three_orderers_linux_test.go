@@ -299,8 +299,10 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		acl := channelconfig.ACLValues(map[string]string{
 			resources.Cscc_GetConfigBlock: "/Channel/Application/SampleOrg/Admins",
 		})
-		baselineConfig.GetChannelGroup().GetGroups()["Application"].GetValues()[acl.Key()] =
-			&cb.ConfigValue{Value: protoutil.MarshalOrPanic(acl.Value()), ModPolicy: "Admins"}
+		baselineConfig.GetChannelGroup().GetGroups()["Application"].GetValues()[acl.Key()] = &cb.ConfigValue{
+			Value:     protoutil.MarshalOrPanic(acl.Value()),
+			ModPolicy: "Admins",
+		}
 		setChannelTLSRoots(baselineConfig, nil)
 		setOrgTLSRoots(baselineConfig, "SampleOrg", baselinePrevious.CertBytes())
 		baselineGenesis = commongenesis.NewFactoryImpl(baselineConfig.GetChannelGroup()).Block(mixedBaselineChannel)

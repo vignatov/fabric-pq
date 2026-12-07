@@ -258,14 +258,14 @@ func (n *managedOrgPeer) start(t *testing.T, binary string, fixture testfixture.
 
 func (n *managedOrgPeer) configProposal(t *testing.T, channel string) *pb.SignedProposal {
 	t.Helper()
-	return managedConfigProposal(t, n.admin, cscc.GetChannelConfig, channel)
+	return managedConfigProposal(t, n.admin, cscc.GetChannelConfig, channel, "")
 }
 
-func managedConfigProposal(t *testing.T, signer msp.SigningIdentity, operation, channel string) *pb.SignedProposal {
+func managedConfigProposal(t *testing.T, signer msp.SigningIdentity, operation, channel, headerChannel string) *pb.SignedProposal {
 	t.Helper()
 	creator, err := signer.Serialize()
 	require.NoError(t, err)
-	proposal, _, err := protoutil.CreateChaincodeProposal(cb.HeaderType_ENDORSER_TRANSACTION, "",
+	proposal, _, err := protoutil.CreateChaincodeProposal(cb.HeaderType_ENDORSER_TRANSACTION, headerChannel,
 		&pb.ChaincodeInvocationSpec{ChaincodeSpec: &pb.ChaincodeSpec{
 			ChaincodeId: &pb.ChaincodeID{Name: "cscc"},
 			Input:       &pb.ChaincodeInput{Args: [][]byte{[]byte(operation), []byte(channel)}},
@@ -283,7 +283,7 @@ func verifyManagedMixedACL(t *testing.T, node *managedOrgPeer, denied msp.Signin
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
 		var remote grpcpeer.Peer
-		proposal := managedConfigProposal(t, signer, cscc.GetConfigBlock, mixedBaselineChannel)
+		proposal := managedConfigProposal(t, signer, cscc.GetConfigBlock, mixedBaselineChannel, mixedBaselineChannel)
 		response, err := pb.NewEndorserClient(node.conn).ProcessProposal(ctx, proposal, grpc.Peer(&remote))
 		require.NoError(t, err)
 		verifyManagedRPCTransport(t, "B4-N03 shared-listener config block query", &remote, nil)
