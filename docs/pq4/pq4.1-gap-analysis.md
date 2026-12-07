@@ -70,18 +70,19 @@ need a second bootstrap scheme, policy engine or transport controller.
 | PQ41-I07 No downgrade | Satisfied for capability, policy version/digest and operator transitions. | Channel config and activation |
 | PQ41-I08 Baseline compatibility | Satisfied and isolated. | Unmanaged constructors and B.1/B.2/PQ3 controls |
 | PQ41-I09 No alternate-listener bypass | Satisfied for inventoried operations, administration, CCAAS and shared gRPC routes. | B.3 service policy controls |
-| PQ41-I10 Restart/audit provenance | Satisfied by existing artifacts; PQ4.1 exact-head rerun must emit and retain the selected policy, identity and public fingerprints. | B.4/F02 artifacts and the PQ4.1 acceptance run |
+| PQ41-I10 Restart/audit provenance | Satisfied. The exact-head B.4/F02/PQ3 artifacts retain the selected policy, source/process identity, executable hashes, listener role and public credential fingerprints. | B.4/F02 artifacts and the PQ4.1 acceptance run |
 
 ## Assessment summary
 
 No genuine production implementation gap was found. The remaining work is:
 
-1. reconcile the administrative approval with an explicit provenance
-   limitation;
-2. execute the existing focused/process fixtures at the PQ4.1 exact head;
-3. retain public certificate, executable and process evidence in the PQ4.1
-   acceptance package; and
-4. request independent PQ4.1 review.
+1. retain the administrative approval's explicit provenance limitation;
+2. request independent PQ4.1 review; and
+3. keep future production certification outside this bounded milestone.
+
+The exact-head execution, public hashes, certificate fingerprints and
+job/artifact identities are recorded in
+[pq4.1-acceptance.md](pq4.1-acceptance.md#exact-head-result).
 
 This is a documentation-and-validation-only milestone. A new code path would
 duplicate the reviewed PQ4.0E/B controls and weaken attribution rather than
