@@ -330,11 +330,14 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	// Its unexpected systemd restart must fail through pq-launcher.
 	_, restartErr := exec.Command("/usr/bin/systemctl", "restart", nodes[2].unit).CombinedOutput()
 	_ = restartErr
+	var restartJournal string
 	require.Eventually(t, func() bool {
-		return f02RunOptional("/usr/bin/systemctl", "is-active", nodes[2].unit) != "active"
+		restartJournal = f02RunOptional("/usr/bin/journalctl", "--no-pager", "-u", nodes[2].unit, "-n", "100")
+		return f02RunOptional("/usr/bin/systemctl", "is-active", nodes[2].unit) != "active" &&
+			strings.Contains(restartJournal, "service credential handoff requires supervised recovery")
 	}, 15*time.Second, 100*time.Millisecond)
 	require.Equal(t, rollout.PhaseBlocked, f02ReadState(t, serviceConfig.StateDir).Phase)
-	t.Log("F02-N08 unexpected systemd restart retained BLOCKED and failed closed on staged material")
+	t.Log("F02-N08 unexpected systemd restart retained BLOCKED and pq-launcher refused staged material: service credential handoff requires supervised recovery")
 
 	// Root-owned configuration selection is also proven before any stop.
 	missing := f02RolloutConfig(t, nodes, "f02-missing", filepath.Join(f02Root, "missing-state"), "snapshot-unused")

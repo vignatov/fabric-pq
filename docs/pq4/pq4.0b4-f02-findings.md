@@ -4,15 +4,17 @@
 
 | Finding | Current disposition |
 | --- | --- |
-| B4-F02 trusted rollout supervisor | **INCOMPLETE — implementation and tests supplied; exact-head VM workflow and independent security review not yet recorded** |
+| B4-F02 trusted rollout supervisor | **IMPLEMENTATION SUPPORTED FOR MERGE in the bounded single-VM scope — exact-head VM workflow and follow-up security review are recorded; overall PQ4.0B disposition remains separate and INCOMPLETE** |
 
-F02 is not accepted because code is present or because unit tests pass. The security guarantee is acceptable only after:
+The bounded F02 implementation has now demonstrated:
 
 1. the real failed-readiness sequence executes with three native systemd orderers;
 2. the restarted supervisor refuses the persisted `BLOCKED` state;
 3. authenticated recovery verifies old-client rejection, strict administration, quorum and an exact fresh block;
 4. members 2 and 3 remain untouched until explicit continuation;
 5. the independent reviewer records the result at the exact source and executable revision.
+
+The reviewer supports merge of this single-VM supervisor implementation while explicitly withholding overall PQ4.0B acceptance, production/distributed security certification and PQ4.1 authorization.
 
 ## Implementation properties
 
