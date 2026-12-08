@@ -181,6 +181,7 @@ func TestPQ40EResponseLeaseSurvivesBlockedSend(t *testing.T) {
 		Height: func() (uint64, error) { return 1, nil },
 		Sync:   func() error { return nil },
 	})
+	testfixture.MarkLegacyGenesis(&controller, genesis)
 	require.NoError(t, controller.Recover(true))
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
