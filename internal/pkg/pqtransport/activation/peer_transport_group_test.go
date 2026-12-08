@@ -46,6 +46,10 @@ func peerGroupFixture(t *testing.T) (*Store, []*PeerTransportCandidate, *Transpo
 		bindings[id] = pqtransport.ChannelBinding{Sequence: config.GetConfig().GetSequence(), Digest: hex.EncodeToString(digest[:])}
 		channels = append(channels, &Channel{
 			Store: store, Gate: &Gate{}, Network: "network", Node: "node", ID: id,
+			LegacyGenesis: &LegacyGenesis{
+				Class: LegacyGenesisClass, Network: "network", Node: "node", Channel: id,
+				GenesisHash: hex.EncodeToString(protoutil.BlockHeaderHash(genesis.GetHeader())),
+			},
 			Signer: key.Public().(*mldsa.PublicKey), Crypto: crypto, Publish: func(*channelconfig.Bundle) error { return nil },
 			Ledger: Ledger{LatestConfig: func() (*cb.Block, error) { return genesis, nil }, Block: func(uint64) (*cb.Block, error) { return genesis, nil }, Height: func() (uint64, error) { return 1, nil }},
 		})

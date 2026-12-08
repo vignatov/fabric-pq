@@ -49,6 +49,7 @@ func pq40eController(t *testing.T) *activation.Channel {
 		Height: func() (uint64, error) { return 1, nil },
 		Sync:   func() error { return nil },
 	})
+	testfixture.MarkLegacyGenesis(&controller, genesis)
 	require.NoError(t, controller.Recover(true))
 	return &controller
 }

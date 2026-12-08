@@ -95,15 +95,12 @@ On managed protected registry open:
 1. authenticate the enrollment manifest/history;
 2. authenticate the policy/checkpoint;
 3. authenticate and validate the pinned roster, if present;
-4. read or initialize one activation-store record named
-   `genesis-classification`;
-5. if the record is absent, write an exact lock containing network, node,
-   cutover identity/version, roster digest, authoritative signer digest and
-   entries;
-6. if the record exists, require it to be exactly equal to the current
-   authenticated classification; and
-7. provide the verified exact legacy entry, or no legacy entry, to every
-   channel controller.
+4. if the store already has `genesis-classification`, require an exact match
+   with the currently authenticated classification;
+5. provide the verified exact legacy entry, or no legacy entry, to every
+   channel controller; and
+6. at the first authentic block-zero verification for a channel, durably
+   install the exact lock before that channel is admitted.
 
 A manifest with no roster initializes a `fresh-only` lock. It cannot later add a
 legacy roster. A migrated manifest with a roster initializes the approved fixed
@@ -128,7 +125,8 @@ For an existing PQ4.0E protected node:
 5. sign a new enrollment manifest that pins the roster path and digest, while
    retaining the existing signed history relationship;
 6. start the managed node once so it validates the roster against current
-   policy/checkpoint and persists `genesis-classification`;
+   policy/checkpoint and exact authentic block zero, then persists
+   `genesis-classification`;
 7. retain the external approval identifying the cutover and exact roster
    digest; and
 8. use the same roster digest for all subsequent protected generations.

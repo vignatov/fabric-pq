@@ -57,7 +57,11 @@ func (e Evidence) Load() (*Manifest, error) {
 		if err != nil {
 			return nil, fmt.Errorf("resolve protected state directory: %w", err)
 		}
-		for _, path := range append(paths, verified.Executable) {
+		evidencePaths := append(paths, verified.Executable)
+		if verified.LegacyAllowlist != "" {
+			evidencePaths = append(evidencePaths, verified.LegacyAllowlist)
+		}
+		for _, path := range evidencePaths {
 			resolved, err := filepath.EvalSymlinks(path)
 			if err != nil {
 				return nil, fmt.Errorf("resolve provisioning evidence: %w", err)

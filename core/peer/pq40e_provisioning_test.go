@@ -197,6 +197,7 @@ func TestPQ40EControlledSnapshotProvisioning(t *testing.T) {
 		Generation: 1, Executable: filepath.Join(workspace, "pq40e3-peer.test"),
 		SnapshotAuthority: "pq40e3-test-provisioner",
 	}
+	fixture.AddLegacyRoster(t, &manifest, authoritySigner, genesis)
 	manifestPayload, err := json.Marshal(manifest)
 	require.NoError(t, err)
 	signedManifest, err := signProvisioningTestDocument(authoritySigner, "fabric-pq/enrollment/v1\x00", manifest)

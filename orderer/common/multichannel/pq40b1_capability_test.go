@@ -3,12 +3,19 @@
 package multichannel
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
 	"testing"
 
 	cb "github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric/common/capabilities"
 	"github.com/hyperledger/fabric/common/channelconfig"
+	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
+	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation/testfixture"
+	"github.com/hyperledger/fabric/internal/pkg/pqtransport/enrollment"
 	"github.com/hyperledger/fabric/protoutil"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
@@ -21,6 +28,31 @@ func TestPQ40B1OrdererRejectsUnmanagedCapabilityGenesis(t *testing.T) {
 	require.NoError(t, err)
 	_, err = r.newLedgerResources(envelope)
 	require.ErrorContains(t, err, "requires authenticated managed channel protection")
+}
+
+func TestPQ42F01OrdererRejectsUnclassifiedBaselineBeforeLedger(t *testing.T) {
+	fixture := testfixture.New(t)
+	genesis := testfixture.Genesis(t)
+	state := t.TempDir()
+	store, err := activation.OpenStore(state, nil)
+	require.NoError(t, err)
+	fixture.Provision(t, store, testfixture.Config(t, genesis))
+	key := fixture.Channel(store, activation.Ledger{}).Signer.Bytes()
+	keyPath := filepath.Join(state, "policy-key")
+	require.NoError(t, os.WriteFile(keyPath, key, 0o600))
+	keyDigest := sha256.Sum256(key)
+	registry, err := enrollment.OpenProtectedRegistry(&enrollment.Manifest{
+		Mode: enrollment.Protected, Network: testfixture.Network, Node: testfixture.Node,
+		Profile: pqtransport.ProfileV1, PolicySigner: keyPath,
+		PolicySignerDigest: hex.EncodeToString(keyDigest[:]),
+		StateDir:           state, LedgerDir: t.TempDir(),
+	})
+	require.NoError(t, err)
+	r := &Registrar{bccsp: fixture.Crypto, protected: managedProtectedChannels(registry)}
+	envelope, err := protoutil.ExtractEnvelope(genesis, 0)
+	require.NoError(t, err)
+	_, err = r.newLedgerResources(envelope)
+	require.ErrorContains(t, err, "fresh protected genesis requires PactwayPQTransportV1")
 }
 
 func TestPQ40B1OrdererRejectsFabricAuthorizedCapabilityChanges(t *testing.T) {

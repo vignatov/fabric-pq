@@ -293,6 +293,7 @@ func chaincodeAdmissionFixture(t *testing.T) func() *activation.Channel {
 			LatestConfig: func() (*cb.Block, error) { return genesis, nil },
 			Block:        func(uint64) (*cb.Block, error) { return genesis, nil },
 		})
+		testfixture.MarkLegacyGenesis(&channel, genesis)
 		require.NoError(t, channel.Recover(true))
 		return &channel
 	}

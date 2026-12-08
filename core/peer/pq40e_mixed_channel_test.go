@@ -129,9 +129,6 @@ func testMixedPeerPublicationFailureAndRestart(t *testing.T, transportCapability
 	store, err := activation.OpenStore(state, nil)
 	require.NoError(t, err)
 	fixture.Provision(t, store, protectedBase)
-	key := fixture.Channel(store, activation.Ledger{}).Signer.Bytes()
-	keyFile := filepath.Join(state, "policy-key")
-	require.NoError(t, os.WriteFile(keyFile, key, 0o600))
 	id := sha256.Sum256([]byte(testfixture.ChannelID))
 	anchor, err := json.Marshal(hex.EncodeToString(protoutil.BlockHeaderHash(protectedGenesis.GetHeader())))
 	require.NoError(t, err)
@@ -139,10 +136,18 @@ func testMixedPeerPublicationFailureAndRestart(t *testing.T, transportCapability
 	approval, err := json.Marshal(fixture.Authorize(t, 1, protectedBase, update.GetConfig()))
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(state, fmt.Sprintf("approval-%x-2", id)), approval, 0o600))
-	manifest := &enrollment.Manifest{
-		Mode: enrollment.Protected, Network: testfixture.Network, Node: testfixture.Node,
-		Profile: pqtransport.ProfileV1, PolicySigner: keyFile, PolicySignerDigest: fmt.Sprintf("%x", sha256.Sum256(key)),
-		StateDir: state, LedgerDir: filepath.Join(root, "ledgersData"),
+	manifest := &enrollment.Manifest{}
+	if transportCapability {
+		key := fixture.Channel(store, activation.Ledger{}).Signer.Bytes()
+		keyFile := filepath.Join(state, "policy-key")
+		require.NoError(t, os.WriteFile(keyFile, key, 0o600))
+		manifest = &enrollment.Manifest{
+			Mode: enrollment.Protected, Network: testfixture.Network, Node: testfixture.Node,
+			Profile: pqtransport.ProfileV1, PolicySigner: keyFile, PolicySignerDigest: fmt.Sprintf("%x", sha256.Sum256(key)),
+			StateDir: state, LedgerDir: filepath.Join(root, "ledgersData"),
+		}
+	} else {
+		manifest = fixture.LegacyEnrollment(t, state, filepath.Join(root, "ledgersData"), protectedGenesis)
 	}
 	start := func(failRetirement bool) (*Peer, *comm.GRPCServer, *atomic.Uint64, func()) {
 		t.Helper()

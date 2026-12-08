@@ -48,7 +48,7 @@ import (
 const promotionRaftID = 4
 
 func TestPQ40DProtectedParticipationPromotion(t *testing.T) {
-	testProtectedParticipationPromotion(t, false, false)
+	testProtectedParticipationPromotion(t, true, false)
 }
 
 func TestPQ40EManagedOrdererNonGenesisPromotion(t *testing.T) {
@@ -167,12 +167,15 @@ func testProtectedParticipationPromotion(t *testing.T, managed, transportCapabil
 	}
 	var registrar *Registrar
 	if managed {
-		key := controller.Signer.Bytes()
-		registry, err := enrollment.OpenProtectedRegistry(&enrollment.Manifest{
+		manifest := &enrollment.Manifest{
 			Mode: enrollment.Protected, Network: testfixture.Network, Node: testfixture.Node, Profile: pqtransport.ProfileV1,
 			StateDir: root, LedgerDir: config.FileLedger.Location, PolicySigner: anchor,
-			PolicySignerDigest: fmt.Sprintf("%x", sha256.Sum256(key)),
-		})
+			PolicySignerDigest: fmt.Sprintf("%x", sha256.Sum256(controller.Signer.Bytes())),
+		}
+		if !transportCapability {
+			manifest = fixture.LegacyEnrollment(t, root, config.FileLedger.Location, genesis)
+		}
+		registry, err := enrollment.OpenProtectedRegistry(manifest)
 		require.NoError(t, err)
 		config.General.PQActivation = localconfig.PQActivation{}
 		registrar = NewManagedRegistrar(config, factory, fixture.Fabric, &disabled.Provider{}, fixture.Crypto, dialer, registry, nil, publish)
@@ -302,11 +305,17 @@ func pq40dVerifiedOrdererJoinAnchor(t *testing.T, fixture testfixture.Fixture, g
 	require.NoError(t, os.WriteFile(genesisPath, genesisHash, 0o600))
 	require.NoError(t, os.WriteFile(genesisPath+".block", protoutil.MarshalOrPanic(genesis), 0o600))
 
-	registry, err := enrollment.OpenProtectedRegistry(&enrollment.Manifest{
+	manifest := &enrollment.Manifest{
 		Mode: enrollment.Protected, Network: testfixture.Network, Node: testfixture.Node,
 		Profile: pqtransport.ProfileV1, StateDir: stateDir, LedgerDir: t.TempDir(),
 		PolicySigner: signerPath, PolicySignerDigest: hex.EncodeToString(signerDigest[:]),
-	})
+	}
+	genesisBundle, err := channelconfig.NewBundle(testfixture.ChannelID, testfixture.Config(t, genesis), fixture.Crypto)
+	require.NoError(t, err)
+	if !channelconfig.PQTransportRequired(genesisBundle) {
+		manifest = fixture.LegacyEnrollment(t, stateDir, manifest.LedgerDir, genesis)
+	}
+	registry, err := enrollment.OpenProtectedRegistry(manifest)
 	require.NoError(t, err)
 	verified, err := provisioning.VerifyJoinHistory(
 		registry, testfixture.ChannelID, []*cb.Block{genesis, target}, target.GetHeader().GetNumber(), fixture.Crypto,

@@ -8,6 +8,7 @@ package activation
 import (
 	"bytes"
 	"crypto/mldsa"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,6 +25,34 @@ import (
 type signedDocument struct {
 	Payload   []byte
 	Signature []byte
+}
+
+const (
+	GenesisClassificationVersion = "fabric-pq/genesis-classification/v1"
+	LegacyGenesisClass           = "LEGACY_PROTECTED"
+)
+
+type LegacyGenesis struct {
+	Class             string `json:"class"`
+	Network           string `json:"network"`
+	Node              string `json:"node"`
+	Channel           string `json:"channel"`
+	GenesisHash       string `json:"genesis_hash"`
+	CheckpointVersion uint64 `json:"checkpoint_version"`
+	CheckpointDigest  string `json:"checkpoint_digest"`
+	CutoverID         string `json:"cutover_id"`
+	RosterVersion     uint64 `json:"roster_version"`
+}
+
+type GenesisClassification struct {
+	FormatVersion   string                   `json:"format_version"`
+	Network         string                   `json:"network"`
+	Node            string                   `json:"node"`
+	AuthorityDigest string                   `json:"authority_digest,omitempty"`
+	CutoverID       string                   `json:"cutover_id,omitempty"`
+	RosterVersion   uint64                   `json:"roster_version,omitempty"`
+	RosterDigest    string                   `json:"roster_digest,omitempty"`
+	Channels        map[string]LegacyGenesis `json:"channels,omitempty"`
 }
 
 // AuthenticateRegistry reads the active checkpoint and validates its policy
@@ -78,6 +107,8 @@ func (s *Store) AuthenticateRegistry(signer *mldsa.PublicKey, network, node stri
 		name := entry.Name()
 		var hash string
 		switch {
+		case name == "genesis-classification":
+			continue
 		case strings.HasPrefix(name, "genesis-"):
 			hash = strings.TrimSuffix(strings.TrimPrefix(name, "genesis-"), ".block")
 		case strings.HasPrefix(name, "join-orderer-"):
@@ -104,6 +135,104 @@ func (s *Store) AuthenticateRegistry(signer *mldsa.PublicKey, network, node stri
 		}
 	}
 	return policy, nil
+}
+
+// LockGenesisClassification installs the authenticated one-time cutover
+// classification or verifies that a later restart presents the same frozen
+// cohort. At first legacy-roster installation, every entry must match the
+// current independently authenticated checkpoint.
+func (s *Store) LockGenesisClassification(candidate GenesisClassification) (GenesisClassification, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lockGenesisClassification(candidate)
+}
+
+// CheckGenesisClassification rejects a changed durable cutover during registry
+// startup, while deferring first installation until authentic genesis is
+// available.
+func (s *Store) CheckGenesisClassification(candidate GenesisClassification) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := validateGenesisClassification(candidate); err != nil {
+		return err
+	}
+	existing, err := readRecord[GenesisClassification](s.dir, "genesis-classification")
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read genesis classification: %w", err)
+	}
+	return compareGenesisClassification(existing, candidate)
+}
+
+func validateGenesisClassification(candidate GenesisClassification) error {
+	if candidate.FormatVersion != GenesisClassificationVersion ||
+		candidate.Network == "" || candidate.Node == "" || candidate.Channels == nil {
+		return errors.New("invalid genesis classification")
+	}
+	hasRoster := candidate.RosterDigest != ""
+	if hasRoster != (candidate.CutoverID != "" && candidate.RosterVersion != 0 &&
+		candidate.AuthorityDigest != "" && len(candidate.Channels) != 0) {
+		return errors.New("legacy classification is incomplete")
+	}
+	if !hasRoster &&
+		(candidate.CutoverID != "" || candidate.RosterVersion != 0 || len(candidate.Channels) != 0) {
+		return errors.New("fresh-only classification contains legacy state")
+	}
+	return nil
+}
+
+func compareGenesisClassification(existing, candidate GenesisClassification) error {
+	left, err := json.Marshal(existing)
+	if err != nil {
+		return err
+	}
+	right, err := json.Marshal(candidate)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(left, right) {
+		return errors.New("genesis classification conflicts with durable cutover")
+	}
+	return nil
+}
+
+func (s *Store) lockGenesisClassification(candidate GenesisClassification) (GenesisClassification, error) {
+	if err := validateGenesisClassification(candidate); err != nil {
+		return GenesisClassification{}, err
+	}
+
+	existing, err := readRecord[GenesisClassification](s.dir, "genesis-classification")
+	if err == nil {
+		if err := compareGenesisClassification(existing, candidate); err != nil {
+			return GenesisClassification{}, err
+		}
+		return existing, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return GenesisClassification{}, fmt.Errorf("read genesis classification: %w", err)
+	}
+	current, err := readRecord[checkpoint](s.dir, "checkpoint")
+	if err != nil {
+		return GenesisClassification{}, fmt.Errorf("read migration checkpoint: %w", err)
+	}
+	checkpointDigest := hex.EncodeToString(current.Digest[:])
+	for channel, legacy := range candidate.Channels {
+		if legacy.Class != LegacyGenesisClass || legacy.Network != candidate.Network ||
+			legacy.Node != candidate.Node || legacy.Channel != channel ||
+			legacy.CutoverID != candidate.CutoverID || legacy.RosterVersion != candidate.RosterVersion {
+			return GenesisClassification{}, errors.New("legacy classification entry conflicts with cutover")
+		}
+		if legacy.GenesisHash == "" || legacy.CheckpointVersion != current.Version ||
+			legacy.CheckpointDigest != checkpointDigest {
+			return GenesisClassification{}, errors.New("legacy classification conflicts with authenticated migration checkpoint")
+		}
+	}
+	if err := s.write("genesis-classification", candidate); err != nil {
+		return GenesisClassification{}, err
+	}
+	return candidate, nil
 }
 
 type checkpoint struct {

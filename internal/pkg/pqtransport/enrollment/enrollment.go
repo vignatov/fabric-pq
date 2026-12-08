@@ -33,20 +33,22 @@ const (
 
 // Manifest is the provisioning authority's complete managed-service decision.
 type Manifest struct {
-	Network            string   `json:"network"`
-	Node               string   `json:"node"`
-	Mode               string   `json:"mode"`
-	Generation         uint64   `json:"generation"`
-	Executable         string   `json:"executable"`
-	Arguments          []string `json:"arguments"`
-	Profile            string   `json:"profile"`
-	PolicySigner       string   `json:"policy_signer"`
-	PolicySignerDigest string   `json:"policy_signer_digest"`
-	StateDir           string   `json:"state_dir"`
-	LedgerDir          string   `json:"ledger_dir"`
-	SnapshotAuthority  string   `json:"snapshot_authority,omitempty"`
-	ServiceCredentials string   `json:"service_credentials,omitempty"`
-	verified           *verifiedManifest
+	Network               string   `json:"network"`
+	Node                  string   `json:"node"`
+	Mode                  string   `json:"mode"`
+	Generation            uint64   `json:"generation"`
+	Executable            string   `json:"executable"`
+	Arguments             []string `json:"arguments"`
+	Profile               string   `json:"profile"`
+	PolicySigner          string   `json:"policy_signer"`
+	PolicySignerDigest    string   `json:"policy_signer_digest"`
+	StateDir              string   `json:"state_dir"`
+	LedgerDir             string   `json:"ledger_dir"`
+	LegacyAllowlist       string   `json:"legacy_allowlist,omitempty"`
+	LegacyAllowlistDigest string   `json:"legacy_allowlist_digest,omitempty"`
+	SnapshotAuthority     string   `json:"snapshot_authority,omitempty"`
+	ServiceCredentials    string   `json:"service_credentials,omitempty"`
+	verified              *verifiedManifest
 }
 
 type verifiedManifest struct {
@@ -148,6 +150,9 @@ func Verify(manifestBytes, historyBytes []byte, authority *mldsa.PublicKey) (*Ma
 	default:
 		return nil, errors.New("unknown enrollment mode")
 	}
+	if err := validateLegacyAllowlistManifest(&manifest); err != nil {
+		return nil, err
+	}
 	if manifest.ServiceCredentials != "" && (!filepath.IsAbs(manifest.ServiceCredentials) || filepath.Clean(manifest.ServiceCredentials) != manifest.ServiceCredentials) {
 		return nil, errors.New("service credentials directory must be an absolute clean path")
 	}
@@ -182,6 +187,8 @@ type Registry struct {
 	snapshotAuthority  string
 	serviceCredentials string
 	authorityKey       *mldsa.PublicKey
+	legacy             map[string]activation.LegacyGenesis
+	classification     activation.GenesisClassification
 }
 
 // OpenProtectedRegistry validates protection state and retains the store used
@@ -195,6 +202,9 @@ func OpenProtectedRegistry(manifest *Manifest) (*Registry, error) {
 	}
 	if manifest.SnapshotAuthority != "" && manifest.verified == nil {
 		return nil, errors.New("snapshot provisioning authority requires verified enrollment")
+	}
+	if err := validateLegacyAllowlistLocation(manifest); err != nil {
+		return nil, err
 	}
 	if manifest.verified != nil {
 		encoded, err := json.Marshal(manifest)
@@ -229,9 +239,21 @@ func OpenProtectedRegistry(manifest *Manifest) (*Registry, error) {
 	if err != nil {
 		return nil, err
 	}
+	classification, err := loadGenesisClassification(manifest, policy)
+	if err != nil {
+		return nil, err
+	}
+	if err := store.CheckGenesisClassification(classification); err != nil {
+		return nil, err
+	}
+	legacy := make(map[string]activation.LegacyGenesis, len(classification.Channels))
+	for channel, binding := range classification.Channels {
+		legacy[channel] = binding
+	}
 	registry := &Registry{
 		store: store, key: key, policy: policy, network: manifest.Network,
 		node: manifest.Node, root: manifest.LedgerDir, stateDir: manifest.StateDir,
+		legacy: legacy, classification: classification,
 		serviceCredentials: manifest.ServiceCredentials,
 	}
 	if manifest.verified != nil && manifest.SnapshotAuthority != "" {
@@ -345,14 +367,39 @@ func (r *Registry) Controller(id string, crypto bccsp.BCCSP) *activation.Channel
 	if !r.RequiresProtection(id) {
 		return nil
 	}
-	return &activation.Channel{
+	controller := &activation.Channel{
 		ID: id, Network: r.network, Node: r.node, Signer: r.key,
 		Store: r.store, Gate: &activation.Gate{}, Crypto: crypto,
+		GenesisClassification: &r.classification,
 	}
+	if legacy, ok := r.legacy[id]; ok {
+		authorization := legacy
+		controller.LegacyGenesis = &authorization
+	}
+	return controller
 }
 
 // RequiresProtection reports the authenticated channel selection.
 func (r *Registry) RequiresProtection(id string) bool {
 	_, ok := r.policy.Channel(id)
 	return ok
+}
+
+// ValidateGenesisConfiguration rejects an impossible protected genesis class
+// before a peer/orderer creates an initial ledger. Exact block identity is
+// still checked by the activation controller.
+func (r *Registry) ValidateGenesisConfiguration(id string, resources channelconfig.Resources) error {
+	if r == nil || !r.RequiresProtection(id) {
+		return errors.New("channel is not enrolled for protected genesis")
+	}
+	_, legacy := r.legacy[id]
+	transportRequired := channelconfig.PQTransportRequired(resources)
+	switch {
+	case transportRequired && legacy:
+		return errors.New("legacy protected genesis conflicts with PactwayPQTransportV1")
+	case !transportRequired && !legacy:
+		return errors.New("fresh protected genesis requires PactwayPQTransportV1")
+	default:
+		return nil
+	}
 }

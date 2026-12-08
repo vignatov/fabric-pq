@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -73,6 +74,15 @@ func (f Fixture) Channel(store *activation.Store, ledger activation.Ledger) acti
 	return activation.Channel{
 		Store: store, Gate: &activation.Gate{}, Ledger: ledger, Network: Network, Node: Node,
 		ID: ChannelID, Signer: f.key.Public().(*mldsa.PublicKey), Crypto: f.Crypto,
+	}
+}
+
+// MarkLegacyGenesis gives a component fixture the same exact historical
+// classification that production obtains from the signed roster.
+func MarkLegacyGenesis(channel *activation.Channel, genesis *cb.Block) {
+	channel.LegacyGenesis = &activation.LegacyGenesis{
+		Class: activation.LegacyGenesisClass, Network: channel.Network, Node: channel.Node,
+		Channel: channel.ID, GenesisHash: hex.EncodeToString(protoutil.BlockHeaderHash(genesis.GetHeader())),
 	}
 }
 
@@ -190,6 +200,80 @@ func (f Fixture) ProvisionForNode(t *testing.T, store *activation.Store, config 
 	policy.Node = node
 	payload, signature := f.sign(t, policy)
 	require.NoError(t, store.Provision(pqtransport.Checkpoint{Version: 1, Digest: sha256.Sum256(payload)}, payload, signature))
+}
+
+// LegacyEnrollment creates a separately signed historical exception for
+// component tests that intentionally exercise pre-capability protected
+// channels. Runtime code cannot construct this record from channel config.
+func (f Fixture) LegacyEnrollment(t *testing.T, stateDir, ledgerDir string, genesis *cb.Block) *enrollment.Manifest {
+	t.Helper()
+	authority, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	require.NoError(t, err)
+	policySigner := f.key.Public().(*mldsa.PublicKey).Bytes()
+	policySignerPath := filepath.Join(t.TempDir(), "policy-signer.pub")
+	require.NoError(t, os.WriteFile(policySignerPath, policySigner, 0o600))
+	policySignerDigest := sha256.Sum256(policySigner)
+	manifest := enrollment.Manifest{
+		Network: Network, Node: Node, Mode: enrollment.Protected, Generation: 1,
+		Executable: filepath.Join(t.TempDir(), "peer"), Arguments: []string{"node", "start"},
+		Profile: pqtransport.ProfileV1, PolicySigner: policySignerPath,
+		PolicySignerDigest: hex.EncodeToString(policySignerDigest[:]),
+		StateDir:           stateDir, LedgerDir: ledgerDir,
+	}
+	f.AddLegacyRoster(t, &manifest, authority, genesis)
+	manifestBytes := signEnrollmentDocument(t, authority, "fabric-pq/enrollment/v1\x00", manifest)
+	var payload enrollment.Envelope
+	require.NoError(t, json.Unmarshal(manifestBytes, &payload))
+	manifestDigest := sha256.Sum256(payload.Payload)
+	historyBytes := signEnrollmentDocument(t, authority, "fabric-pq/enrollment-history/v1\x00", enrollment.History{
+		Network: Network, Node: Node, Generation: 1, ProtectedEver: true,
+		ManifestDigest: hex.EncodeToString(manifestDigest[:]),
+	})
+	verified, err := enrollment.Verify(manifestBytes, historyBytes, authority.Public().(*mldsa.PublicKey))
+	require.NoError(t, err)
+	return verified
+}
+
+// AddLegacyRoster adds an independently signed historical exception to an
+// enrollment fixture before the caller signs the manifest itself.
+func (f Fixture) AddLegacyRoster(t *testing.T, manifest *enrollment.Manifest, authority *mldsa.PrivateKey, genesis *cb.Block) {
+	t.Helper()
+	rawCheckpoint, err := os.ReadFile(filepath.Join(manifest.StateDir, "checkpoint"))
+	require.NoError(t, err)
+	var checkpoint struct {
+		Version uint64
+		Digest  [sha256.Size]byte
+	}
+	require.NoError(t, json.Unmarshal(rawCheckpoint, &checkpoint))
+	roster := enrollment.LegacyGenesisRoster{
+		FormatVersion: enrollment.LegacyGenesisFormatV1,
+		CutoverID:     "test-legacy-cutover-v1",
+		RosterVersion: 1,
+		Network:       manifest.Network,
+		Node:          manifest.Node,
+		Channels: []enrollment.LegacyGenesisEntry{{
+			Class: enrollment.LegacyGenesisClass, Channel: ChannelID,
+			GenesisHash:       hex.EncodeToString(protoutil.BlockHeaderHash(genesis.GetHeader())),
+			CheckpointVersion: checkpoint.Version, CheckpointDigest: hex.EncodeToString(checkpoint.Digest[:]),
+		}},
+	}
+	rosterBytes := signEnrollmentDocument(t, authority, enrollment.LegacyGenesisRosterDomain, roster)
+	rosterPath := filepath.Join(t.TempDir(), "legacy-roster")
+	require.NoError(t, os.WriteFile(rosterPath, rosterBytes, 0o600))
+	rosterDigest := sha256.Sum256(rosterBytes)
+	manifest.LegacyAllowlist = rosterPath
+	manifest.LegacyAllowlistDigest = hex.EncodeToString(rosterDigest[:])
+}
+
+func signEnrollmentDocument(t *testing.T, key *mldsa.PrivateKey, domain string, document any) []byte {
+	t.Helper()
+	payload, err := json.Marshal(document)
+	require.NoError(t, err)
+	signature, err := key.Sign(rand.Reader, append([]byte(domain), payload...), nil)
+	require.NoError(t, err)
+	encoded, err := json.Marshal(enrollment.Envelope{Payload: payload, Signature: signature})
+	require.NoError(t, err)
+	return encoded
 }
 
 // AuthorizeForNode signs a test transition for a specific managed node.

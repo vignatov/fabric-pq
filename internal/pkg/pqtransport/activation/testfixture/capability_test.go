@@ -22,9 +22,16 @@ func TestPQ40B1GenesisBinding(t *testing.T) {
 	controller := fixture.Channel(nil, activation.Ledger{})
 	legacy := Genesis(t)
 	protected := TransportGenesis(t)
+	controller.LegacyGenesis = &activation.LegacyGenesis{
+		Class: activation.LegacyGenesisClass, Network: Network, Node: Node,
+		Channel: ChannelID, GenesisHash: hex.EncodeToString(protoutil.BlockHeaderHash(legacy.GetHeader())),
+	}
 	require.NoError(t, controller.VerifyCapabilityBinding(legacy, legacy))
+	require.ErrorContains(t, controller.VerifyCapabilityBinding(protected, protected), "legacy protected genesis conflicts")
+	controller.LegacyGenesis = nil
 	require.NoError(t, controller.VerifyCapabilityBinding(protected, protected))
-	require.ErrorContains(t, controller.VerifyCapabilityBinding(legacy, protected), "conflicts with genesis")
+	require.ErrorContains(t, controller.VerifyCapabilityBinding(legacy, legacy), "fresh protected genesis requires")
+	require.ErrorContains(t, controller.VerifyCapabilityBinding(legacy, protected), "fresh protected genesis requires")
 	require.ErrorContains(t, controller.VerifyCapabilityBinding(protected, legacy), "conflicts with genesis")
 }
 
@@ -42,6 +49,29 @@ func TestPQ40B1AuthenticatedFreshGenesis(t *testing.T) {
 	controller := fixture.Channel(store, activation.Ledger{})
 	require.NoError(t, controller.AuthorizeGenesis(genesis))
 	require.Error(t, controller.AuthorizeGenesis(Genesis(t)))
+}
+
+func TestPQ42F01AuthorizedUpdatePreservesClassification(t *testing.T) {
+	fixture := New(t)
+	for _, test := range []struct {
+		name    string
+		genesis *cb.Block
+		legacy  bool
+	}{
+		{name: "fresh protected", genesis: TransportGenesis(t)},
+		{name: "approved legacy", genesis: Genesis(t), legacy: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			base := Config(t, test.genesis)
+			update := fixture.Update(t, base)
+			target := fixture.SignedBlock(t, test.genesis, fixture.Envelope(t, update), 1)
+			controller := fixture.Channel(nil, activation.Ledger{})
+			if test.legacy {
+				MarkLegacyGenesis(&controller, test.genesis)
+			}
+			require.NoError(t, controller.VerifyCapabilityBinding(test.genesis, target))
+		})
+	}
 }
 
 func TestPQ40B1RecoveryQuarantinesRemovedCapability(t *testing.T) {

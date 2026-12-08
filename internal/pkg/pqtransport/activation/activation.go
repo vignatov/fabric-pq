@@ -84,6 +84,8 @@ type Channel struct {
 	// PeerNonblockingAdmission is enabled only when the peer state provider
 	// retains a generation lease through validation and commit.
 	PeerNonblockingAdmission bool
+	LegacyGenesis            *LegacyGenesis
+	GenesisClassification    *GenesisClassification
 	publication              func(*channelconfig.Bundle) (func(), error)
 }
 
@@ -242,6 +244,36 @@ func (c *Channel) verifyOperator(previous, next configuration, record journal) e
 	return c.match(approved, next)
 }
 
+func (c *Channel) verifyGenesisClassification(genesis configuration) error {
+	transportRequired := channelconfig.PQTransportRequired(genesis.bundle)
+	if c.LegacyGenesis == nil {
+		if !transportRequired {
+			return errors.New("fresh protected genesis requires PactwayPQTransportV1")
+		}
+		return nil
+	}
+	legacy := c.LegacyGenesis
+	if transportRequired {
+		return errors.New("legacy protected genesis conflicts with PactwayPQTransportV1")
+	}
+	if legacy.Network != c.Network || legacy.Node != c.Node ||
+		legacy.Channel != c.ID || legacy.Class != LegacyGenesisClass {
+		return errors.New("legacy genesis classification conflicts with protected channel identity")
+	}
+	if legacy.GenesisHash != genesis.identity.Header {
+		return errors.New("legacy genesis classification conflicts with authentic genesis")
+	}
+	return nil
+}
+
+func (c *Channel) lockGenesisClassification() error {
+	if c.GenesisClassification == nil {
+		return nil
+	}
+	_, err := c.Store.LockGenesisClassification(*c.GenesisClassification)
+	return err
+}
+
 func (c *Channel) match(policy *pqtransport.Policy, current configuration) error {
 	binding, found := policy.Channel(c.ID)
 	if !found || binding != current.binding {
@@ -266,10 +298,13 @@ func (c *Channel) VerifyCapabilityBinding(genesis, target *cb.Block) error {
 	if initial.identity.Number != 0 || initial.binding.Sequence != 0 {
 		return errors.New("transport capability requires an authentic genesis configuration")
 	}
+	if err := c.verifyGenesisClassification(initial); err != nil {
+		return err
+	}
 	if channelconfig.PQTransportRequired(initial.bundle) != channelconfig.PQTransportRequired(current.bundle) {
 		return errors.New("transport capability conflicts with genesis")
 	}
-	return nil
+	return c.lockGenesisClassification()
 }
 
 func (c *Channel) latest() (configuration, error) {
@@ -639,6 +674,14 @@ func (c *Channel) recoverAtTransportEpoch(replaySettled, orderer, requirePublish
 	initial, err := c.config(genesis)
 	if err != nil {
 		return c.quarantine(err)
+	}
+	if err := c.verifyGenesisClassification(initial); err != nil {
+		return c.quarantine(err)
+	}
+	if c.GenesisClassification != nil {
+		if _, err := s.lockGenesisClassification(*c.GenesisClassification); err != nil {
+			return c.quarantine(err)
+		}
 	}
 	if initial.identity.Number != 0 || initial.binding.Sequence != 0 ||
 		channelconfig.PQTransportRequired(initial.bundle) != channelconfig.PQTransportRequired(committed.bundle) {
