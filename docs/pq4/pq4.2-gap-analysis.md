@@ -67,7 +67,7 @@ requirement for newly provisioned protected channels.
 | PQ42-I02 Capability immutability | Implemented | Bundle validation and native peer/orderer/recovery checks reject later add/remove/replacement. |
 | PQ42-I03 Fabric authorization | Implemented | `verifyFabric` runs before operator lookup and native commit. |
 | PQ42-I04 Independent operator authorization | Implemented | Exact separately signed transition and replacement policy are required before protected activation. |
-| PQ42-I05 Exact binding agreement | Implemented after exclusion of the unclassified genesis class | Network/node/channel/sequence/digest/checkpoint matching is present. |
+| PQ42-I05 Exact binding agreement | Implemented; I01 separately owns genesis classification | Network/node/channel/sequence/digest/checkpoint matching is present. |
 | PQ42-I06 Monotonic progression | Implemented | Version, sequence, digest and block-order checks refuse replay/skip/rollback within the supported host freshness model. |
 | PQ42-I07 Durable activation | Implemented | Journal, admission fence, commit verification, durable checkpoint and publication/recovery ordering are present. |
 | PQ42-I08 Multi-channel isolation | Implemented | Operator verification forbids unrelated policy binding mutations; shared transport coordination preserves listener floor. |
@@ -128,7 +128,7 @@ PQ4.2 must not silently implement it.
 
 **Disposition B — PQ4.2 incomplete.**
 
-Nine invariants have adequate existing bounded implementation evidence.
+Eight invariants have adequate existing bounded implementation evidence.
 PQ42-I01 is not established, and PQ42-I10 remains partial because an unrelated
 capability-less baseline genesis cannot be distinguished from an explicitly
 authorized historical protected genesis. No exact genesis-boundary claim can

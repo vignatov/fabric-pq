@@ -139,13 +139,13 @@
         "wrong-network and wrong-channel activation cases"
       ],
       "coverage": "component and native process",
-      "scopeLimitations": ["genesis fresh/legacy class is not represented"],
-      "observedBehavior": "All listed identity/config values are exact-bound and checked; genesis class remains absent.",
-      "proposedTechnicalAssessment": "IMPLEMENTED_WITH_GENESIS_CLASS_EXCLUSION",
-      "securityGap": "Exact binding is present, but the authenticated schema lacks genesis class.",
-      "requiredAction": "EXTEND_WITH_REMEDIATION_ONLY",
+      "scopeLimitations": ["genesis fresh/legacy classification is a separate I01 property"],
+      "observedBehavior": "All listed network, node, channel, sequence and digest values are exact-bound and checked.",
+      "proposedTechnicalAssessment": "IMPLEMENTED",
+      "securityGap": "",
+      "requiredAction": "REUSE_WITH_I01_REMEDIATION_DEPENDENCY",
       "independentReviewerDecision": "NOT_RECORDED",
-      "overallDisposition": "PARTIAL"
+      "overallDisposition": "IMPLEMENTED_PROPOSED"
     },
     {
       "id": "PQ42-I06",

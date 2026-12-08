@@ -95,7 +95,7 @@ scope limitations remain in
 | PQ42-I02 Capability immutability | PASS, bounded to the selected authentic genesis |
 | PQ42-I03 Fabric authorization | PASS |
 | PQ42-I04 Independent operator authorization | PASS |
-| PQ42-I05 Exact binding agreement | PASS for policy/config values; genesis class missing |
+| PQ42-I05 Exact binding agreement | PASS for policy/config values; I01 separately owns genesis class |
 | PQ42-I06 Monotonic progression | PASS within supported freshness model |
 | PQ42-I07 Durable activation | PASS |
 | PQ42-I08 Multi-channel isolation | PASS |
