@@ -25,7 +25,7 @@ activation journal or consensus mechanism.
 | F01-R07 | Governance P2 | OPEN / INHERITED FROM PQ41-F01 | The separately authenticated PQ4.1 final-approval provenance record remains unavailable. This is not a substitute for, and is not changed by, F01 remediation. |
 | F01-R08 | Evidence P3 | PENDING FINAL HEAD | Exact final PR workflow/job/attempt/artifact IDs and public executable/classification fingerprints must be recorded after the no-further-commit head is run. |
 | F01-R09 | Security P2 | CLOSED | A valid legacy roster, manifest and history signed by the same key as the policy/checkpoint are rejected; key independence no longer depends on `SnapshotAuthority`. |
-| F01-R10 | Availability P3 | CLOSED | First classification state is now locked only after exact genesis, native configuration, authenticated policy binding and config-digest validation succeed, and still before protected transport publication. Invalid bootstrap validation leaves no lock and a corrected authorized retry establishes the same durable classification. |
+| F01-R10 | Availability P3 | CLOSED | First classification state is now locked only after exact genesis, native configuration, authenticated policy binding and config-digest validation succeed, and still before checkpoint completion or protected transport publication. In committed-journal recovery, `active` requires the authenticated next checkpoint and `commitPending` accepts only the authenticated previous/next transition positions before locking. Invalid bootstrap, restart or journal recovery leaves no lock; valid `commitPending` recovery from either checkpoint position establishes the same durable classification before publication. |
 
 ## Security review request
 
@@ -44,7 +44,8 @@ Independent review should verify:
    unchanged; and
 7. the roster authority is cryptographically distinct from the policy signer
    independently of snapshot configuration, and the first classification lock
-   cannot precede complete authenticated bootstrap validation; and
+   cannot precede complete authenticated bootstrap validation or the
+   applicable journal/checkpoint consistency check; and
 8. no P1/P2 code defect remains before merging this remediation.
 
 ## Blocking assessment

@@ -698,6 +698,26 @@ func (c *Channel) recoverAtTransportEpoch(replaySettled, orderer, requirePublish
 			if err := c.verifyOperator(previous, committed, record); err != nil {
 				return c.quarantine(err)
 			}
+			switch record.Phase {
+			case active:
+				if current.Checkpoint != record.Next.Checkpoint {
+					return c.quarantine(errors.New("active journal conflicts with checkpoint"))
+				}
+			case commitPending:
+				if current.Checkpoint != record.Previous.Checkpoint &&
+					current.Checkpoint != record.Next.Checkpoint {
+					return c.quarantine(errors.New("checkpoint conflicts with commit-pending transition"))
+				}
+			}
+			if current.Checkpoint == record.Next.Checkpoint {
+				if err := c.match(policy, committed); err != nil {
+					return c.quarantine(err)
+				}
+				if orderer && committed.identity.Number != 0 &&
+					current.Blocks[c.ID] != committed.identity {
+					return c.quarantine(errors.New("committed block identity conflicts with protected checkpoint"))
+				}
+			}
 			if c.GenesisClassification != nil {
 				if _, err := s.lockGenesisClassification(*c.GenesisClassification); err != nil {
 					return c.quarantine(err)

@@ -78,6 +78,14 @@ verifies that failed bootstrap validation writes no durable classification and
 that a corrected authorized retry establishes one unchanged lock.
 `TestPQ42F01RecoveryPolicyFailureDoesNotLockClassification` verifies the same
 no-premature-lock property for restart reconciliation.
+`TestPQ42F01JournalCheckpointConflictDoesNotLockClassification` exercises the
+committed-block-matches-journal branch for `active` and `commitPending`: an
+authenticated checkpoint outside the journal transition is rejected with no
+classification lock, closed admission and no transport publication.
+`TestPQ42F01CommitPendingRecoveryLocksAfterCheckpointValidation` recovers from
+both authenticated checkpoint positions and observes the lock durable at the
+ledger/checkpoint boundary and again before publication; a subsequent recovery
+preserves identical classification bytes.
 
 ## Focused validation
 
