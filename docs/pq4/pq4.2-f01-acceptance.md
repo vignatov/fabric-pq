@@ -122,4 +122,3 @@ After independent F01 security review and merge:
 3. All ten PQ4.2 invariants and P/N cases are reconciled.
 4. Exact-head PQ4.2 validation is rerun.
 5. Final independent PQ4.2 acceptance is requested before any PQ4.3 work.
-
