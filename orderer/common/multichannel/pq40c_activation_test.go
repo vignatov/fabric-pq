@@ -115,6 +115,9 @@ func testOrdererActivation(t *testing.T, transportCapability bool) {
 	require.NoError(t, lgr.Append(genesis))
 	controller := fixture.Channel(store, view)
 	controller.Validate = checkResources
+	if !transportCapability {
+		testfixture.MarkLegacyGenesis(&controller, genesis)
+	}
 	require.ErrorContains(t, controller.Recover(false), "native replay must settle")
 	_, _, _, admitted := controller.Gate.Acquire()
 	require.False(t, admitted)
@@ -275,6 +278,9 @@ func testOrdererUncertainCommit(t *testing.T, transportCapability bool) {
 			require.NoError(t, lgr.Append(genesis))
 			controller := fixture.Channel(store, view)
 			controller.Validate = checkResources
+			if !transportCapability {
+				testfixture.MarkLegacyGenesis(&controller, genesis)
+			}
 			require.NoError(t, controller.Recover(true))
 			writer, _ := activationWriter(t, fixture, lgr, genesis)
 			update := fixture.Update(t, base)
@@ -353,6 +359,11 @@ func testOrdererCrashRecovery(t *testing.T, transportCapability bool) {
 			_, view := ordererActivationLedger(t, filepath.Join(root, "ledger"), func(string) {})
 			controller := fixture.Channel(store, view)
 			controller.Validate = checkResources
+			if !transportCapability {
+				recoveredGenesis, err := view.Block(0)
+				require.NoError(t, err)
+				testfixture.MarkLegacyGenesis(&controller, recoveredGenesis)
+			}
 			wantSequence := uint64(0)
 			wantWrites := 0
 			if scenario.committed {
@@ -407,6 +418,9 @@ func TestPQ40COrdererCrashWorker(t *testing.T) {
 	require.NoError(t, lgr.Append(genesis))
 	controller := fixture.Channel(store, view)
 	controller.Validate = checkResources
+	if os.Getenv("PQ40B1_CAPABILITY") != "true" {
+		testfixture.MarkLegacyGenesis(&controller, genesis)
+	}
 	controller.Publish = func(*channelconfig.Bundle) error {
 		probe("during-publication")
 		return nil

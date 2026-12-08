@@ -25,6 +25,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -138,22 +139,72 @@ func testManagedOrdererRestart(t *testing.T, transportCapability bool) {
 	adminApproval, err := json.Marshal(fixture.Authorize(t, 2, update.GetConfig(), adminUpdate.GetConfig()))
 	require.NoError(t, err)
 	write(filepath.Join("state", "approval-"+hex.EncodeToString(channelHash[:])+"-3"), adminApproval)
-	environment := append(managedEvidence(t, root, state, ledger, binary, []string{"start"}, fixture, store),
-		"FABRIC_CFG_PATH="+configtest.GetDevConfigDir(), "ORDERER_GENERAL_BOOTSTRAPMETHOD=none",
-		"ORDERER_GENERAL_LOCALMSPDIR="+configtest.GetDevMspDir(), "ORDERER_GENERAL_LISTENADDRESS=127.0.0.1",
-		"ORDERER_GENERAL_LISTENPORT="+mainPort, "ORDERER_FILELEDGER_LOCATION="+ledger,
+	var legacyGenesis *cb.Block
+	if !transportCapability {
+		legacyGenesis = genesis
+	}
+	positiveEvidence := managedEvidence(t, root, state, ledger, binary, []string{"start"}, fixture, store, legacyGenesis)
+	nodeEnvironment := []string{
+		"FABRIC_CFG_PATH=" + configtest.GetDevConfigDir(), "ORDERER_GENERAL_BOOTSTRAPMETHOD=none",
+		"ORDERER_GENERAL_LOCALMSPDIR=" + configtest.GetDevMspDir(), "ORDERER_GENERAL_LISTENADDRESS=127.0.0.1",
+		"ORDERER_GENERAL_LISTENPORT=" + mainPort, "ORDERER_FILELEDGER_LOCATION=" + ledger,
 		"ORDERER_GENERAL_TLS_ENABLED=true", "ORDERER_GENERAL_TLS_CLIENTAUTHREQUIRED=true",
-		"ORDERER_GENERAL_TLS_CERTIFICATE="+certFile, "ORDERER_GENERAL_TLS_PRIVATEKEY="+keyFile,
-		"ORDERER_GENERAL_TLS_ROOTCAS="+caFile, "ORDERER_GENERAL_TLS_CLIENTROOTCAS="+caFile, "ORDERER_GENERAL_CLUSTER_ROOTCAS="+caFile,
-		"ORDERER_ADMIN_LISTENADDRESS=127.0.0.1:"+adminPort, "ORDERER_ADMIN_TLS_ENABLED=true",
-		"ORDERER_ADMIN_TLS_CERTIFICATE="+certFile, "ORDERER_ADMIN_TLS_PRIVATEKEY="+keyFile,
-		"ORDERER_ADMIN_TLS_CLIENTAUTHREQUIRED=true", "ORDERER_ADMIN_TLS_CLIENTROOTCAS="+caFile,
-		"ORDERER_OPERATIONS_LISTENADDRESS=127.0.0.1:"+operationsPort, "ORDERER_OPERATIONS_TLS_ENABLED=true",
-		"ORDERER_OPERATIONS_TLS_CERTIFICATE="+certFile, "ORDERER_OPERATIONS_TLS_PRIVATEKEY="+keyFile,
-		"ORDERER_OPERATIONS_TLS_CLIENTAUTHREQUIRED=true", "ORDERER_OPERATIONS_TLS_CLIENTROOTCAS="+caFile,
-		"ORDERER_CONSENSUS_WALDIR="+filepath.Join(ledger, "wal"),
-		"ORDERER_CONSENSUS_SNAPDIR="+filepath.Join(ledger, "snap"),
-	)
+		"ORDERER_GENERAL_TLS_CERTIFICATE=" + certFile, "ORDERER_GENERAL_TLS_PRIVATEKEY=" + keyFile,
+		"ORDERER_GENERAL_TLS_ROOTCAS=" + caFile, "ORDERER_GENERAL_TLS_CLIENTROOTCAS=" + caFile, "ORDERER_GENERAL_CLUSTER_ROOTCAS=" + caFile,
+		"ORDERER_ADMIN_LISTENADDRESS=127.0.0.1:" + adminPort, "ORDERER_ADMIN_TLS_ENABLED=true",
+		"ORDERER_ADMIN_TLS_CERTIFICATE=" + certFile, "ORDERER_ADMIN_TLS_PRIVATEKEY=" + keyFile,
+		"ORDERER_ADMIN_TLS_CLIENTAUTHREQUIRED=true", "ORDERER_ADMIN_TLS_CLIENTROOTCAS=" + caFile,
+		"ORDERER_OPERATIONS_LISTENADDRESS=127.0.0.1:" + operationsPort, "ORDERER_OPERATIONS_TLS_ENABLED=true",
+		"ORDERER_OPERATIONS_TLS_CERTIFICATE=" + certFile, "ORDERER_OPERATIONS_TLS_PRIVATEKEY=" + keyFile,
+		"ORDERER_OPERATIONS_TLS_CLIENTAUTHREQUIRED=true", "ORDERER_OPERATIONS_TLS_CLIENTROOTCAS=" + caFile,
+		"ORDERER_CONSENSUS_WALDIR=" + filepath.Join(ledger, "wal"),
+		"ORDERER_CONSENSUS_SNAPDIR=" + filepath.Join(ledger, "snap"),
+	}
+	environment := append(slices.Clone(positiveEvidence), nodeEnvironment...)
+	if !transportCapability {
+		t.Run("PQ42F01-N01-unclassified-baseline-genesis", func(t *testing.T) {
+			negativeRoot := t.TempDir()
+			negativeState, negativeLedger := filepath.Join(negativeRoot, "state"), filepath.Join(negativeRoot, "ledger")
+			require.NoError(t, os.Mkdir(negativeState, 0o700))
+			require.NoError(t, os.Mkdir(negativeLedger, 0o700))
+			negativeFactory, err := fileledger.New(negativeLedger, coreledger.GoLevelDB, &disabled.Provider{})
+			require.NoError(t, err)
+			negativeChannel, err := negativeFactory.GetOrCreate(testfixture.ChannelID)
+			require.NoError(t, err)
+			require.NoError(t, negativeChannel.Append(genesis))
+			negativeFactory.Close()
+			negativeStore, err := activation.OpenStore(negativeState, nil)
+			require.NoError(t, err)
+			fixture.Provision(t, negativeStore, base)
+			negativeAnchor, err := json.Marshal(hex.EncodeToString(protoutil.BlockHeaderHash(genesis.GetHeader())))
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(
+				filepath.Join(negativeState, "genesis-"+hex.EncodeToString(channelHash[:])),
+				negativeAnchor, 0o600,
+			))
+			unclassifiedEvidence := managedEvidence(
+				t, negativeRoot, negativeState, negativeLedger, binary, []string{"start"}, fixture, negativeStore,
+			)
+			negativeEnvironment := slices.Clone(nodeEnvironment)
+			for index, value := range negativeEnvironment {
+				switch {
+				case strings.HasPrefix(value, "ORDERER_FILELEDGER_LOCATION="):
+					negativeEnvironment[index] = "ORDERER_FILELEDGER_LOCATION=" + negativeLedger
+				case strings.HasPrefix(value, "ORDERER_CONSENSUS_WALDIR="):
+					negativeEnvironment[index] = "ORDERER_CONSENSUS_WALDIR=" + filepath.Join(negativeLedger, "wal")
+				case strings.HasPrefix(value, "ORDERER_CONSENSUS_SNAPDIR="):
+					negativeEnvironment[index] = "ORDERER_CONSENSUS_SNAPDIR=" + filepath.Join(negativeLedger, "snap")
+				}
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPQ40EManagedOrdererRestart$")
+			cmd.Env = append(os.Environ(), append(slices.Clone(unclassifiedEvidence), negativeEnvironment...)...)
+			output, err := cmd.CombinedOutput()
+			require.Error(t, err)
+			require.Contains(t, string(output), "fresh protected genesis requires PactwayPQTransportV1")
+		})
+	}
 	command := func() *exec.Cmd {
 		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$")
 		cmd.Env = append(os.Environ(), environment...)
@@ -511,14 +562,23 @@ func unusedPort(t *testing.T) string {
 	return port
 }
 
-func managedEvidence(t *testing.T, root, state, ledger, binary string, args []string, fixture testfixture.Fixture, store *activation.Store) []string {
-	return managedEvidenceForNode(t, root, state, ledger, binary, args, fixture, store, testfixture.Node)
+func managedEvidence(t *testing.T, root, state, ledger, binary string, args []string, fixture testfixture.Fixture, store *activation.Store, legacy ...*cb.Block) []string {
+	var genesis *cb.Block
+	if len(legacy) != 0 {
+		genesis = legacy[0]
+	}
+	return managedEvidenceForNodeClassified(t, root, state, ledger, binary, args, fixture, store, testfixture.Node, genesis)
 }
 
 func managedEvidenceForNode(t *testing.T, root, state, ledger, binary string, args []string, fixture testfixture.Fixture, store *activation.Store, node string, services ...string) []string {
+	return managedEvidenceForNodeClassified(t, root, state, ledger, binary, args, fixture, store, node, nil, services...)
+}
+
+func managedEvidenceForNodeClassified(t *testing.T, _ string, state, ledger, binary string, args []string, fixture testfixture.Fixture, store *activation.Store, node string, legacyGenesis *cb.Block, services ...string) []string {
 	t.Helper()
+	evidenceDir := t.TempDir()
 	write := func(name string, data []byte) string {
-		path := filepath.Join(root, name)
+		path := filepath.Join(evidenceDir, name)
 		require.NoError(t, os.WriteFile(path, data, 0o600))
 		return path
 	}
@@ -533,6 +593,39 @@ func managedEvidenceForNode(t *testing.T, root, state, ledger, binary string, ar
 	if len(services) != 0 {
 		manifest.ServiceCredentials = services[0]
 	}
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	require.NoError(t, err)
+	if legacyGenesis != nil {
+		rawCheckpoint, err := os.ReadFile(filepath.Join(state, "checkpoint"))
+		require.NoError(t, err)
+		var checkpoint struct {
+			Version uint64
+			Digest  [sha256.Size]byte
+		}
+		require.NoError(t, json.Unmarshal(rawCheckpoint, &checkpoint))
+		roster := enrollment.LegacyGenesisRoster{
+			FormatVersion: enrollment.LegacyGenesisFormatV1,
+			CutoverID:     "managed-pq40e-legacy-cutover-v1",
+			RosterVersion: 1,
+			Network:       testfixture.Network,
+			Node:          node,
+			Channels: []enrollment.LegacyGenesisEntry{{
+				Class: enrollment.LegacyGenesisClass, Channel: testfixture.ChannelID,
+				GenesisHash:       hex.EncodeToString(protoutil.BlockHeaderHash(legacyGenesis.GetHeader())),
+				CheckpointVersion: checkpoint.Version, CheckpointDigest: hex.EncodeToString(checkpoint.Digest[:]),
+			}},
+		}
+		rosterBytes := signed(t, key, enrollment.LegacyGenesisRosterDomain, roster)
+		rosterPath := write("legacy-roster", rosterBytes)
+		rosterDigest := sha256.Sum256(rosterBytes)
+		manifest.LegacyAllowlist = rosterPath
+		manifest.LegacyAllowlistDigest = hex.EncodeToString(rosterDigest[:])
+		t.Logf(
+			"F01 legacy authorization network=%s node=%s channel=%s cutover=%s roster_version=%d roster_sha256=%x genesis_sha256=%x checkpoint=%d checkpoint_digest=%x",
+			roster.Network, roster.Node, testfixture.ChannelID, roster.CutoverID, roster.RosterVersion,
+			rosterDigest, protoutil.BlockHeaderHash(legacyGenesis.GetHeader()), checkpoint.Version, checkpoint.Digest,
+		)
+	}
 	payload, err := json.Marshal(manifest)
 	require.NoError(t, err)
 	digest = sha256.Sum256(payload)
@@ -540,8 +633,6 @@ func managedEvidenceForNode(t *testing.T, root, state, ledger, binary string, ar
 		Network: manifest.Network, Node: manifest.Node, Generation: 1,
 		ProtectedEver: true, ManifestDigest: hex.EncodeToString(digest[:]),
 	}
-	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
-	require.NoError(t, err)
 	return []string{
 		"PQ40E_MANAGED_TEST_CHILD=1",
 		"PQ40E_AUTHORITY=" + write("authority", key.Public().(*mldsa.PublicKey).Bytes()),
@@ -589,7 +680,11 @@ func testManagedPeerRestart(t *testing.T, transportCapability bool) {
 	anchor, err := json.Marshal(hex.EncodeToString(protoutil.BlockHeaderHash(genesis.GetHeader())))
 	require.NoError(t, err)
 	write(filepath.Join("state", "genesis-"+hex.EncodeToString(id[:])), anchor)
-	evidence := managedEvidence(t, root, state, ledgerRoot, binary, []string{"node", "start"}, fixture, store)
+	var legacyGenesis *cb.Block
+	if !transportCapability {
+		legacyGenesis = genesis
+	}
+	evidence := managedEvidence(t, root, state, ledgerRoot, binary, []string{"node", "start"}, fixture, store, legacyGenesis)
 	peerAddress := "127.0.0.1:" + unusedPort(t)
 	ccAddress := "127.0.0.1:" + unusedPort(t)
 	operationsAddress := "127.0.0.1:" + unusedPort(t)
@@ -637,6 +732,31 @@ func testManagedPeerRestart(t *testing.T, transportCapability bool) {
 		cmd.Env = append(env, evidence...)
 		return cmd
 	}
+	if !transportCapability {
+		t.Run("PQ42F01-N01-unclassified-baseline-genesis", func(t *testing.T) {
+			unclassifiedEvidence := managedEvidence(t, root, state, ledgerRoot, binary, []string{"node", "start"}, fixture, store)
+			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestPQ40EManagedOrdererRestart$")
+			cmd.Env = append(slices.Clone(env), unclassifiedEvidence...)
+			var output bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &output, &output
+			require.NoError(t, cmd.Start())
+			t.Cleanup(func() { _ = cmd.Process.Kill() })
+			require.Eventually(t, func() bool {
+				conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", peerAddress, tlsConfig)
+				if err != nil {
+					return false
+				}
+				defer conn.Close()
+				return conn.ConnectionState().CurveID == tls.X25519MLKEM768
+			}, 15*time.Second, 100*time.Millisecond)
+			joinOutput, joinErr := peerCLIResult("channel", "join", "-b", genesisPath)
+			require.Error(t, joinErr)
+			require.Contains(t, joinOutput, "fresh protected genesis requires PactwayPQTransportV1")
+			require.NoError(t, cmd.Process.Kill())
+			require.Error(t, cmd.Wait())
+			require.NotEmpty(t, output.String())
+		})
+	}
 	creator, err := fixture.Fabric.Serialize()
 	require.NoError(t, err)
 	query := func(client peerpb.EndorserClient, chaincode, function, headerChannel string) *peerpb.Response {
@@ -672,6 +792,9 @@ func testManagedPeerRestart(t *testing.T, transportCapability bool) {
 			Height:       func() (uint64, error) { return 1, nil },
 			Block:        func(uint64) (*cb.Block, error) { return genesis, nil },
 		})
+		if !transportCapability {
+			testfixture.MarkLegacyGenesis(&channel, genesis)
+		}
 		require.NoError(t, channel.Recover(true))
 		return channel
 	}

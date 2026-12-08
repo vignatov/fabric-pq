@@ -91,7 +91,30 @@ func testRegistryUsesProtectedGenesisForJoinHistory(t *testing.T, transportCapab
 		Network: testfixture.Network, Node: testfixture.Node, Mode: enrollment.Protected,
 		Profile: pqtransport.ProfileV1, PolicySigner: signerPath, PolicySignerDigest: hex.EncodeToString(signerDigest[:]),
 		StateDir: stateDir, LedgerDir: t.TempDir(),
+		Generation: 1, Executable: filepath.Join(t.TempDir(), "orderer"), Arguments: []string{"start"},
 	}
+	authority, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	require.NoError(t, err)
+	if !transportCapability {
+		roster := enrollment.LegacyGenesisRoster{
+			FormatVersion: enrollment.LegacyGenesisFormatV1, CutoverID: "provenance-legacy-cutover",
+			RosterVersion: 1, Network: testfixture.Network, Node: testfixture.Node,
+			Channels: []enrollment.LegacyGenesisEntry{{
+				Class: enrollment.LegacyGenesisClass, Channel: testfixture.ChannelID,
+				GenesisHash:       hex.EncodeToString(protoutil.BlockHeaderHash(genesis.GetHeader())),
+				CheckpointVersion: document.Version, CheckpointDigest: hex.EncodeToString(checkpointDigest[:]),
+			}},
+		}
+		rosterBytes := sign(t, authority, enrollment.LegacyGenesisRosterDomain, roster)
+		rosterPath := filepath.Join(t.TempDir(), "legacy-roster")
+		require.NoError(t, os.WriteFile(rosterPath, rosterBytes, 0o600))
+		rosterDigest := sha256.Sum256(rosterBytes)
+		manifest.LegacyAllowlist = rosterPath
+		manifest.LegacyAllowlistDigest = hex.EncodeToString(rosterDigest[:])
+	}
+	manifestBytes, historyBytes := documents(t, authority, *manifest, true)
+	manifest, err = enrollment.Verify(manifestBytes, historyBytes, authority.Public().(*mldsa.PublicKey))
+	require.NoError(t, err)
 	registry, err := enrollment.OpenProtectedRegistry(manifest)
 	require.NoError(t, err)
 

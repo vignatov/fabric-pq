@@ -753,6 +753,11 @@ func (r *Registrar) newLedgerResources(configTx *cb.Envelope) (*ledgerResources,
 		(r.protected.managed == nil || !r.protected.managed.RequiresProtection(chdr.GetChannelId())) {
 		return nil, errors.New("PQ transport capability requires authenticated managed channel protection")
 	}
+	if r.protected.managed != nil && r.protected.managed.RequiresProtection(chdr.GetChannelId()) {
+		if err := r.protected.managed.ValidateGenesisConfiguration(chdr.GetChannelId(), bundle); err != nil {
+			return nil, err
+		}
+	}
 	if bundle.ChannelConfig().Capabilities().PactwayHybridCertificateV1() {
 		if err := validateHybridOrdererSigner(bundle, r.signer); err != nil {
 			return nil, errors.WithMessage(err, "validating local signing identity for PQ-required channel")

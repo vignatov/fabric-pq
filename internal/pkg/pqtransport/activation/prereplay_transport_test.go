@@ -63,6 +63,10 @@ func TestOrdererPreReplayTransportRequiresAuthenticatedRecovery(t *testing.T) {
 	require.True(t, ok)
 	channel := &Channel{
 		Store: store, Gate: gate, Network: "network", Node: "node", ID: channelID,
+		LegacyGenesis: &LegacyGenesis{
+			Class: LegacyGenesisClass, Network: "network", Node: "node", Channel: channelID,
+			GenesisHash: hex.EncodeToString(protoutil.BlockHeaderHash(genesis.GetHeader())),
+		},
 		Signer: public, Crypto: crypto,
 		Ledger: Ledger{
 			LatestConfig: func() (*cb.Block, error) { return genesis, nil },

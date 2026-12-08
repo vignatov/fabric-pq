@@ -391,6 +391,11 @@ func (p *Peer) CreateChannel(
 		(p.ProtectedRegistry == nil || !p.ProtectedRegistry.RequiresProtection(cid)) {
 		return errors.New("PQ transport capability requires authenticated managed channel protection")
 	}
+	if p.ProtectedRegistry != nil && p.ProtectedRegistry.RequiresProtection(cid) {
+		if err := p.ProtectedRegistry.ValidateGenesisConfiguration(cid, genesisBundle); err != nil {
+			return errors.Wrapf(err, "authorize protected genesis for %s", cid)
+		}
+	}
 	if p.ProtectedRegistry != nil {
 		if controller := p.ProtectedRegistry.Controller(cid, p.CryptoProvider); controller != nil {
 			controller.Validate = validateProtectedPeerConfig

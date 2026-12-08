@@ -8,6 +8,8 @@ package multichannel
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,7 +22,6 @@ import (
 	"github.com/hyperledger/fabric/core/config/configtest"
 	"github.com/hyperledger/fabric/internal/configtxgen/encoder"
 	"github.com/hyperledger/fabric/internal/configtxgen/genesisconfig"
-	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation/testfixture"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/enrollment"
@@ -55,15 +56,8 @@ func TestManagedOrdererStagesTransportBeforeReplayAtStartup(t *testing.T) {
 	store, err := activation.OpenStore(state, nil)
 	require.NoError(t, err)
 	fixture.Provision(t, store, testfixture.Config(t, genesis))
-	signer := fixture.Channel(store, activation.Ledger{}).Signer.Bytes()
-	anchor := filepath.Join(state, "policy-key")
-	require.NoError(t, os.WriteFile(anchor, signer, 0o600))
 	ledgerDir := t.TempDir()
-	registry, err := enrollment.OpenProtectedRegistry(&enrollment.Manifest{
-		Mode: enrollment.Protected, Network: testfixture.Network, Node: testfixture.Node,
-		Profile: pqtransport.ProfileV1, StateDir: state, LedgerDir: ledgerDir,
-		PolicySigner: anchor, PolicySignerDigest: fmt.Sprintf("%x", sha256.Sum256(signer)),
-	})
+	registry, err := enrollment.OpenProtectedRegistry(fixture.LegacyEnrollment(t, state, ledgerDir, genesis))
 	require.NoError(t, err)
 	factory := newFactory(ledgerDir)
 	t.Cleanup(factory.Close)
@@ -233,19 +227,20 @@ func TestPQ40EOrdererCallbacksWaitForAuthorization(t *testing.T) {
 	store, err := activation.OpenStore(state, nil)
 	require.NoError(t, err)
 	fixture.Provision(t, store, base)
-	controller := fixture.Channel(store, activation.Ledger{})
-	anchor := filepath.Join(state, "policy-key")
-	require.NoError(t, os.WriteFile(anchor, controller.Signer.Bytes(), 0o600))
+	channelHash := sha256.Sum256([]byte(testfixture.ChannelID))
+	genesisAnchor, err := json.Marshal(hex.EncodeToString(protoutil.BlockHeaderHash(genesis.GetHeader())))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(state, fmt.Sprintf("genesis-%x", channelHash)), genesisAnchor, 0o600))
 	ledgerDir := t.TempDir()
+	manifest := fixture.LegacyEnrollment(t, state, ledgerDir, genesis)
+	registry, err := enrollment.OpenProtectedRegistry(manifest)
+	require.NoError(t, err)
 	factory := newFactory(ledgerDir)
 	t.Cleanup(factory.Close)
 	var published []uint64
-	r := NewRegistrar(localconfig.TopLevel{
-		General: localconfig.General{PQActivation: localconfig.PQActivation{
-			StateDir: state, TrustAnchor: anchor, Network: testfixture.Network, Node: testfixture.Node,
-		}},
+	r := NewManagedRegistrar(localconfig.TopLevel{
 		FileLedger: localconfig.FileLedger{Location: ledgerDir},
-	}, factory, fixture.Fabric, &disabled.Provider{}, fixture.Crypto, nil, func(bundle *channelconfig.Bundle) {
+	}, factory, fixture.Fabric, &disabled.Provider{}, fixture.Crypto, nil, registry, nil, func(bundle *channelconfig.Bundle) {
 		published = append(published, bundle.ConfigtxValidator().Sequence())
 	})
 	envelope, err := protoutil.ExtractEnvelope(genesis, 0)

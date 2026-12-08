@@ -290,6 +290,9 @@ func (c *Channel) VerifyGenesis(block *cb.Block) error {
 		len(block.GetHeader().GetPreviousHash()) != 0 || genesis.identity.Header != expected {
 		return errors.New("block conflicts with protected genesis anchor")
 	}
+	if err := c.verifyGenesisClassification(genesis); err != nil {
+		return err
+	}
 	if c.Validate != nil {
 		return c.Validate(genesis.bundle)
 	}
@@ -307,6 +310,15 @@ func (c *Channel) AuthorizeGenesis(block *cb.Block) error {
 // AuthorizeBootstrapConfig checks the signed checkpoint binding for an
 // independently authenticated genesis or snapshot configuration.
 func (c *Channel) AuthorizeBootstrapConfig(block *cb.Block) error {
+	if block.GetHeader().GetNumber() != 0 {
+		genesis, err := c.GenesisBlock()
+		if err != nil {
+			return fmt.Errorf("load protected genesis for bootstrap configuration: %w", err)
+		}
+		if err := c.VerifyCapabilityBinding(genesis, block); err != nil {
+			return err
+		}
+	}
 	c.Store.mu.Lock()
 	defer c.Store.mu.Unlock()
 	if err := c.checkQuarantine(); err != nil {
@@ -324,12 +336,24 @@ func (c *Channel) AuthorizeBootstrapConfig(block *cb.Block) error {
 	if err != nil {
 		return err
 	}
+	if block.GetHeader().GetNumber() == 0 {
+		if err := c.verifyGenesisClassification(cfg); err != nil {
+			return err
+		}
+	}
 	if c.Validate != nil {
 		if err := c.Validate(cfg.bundle); err != nil {
 			return err
 		}
 	}
-	return c.match(policy, cfg)
+	if err := c.match(policy, cfg); err != nil {
+		return err
+	}
+	if c.GenesisClassification != nil {
+		_, err := c.Store.lockGenesisClassification(*c.GenesisClassification)
+		return err
+	}
+	return nil
 }
 
 func (c *Channel) GenesisBlock() (*cb.Block, error) {

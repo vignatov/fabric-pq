@@ -83,6 +83,7 @@ func TestPQ40DParticipationAppend(t *testing.T) {
 				Sync:         func() error { return nil },
 			}
 			controller := fixture.Channel(store, view)
+			testfixture.MarkLegacyGenesis(&controller, genesis)
 			require.NoError(t, controller.RecoverOrdererLedger())
 			verifier := &pq40dVerifier{}
 			chain := &Chain{
