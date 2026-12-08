@@ -40,4 +40,3 @@ classification from a baseline block shape.
 
 The correct PQ4.2 result is **B — incomplete** pending a separately reviewed
 remediation and its exact-head evidence.
-

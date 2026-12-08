@@ -55,6 +55,7 @@
         "TestPQ40EManagedOrdererRestart"
       ],
       "coverage": "component and native process",
+      "scopeLimitations": ["trusted authenticated provisioning is not equivalent to an explicit legacy classification"],
       "observedBehavior": "Capability-bearing genesis is accepted with matching policy and anchor. Capability-less genesis is also accepted as protected under the same signed-state shape for legacy fixtures.",
       "proposedTechnicalAssessment": "MISSING",
       "securityGap": "No authenticated per-channel fresh/legacy classification enforces that a newly protected baseline genesis is rejected.",
@@ -75,6 +76,7 @@
         "TestPQ40B1RecoveryQuarantinesRemovedCapability"
       ],
       "coverage": "component and native process",
+      "scopeLimitations": [],
       "observedBehavior": "Capability presence cannot change across ValidateNew and recovery; unsupported replacements fail.",
       "proposedTechnicalAssessment": "IMPLEMENTED",
       "securityGap": "",
@@ -93,6 +95,7 @@
         "TestPQ40B1OrdererRejectsFabricAuthorizedCapabilityChanges"
       ],
       "coverage": "component and native orderer/peer paths",
+      "scopeLimitations": [],
       "observedBehavior": "verifyFabric validates predecessor config policy and compatibility before operator authorization and native commit.",
       "proposedTechnicalAssessment": "IMPLEMENTED",
       "securityGap": "",
@@ -114,6 +117,7 @@
         "TestPQ40B1ProtectedOrdererActivation"
       ],
       "coverage": "component and native process",
+      "scopeLimitations": ["operator-protected local state and signer custody are trusted"],
       "observedBehavior": "Missing, invalid, stale or wrong-identity authorization closes/quarantines protected activation.",
       "proposedTechnicalAssessment": "IMPLEMENTED",
       "securityGap": "",
@@ -135,6 +139,7 @@
         "wrong-network and wrong-channel activation cases"
       ],
       "coverage": "component and native process",
+      "scopeLimitations": ["genesis fresh/legacy class is not represented"],
       "observedBehavior": "All listed identity/config values are exact-bound and checked; genesis class remains absent.",
       "proposedTechnicalAssessment": "IMPLEMENTED_WITH_GENESIS_CLASS_EXCLUSION",
       "securityGap": "Exact binding is present, but the authenticated schema lacks genesis class.",
@@ -155,6 +160,7 @@
         "TestPQ40B1PeerActivation"
       ],
       "coverage": "component and native process",
+      "scopeLimitations": ["complete trusted-host rollback is excluded"],
       "observedBehavior": "Version and sequence must advance by one; previous policy/config digest and journal state prevent accepted replay.",
       "proposedTechnicalAssessment": "IMPLEMENTED_WITH_HOST_BOUNDARY",
       "securityGap": "Complete trusted-host rollback is outside scope.",
@@ -177,6 +183,7 @@
         "TestPQ40B4ManagedStaleQuorumRead"
       ],
       "coverage": "component, native process and VM",
+      "scopeLimitations": ["trusted filesystem durability and service-manager boundaries remain"],
       "observedBehavior": "Interrupted and uncertain paths retain closed admission or quarantine until actual ledger, journal and checkpoint reconcile.",
       "proposedTechnicalAssessment": "IMPLEMENTED",
       "securityGap": "",
@@ -198,6 +205,7 @@
         "TestPQ40B2BaselineListenerRejectsCapabilityChannels"
       ],
       "coverage": "component and native process",
+      "scopeLimitations": ["shared listener scope is the supported managed peer/orderer topology"],
       "observedBehavior": "Unrelated policy bindings are immutable in a transition and mixed protected/baseline publication preserves the strict shared listener.",
       "proposedTechnicalAssessment": "IMPLEMENTED",
       "securityGap": "",
@@ -219,6 +227,7 @@
         "TestPQ40B2BaselineListenerRejectsCapabilityChannels"
       ],
       "coverage": "actual peer/orderer processes with identified executable provenance",
+      "scopeLimitations": ["no arbitrary historical binaries", "no universal historical CLI or external SDK claim"],
       "observedBehavior": "The actual approved capability is refused by identified unsupported peer/orderer binaries and by unmanaged current processes.",
       "proposedTechnicalAssessment": "IMPLEMENTED_IN_BOUNDED_SCOPE",
       "securityGap": "No arbitrary historical CLI/SDK claim.",
@@ -241,6 +250,7 @@
         "TestPQ40B1ManagedOrdererRestart"
       ],
       "coverage": "component, native process and VM",
+      "scopeLimitations": ["legacy class is not authenticated separately", "complete host rollback and production key custody are excluded"],
       "observedBehavior": "Authorized recovery and baseline/legacy fixtures operate, but the signed state does not label baseline protected genesis as a historical exception.",
       "proposedTechnicalAssessment": "PARTIAL",
       "securityGap": "Legacy compatibility currently serves as an unclassified exemption available to newly provisioned protected state.",

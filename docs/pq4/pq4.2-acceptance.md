@@ -150,4 +150,3 @@ PQ4.2 is **INCOMPLETE**. The only blocking technical property is the lack of
 authenticated fresh/legacy genesis classification, tracked as `PQ42-F01`.
 PQ4.3 must remain blocked. This assessment does not narrow the requirement and
 does not convert reused prior evidence into independent acceptance.
-

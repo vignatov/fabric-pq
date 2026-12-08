@@ -133,4 +133,3 @@ PQ42-I01 is not established, and PQ42-I10 remains partial because an unrelated
 capability-less baseline genesis cannot be distinguished from an explicitly
 authorized historical protected genesis. No exact genesis-boundary claim can
 be made until a reviewed authenticated fresh/legacy classification exists.
-
