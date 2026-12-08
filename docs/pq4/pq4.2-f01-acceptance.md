@@ -81,6 +81,7 @@ go test -race -count=1 ./orderer/common/multichannel -run '^(TestPQ40B1Protected
 go test -count=1 ./core/peer -run '^TestPQ40'
 go test -count=1 ./orderer/common/multichannel -run '^TestPQ40'
 go test -count=1 ./orderer/consensus/etcdraft -run '^Test(PQ40|RetiredConfigProposal)'
+go test -race -count=1 -v -run '^TestPQ42F01' ./internal/pkg/pqtransport/enrollment ./internal/pkg/pqtransport/activation/testfixture ./core/peer ./orderer/common/multichannel
 ```
 
 Native process evidence:
