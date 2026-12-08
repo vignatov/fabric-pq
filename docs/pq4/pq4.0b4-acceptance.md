@@ -1,6 +1,13 @@
 # PQ4.0B.4 acceptance
 
-**Overall bounded development gate: INCOMPLETE.** The assessment includes the merged F02 supervisor and the native B4-R06 trace. Final independent disposition of all 31 rows and the overall gate is pending.
+**Historical assessment at the time of the evidence update: INCOMPLETE.**
+The project owner subsequently confirmed final PQ4.0B security approval for
+PQ4.1 continuation after this source merged. The exact reviewed source/tree,
+technical record and unavailable durable final-approval reference are
+reconciled in
+[pq4.1-gap-analysis.md](pq4.1-gap-analysis.md#administrative-baseline).
+The original row dispositions below remain unchanged as historical evidence;
+they are not silently rewritten into reviewer votes.
 
 | Category | Decision | Evidence and open work |
 | --- | --- | --- |
@@ -14,7 +21,15 @@
 
 ## Integrated source and observed evidence
 
-PR #22 merged current `main` at `2db85ee23f1defb9af2709725038fec53ff30bec`, tree `75f225ee0eb1093638baf6a71084ec48583d0336`. The integration merge `19d732ebbaac252ddcc4952396f3ae8b97b4549f` has tree `9cbe6993b1ad7b31cf576d4b12c3ec236611fcef` and parents `a61f3a588aa68895e76dcc73eaf0f9cfd405cb5b` and `2db85ee23f1defb9af2709725038fec53ff30bec`. Both B.4 validation job definitions were retained at their shared insertion point in `verify-build.yml`. The diff from updated `main` contains acceptance documents, Linux test fixtures and the B.4 evidence runner and job. The supervisor source comes from PR #23. [Integration merge](https://github.com/vignatov/fabric-pq/commit/19d732ebbaac252ddcc4952396f3ae8b97b4549f) · [PR #23](https://github.com/vignatov/fabric-pq/pull/23)
+PR #22 merged as `9bc6ba359d6f0bf23c3d298783f7c60849bb76fd` with tree
+`54230b1d5cad7ec683b72a6a0fe7cc7c7ab0c303`, after integrating F02 merge
+`2db85ee23f1defb9af2709725038fec53ff30bec`. The final reviewed PR head
+`b7294879ed8ddd69c0204f2ff39a564a7bc952ae` has the same merge tree. Both B.4
+validation job definitions were retained at their shared insertion point in
+`verify-build.yml`. The B.4 diff contains acceptance documents, Linux test
+fixtures and the evidence runner/job; the supervisor source comes from PR #23.
+[Merged PR #22](https://github.com/vignatov/fabric-pq/commit/9bc6ba359d6f0bf23c3d298783f7c60849bb76fd)
+· [PR #23](https://github.com/vignatov/fabric-pq/pull/23)
 
 The independently downloaded PR #23 VM archive `16020176857` matched its published SHA-256. Its checkout was `621d1c0ae84a539d5e600ead9d88be98e6bfe87b`, a synthetic merge of the frozen B.3 main and PR #23 final head `a21ca541d8a365a5abaccafd151b480a8dc5e829`. The two revisions and the final PR #23 merge share the exact F02 tree. The Ubuntu 24.04 job used Go 1.27.4 and recorded all five binary hashes. The VM process test passed. [Native VM job](https://github.com/vignatov/fabric-pq/actions/runs/47724767273/job/146320340342) · [Native artifact](https://github.com/vignatov/fabric-pq/actions/runs/47724767273/artifacts/16020176857) · [Verify Build](https://github.com/vignatov/fabric-pq/actions/runs/47724767273) · [PQ3](https://github.com/vignatov/fabric-pq/actions/runs/47724767289)
 
@@ -112,10 +127,10 @@ Verify Build passed all 24 configured jobs on the combined push across two attem
 | Strict CCAAS, strict admin and private key distribution (negative 12) | B.3 supplies native service and admin evidence plus package validation. Pass 3 accepted deployed package and endpoint mismatch evidence. PR #23 supplies the bounded single-VM stop, recovery and explicit continuation evidence. |
 | Peer snapshot provenance | The separate [PQ4.0E development decision](pq4.0e-development-decision.md) accepts the controlled provisioning boundary. This evidence applies to bounded provenance. |
 | Baseline Raft rollback characterization | The historical panic remains a historical observation. Complete trusted-host rollback is outside the claim. B4-R06 separately requires authenticated fresh replay and checks for incorrect readiness. |
-| Full CI and independent review | The review revision passed Verify Build and PQ3. Independent review is pending. Prior masked, skipped, canceled and failed attempts retain their original status. |
+| Full CI and independent review | The review revision passed Verify Build and PQ3. The owner later confirmed final PQ4.0B approval for PQ4.1 continuation, but no separately authenticated durable approval reference is available in this repository. Prior masked, skipped, canceled and failed attempts retain their original status. |
 
 ## Claim and limits
 
 The required profile is `pactway-pq-tls-v1`: TLS 1.3, X25519MLKEM768, verified ML-DSA-65 leaves, required mutual TLS, ordinary X.509 path, hostname, validity and usage checks, and refusal of resumption or weaker profiles. Trusted Linux service management, credential storage and enrollment provisioning are in scope.
 
-The decision excludes privileged-host compromise, complete trusted-host rollback, universal protection against competing unmanaged startup without enrollment evidence, quantum-resistant CA or intermediate signatures, protected SmartBFT activation, arbitrary external clients or SDKs, distributed multi-host rollout-supervisor guarantees, and production certification. Acceptance of B.1–B.3 stays bounded to their documented reviews. PQ4.1 remains unauthorized.
+The decision excludes privileged-host compromise, complete trusted-host rollback, universal protection against competing unmanaged startup without enrollment evidence, quantum-resistant CA or intermediate signatures, protected SmartBFT activation, arbitrary external clients or SDKs, distributed multi-host rollout-supervisor guarantees, and production certification. Acceptance of B.1–B.3 stays bounded to their documented reviews. The historical "PQ4.1 unauthorized" disposition at this point is superseded for continuation by the owner-confirmed PQ4.0B approval reconciled in [pq4.1-gap-analysis.md](pq4.1-gap-analysis.md#administrative-baseline); PQ4.1 still requires separate independent acceptance.

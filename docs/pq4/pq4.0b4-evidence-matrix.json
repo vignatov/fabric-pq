@@ -16,6 +16,17 @@
     "moduleMode": "vendor",
     "gate": "INCOMPLETE"
   },
+  "administrativeDisposition": {
+    "decision": "CLOSED_FOR_BOUNDED_PQ41_CONTINUATION",
+    "decisionReference": "Project owner confirmation in the initiating PQ4.1 task (2026-12-07); separately authenticated durable final-approval reference not available in the repository or session evidence",
+    "confirmingIdentity": "vignatov",
+    "reviewedRevision": "b7294879ed8ddd69c0204f2ff39a564a7bc952ae",
+    "reviewedTree": "54230b1d5cad7ec683b72a6a0fe7cc7c7ab0c303",
+    "mergedRevision": "9bc6ba359d6f0bf23c3d298783f7c60849bb76fd",
+    "technicalReview": "https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7495669614",
+    "scope": "Bounded PQ4.0B development acceptance within the trusted Pactway provisioner, service-manager and Linux host model",
+    "provenanceGap": "The accessible GitHub comments are technical assessments by the PR author and explicitly do not constitute the separate authenticated independent sign-off. No external durable approval record was accessible, so none is fabricated."
+  },
   "evidence": {
     "capability": {
       "revision": "c659bae6de5fd1c7bb9689f8d79d1143e6de1892",

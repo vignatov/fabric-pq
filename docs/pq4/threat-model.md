@@ -1,5 +1,13 @@
 # PQ4.0 threat model: review draft
 
+**Current status: retained and in force for PQ4.1.** PQ4.1 uses this bounded
+operator-protected development model and does not widen it to production
+host attestation, distributed supervisor certification or quantum-resistant
+PKI. The integration statements below remain historical snapshots; current
+ownership and evidence are in
+[pq4.1-gap-analysis.md](pq4.1-gap-analysis.md) and
+[pq4.1-architecture.md](pq4.1-architecture.md).
+
 ## Isolated development baseline
 
 PQ4.0 development assumes a trusted operator and approved Pactway binaries.

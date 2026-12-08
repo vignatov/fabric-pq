@@ -6,7 +6,11 @@ handoff or response. Shared roots and Gateway endpoints publish after staged
 validation and cache retirement. The service inventory and deployment
 boundary are tracked in [PQ4.0E status](pq4.0e-status.md).
 
-**Status: proposed for architecture review. PQ4.0B enforcement remains INCOMPLETE.**
+**Historical status: proposed for architecture review. Current status:
+implemented and evidenced by PQ4.0C/D/E and PQ4.0B.1–B.4, and reused by
+[PQ4.1](pq4.1-architecture.md).** The original proposal language and evidence
+boundaries below remain for provenance; they are not the current implementation
+state.
 
 ## Decision and alternatives
 

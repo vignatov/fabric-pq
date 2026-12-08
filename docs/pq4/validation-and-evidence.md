@@ -1,6 +1,10 @@
 # PQ4.0 feasibility evidence
 
-Status: **partial PQ4.0; the network-policy gate is not passed**.
+**Current status: historical feasibility evidence; superseded for the
+integrated PQ4.1 claim by the B.1–B.4/F02 exact-head acceptance record and the
+[PQ4.1 gap analysis](pq4.1-gap-analysis.md).** The earlier partial-gate
+conclusions and attempts below are intentionally retained.
+
 The source baseline is `b10ce3a47dc62c6aee4d2de92e7bf70d7ba86012`.
 PR #7 merged to `main`. The merged-commit
 [PQ3 Isolated Network workflow](https://github.com/vignatov/fabric-pq/actions/runs/44952922129)

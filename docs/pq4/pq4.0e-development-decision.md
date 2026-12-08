@@ -41,6 +41,7 @@ for those old v2 snapshots. See the [provisioning boundary](pq4.0e3-provisioning
 and [snapshot provenance](pq4.0e2-snapshot-provenance.md). Distributed CCAAS
 and production topology are also outside this decision.
 
-PQ4.0B network-wide enforcement remains INCOMPLETE. This decision does not
-authorize PQ4.1. PQ4.0B.1 remains blocked until this accepted decision is
-recorded on `main`; only then is PQ4.0B.1 authorized.
+These final statements record the historical decision at publication:
+PQ4.0B was then incomplete and PQ4.1 was not yet authorized. PQ4.0B.1 later
+completed and the owner-authorized PQ4.1 continuation is reconciled in
+[pq4.1-gap-analysis.md](pq4.1-gap-analysis.md#administrative-baseline).

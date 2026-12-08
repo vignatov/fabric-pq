@@ -10,13 +10,16 @@ PQ4.0E.2 additionally requires independently authenticated snapshot-export
 evidence before peer snapshot approval and rechecks it on recovery. Neither
 milestone certifies network-wide transport enforcement or closes PQ4.0B.
 PQ4.0E.3 demonstrates a controlled source-ledger provisioning boundary only;
-it does not add transport policy enforcement or change this gate's status.
+it does not add transport policy enforcement.
 
-**Current bounded cross-milestone gate: INCOMPLETE.** PQ4.0D supplied the local
-orderer configuration authorization boundary. The B.1–B.4 milestones add
-bounded native and component observations, including the merged F02
-supervisor. See the integrated review for open assurance gaps. PQ4.1 remains
-unauthorized. [Current B.4 assessment](#pq40b4-integrated-review)
+**Current administrative status: PQ4.0B closed for bounded PQ4.1
+continuation.** The project owner confirmed final security approval after the
+B.4/F02 merges. The accessible GitHub technical review and its exact reviewed
+tree are reconciled in
+[the PQ4.1 gap analysis](pq4.1-gap-analysis.md#administrative-baseline); the
+separate durable final-approval reference is not available in this repository.
+The historical INCOMPLETE assessments and assurance history below remain
+unchanged. PQ4.1 remains pending its own independent acceptance.
 
 The original D-era evaluation left shared-listener and strict service
 endpoint enforcement unproved. The historical gate and candidate sections
@@ -340,6 +343,10 @@ after normal chain validation; it does not address authenticated policy,
 root/chain profile requirements or the selection of an implementation.
 
 ## Review and stop
+
+> Historical stop condition, preserved from the original design review.
+> Current PQ4.1 implementation/evidence status is in
+> [pq4.1-gap-analysis.md](pq4.1-gap-analysis.md).
 
 Do not begin PQ4.1 or claim network-wide post-quantum transport until the
 remaining enforcement feasibility work and architecture review are complete.

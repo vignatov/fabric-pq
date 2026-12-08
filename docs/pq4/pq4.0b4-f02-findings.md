@@ -1,5 +1,10 @@
 # PQ4.0B.4-F02 findings
 
+> Historical F02 implementation-review record. Its bounded merge
+> recommendation was integrated into PR #22; the owner-confirmed PQ4.0B
+> continuation and unavailable durable final-approval reference are reconciled
+> in [pq4.1-gap-analysis.md](pq4.1-gap-analysis.md#administrative-baseline).
+
 ## Disposition
 
 | Finding | Current disposition |

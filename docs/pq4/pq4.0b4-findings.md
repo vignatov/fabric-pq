@@ -1,5 +1,10 @@
 # PQ4.0B.4 findings
 
+> This file preserves the historical B.4 review findings. The later
+> owner-confirmed PQ4.0B authorization for PQ4.1 continuation, including the
+> unavailable durable approval-reference limitation, is recorded in
+> [pq4.1-gap-analysis.md](pq4.1-gap-analysis.md#administrative-baseline).
+
 | ID | Severity | Status | Boundary and evidence needed |
 | --- | --- | --- | --- |
 | B4-F01 | P2 | EVIDENCE ACCEPTED (BOUNDED) | Pass 3 traced local publication and authenticated channel handoff to the same deployed worker reservation. The controlled worker test observed channel handoff queue behind held local publication. The handler test rejected late completion under both channel and service cancellation. In the native case the peer refused the held proposal before the old CCAAS service returned success, issued no endorsement, and recovered the exact configuration and prior asset with the proposed write absent. The queue ordering observation comes from the controlled component test. [Pass 3 review](https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7448624021) |
@@ -12,7 +17,12 @@
 | B4-F08 | P2 | EVIDENCED, final disposition pending | In native B.4, the real observer discarded a fenced quorum-read result and the same orderer refused protected Broadcast and Deliver. The ledger stayed at genesis until a distinct current-epoch read completed replay. All three then served the exact authorized block. The startup schedule complements B.2's native retirement of previously active forwarding and the controlled replay tests. [Review requesting the proof](https://github.com/vignatov/fabric-pq/pull/22#issuecomment-7484187994) · [Native trace and provenance](pq4.0b4-acceptance.md#native-stale-quorum-read-follow-up) |
 | B4-F09 | P2 | EVIDENCED, final disposition pending | The combined B.3 native test observed remote TLS refusal for missing client authentication and an explicit classical client leaf on all three orderers. Each probe required no HTTP response. Both cases passed on push and PR. [Push B.3 job](https://github.com/vignatov/fabric-pq/actions/runs/47741493860/job/146373479774) · [PR B.3 job](https://github.com/vignatov/fabric-pq/actions/runs/47741499698/job/146373498331) |
 
-The Pass 3 comment accepts the F01 and F04 evidence on `8ae05b0ee0335c3e2bac26a3cb2236776d8fa376` for the tested deployment. The F03 timeout has an undetermined cause and subsequent runs passed. F05 is nonblocking. F08's native evidence and all 31 final row dispositions await independent review. The cross-milestone gate remains INCOMPLETE.
+The Pass 3 comment accepts the F01 and F04 evidence on
+`8ae05b0ee0335c3e2bac26a3cb2236776d8fa376` for the tested deployment. The
+F03 timeout has an undetermined cause and subsequent runs passed. F05 is
+nonblocking. At the time of this register, F08's native evidence and the final
+row dispositions still awaited review; the later owner authorization and its
+provenance limitation are recorded by the PQ4.1 gap analysis.
 
 ## F02 deployment evidence
 
