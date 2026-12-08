@@ -134,6 +134,11 @@ The final integrated PR #25 head must additionally run and retain:
 - all newly added selectors explicitly; and
 - exact-head CI attempt/job/artifact/binary provenance.
 
+Those integrated checks passed on the PR #25 reconciliation head: push and PR
+Verify Build completed 24/24, and both PQ3 workflows passed. Exact workflow,
+job and attempt identities are retained in the PR #25 body so the records
+remain externally attributable without self-referential source-tree IDs.
+
 ## Integrated handoff
 
 F01 review and merge are complete:

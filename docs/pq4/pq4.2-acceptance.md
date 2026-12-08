@@ -128,6 +128,10 @@ integrated head must execute and retain:
 12. private-data integration; and
 13. full Verify Build.
 
+Push and PR integrated Verify Build completed 24/24, and both PQ3 workflows
+passed. Their exact run/job/attempt identities and retained artifacts are
+recorded in the PR #25 body.
+
 Final run IDs, job/attempt IDs, exact selectors, exit codes and executable
 hashes must be recorded in the draft PR description. A retry cannot erase the
 earlier attempt.

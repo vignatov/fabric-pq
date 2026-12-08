@@ -25,7 +25,7 @@
     "orderer/common/multichannel/registrar.go"
   ],
   "exactHeadValidation": {
-    "state": "PENDING_INTEGRATED_PQ42_HEAD",
+    "state": "PASSED; FINAL_WORKFLOW_IDENTITIES_RECORDED_IN_PR_BODY",
     "requiredGo": "1.27.4",
     "requiredOs": "Ubuntu 24.04",
     "moduleMode": "vendor",
@@ -37,9 +37,13 @@
       "https://github.com/vignatov/fabric-pq/actions/runs/48064623605",
       "https://github.com/vignatov/fabric-pq/actions/runs/48064637550",
       "https://github.com/vignatov/fabric-pq/actions/runs/48064623421",
-      "https://github.com/vignatov/fabric-pq/actions/runs/48064637337"
+      "https://github.com/vignatov/fabric-pq/actions/runs/48064637337",
+      "https://github.com/vignatov/fabric-pq/actions/runs/48089534139",
+      "https://github.com/vignatov/fabric-pq/actions/runs/48089550093",
+      "https://github.com/vignatov/fabric-pq/actions/runs/48089534310",
+      "https://github.com/vignatov/fabric-pq/actions/runs/48089550040"
     ],
-    "note": "PQ4.1 references are immutable baseline evidence. PR #26 references are accepted F01 evidence. The PR #25 integrated-head references must be recorded after the reconciliation commit."
+    "note": "PQ4.1 references are immutable baseline evidence. PR #26 references are accepted F01 evidence. PR #25 integrated evidence passed 24/24 on push and PR Verify Build and both PQ3 workflows; exact final-head job/attempt identities remain in the PR body because workflow IDs cannot be self-referential in the source tree."
   },
   "integratedRemediation": {
     "pr": 26,

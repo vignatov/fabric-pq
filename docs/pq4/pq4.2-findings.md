@@ -30,7 +30,7 @@ is [recorded on PR #26](https://github.com/vignatov/fabric-pq/pull/26#issuecomme
 | PQ42-F07 | Scope P3 | ACCEPTED LIMITATION | Baseline SmartBFT, mixed/listener behavior and protected Raft are covered. Protected SmartBFT certification is not claimed. |
 | PQ42-F08 | Scope P3 | ACCEPTED LIMITATION | The endpoint profile authenticates ML-DSA-65 endpoint leaves while preserving ordinary X.509 validation. It does not certify a complete quantum-resistant issuer chain. |
 | PQ42-F09 | Scope P3 | ACCEPTED LIMITATION | Managed development protection assumes the trusted provisioner, Linux host/service manager and operator-protected state. Complete host rollback, competing privileged process, production key custody and distributed supervisor guarantees are excluded. |
-| PQ42-F10 | Evidence P3 | PENDING INTEGRATED FINAL HEAD | PR #26 exact-head evidence is accepted. PR #25 must now retain integrated Verify Build/PQ3 results, exact executable hashes, artifacts and any retries without relabeling PQ4.1/B.4 evidence. |
+| PQ42-F10 | Evidence P3 | CLOSED FOR INTEGRATED HEAD / FINAL REVIEW PENDING | PR #26 and PR #25 exact-head Verify Build/PQ3 evidence passed and is retained with the PR body workflow/job/attempt identities, executable hashes, artifacts and any retries. It remains separate from PQ4.1/B.4 evidence. |
 
 ## Blocking assessment
 

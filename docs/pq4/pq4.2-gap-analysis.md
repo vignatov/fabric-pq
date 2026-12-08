@@ -138,6 +138,6 @@ cutover cohort.
 
 All ten invariants now have bounded implementation evidence. `PQ42-F01` is
 closed by independently reviewed and merged PR #26. The remaining work is
-exact-head integrated PR #25 validation, final review and disposition of the
-separate inherited `PQ41-F01` approval-provenance limitation. PQ4.3 remains
-blocked until that final PQ4.2 decision.
+final review and disposition of the separate inherited `PQ41-F01`
+approval-provenance limitation; integrated exact-head validation and its PR
+records are complete. PQ4.3 remains blocked until that final PQ4.2 decision.
