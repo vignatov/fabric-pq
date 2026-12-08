@@ -587,6 +587,11 @@ func managedEvidenceForNodeClassified(t *testing.T, _ string, state, ledger, bin
 		rosterDigest := sha256.Sum256(rosterBytes)
 		manifest.LegacyAllowlist = rosterPath
 		manifest.LegacyAllowlistDigest = hex.EncodeToString(rosterDigest[:])
+		t.Logf(
+			"F01 legacy authorization network=%s node=%s channel=%s cutover=%s roster_version=%d roster_sha256=%x genesis_sha256=%x checkpoint=%d checkpoint_digest=%x",
+			roster.Network, roster.Node, testfixture.ChannelID, roster.CutoverID, roster.RosterVersion,
+			rosterDigest, protoutil.BlockHeaderHash(legacyGenesis.GetHeader()), checkpoint.Version, checkpoint.Digest,
+		)
 	}
 	payload, err := json.Marshal(manifest)
 	require.NoError(t, err)
