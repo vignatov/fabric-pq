@@ -254,43 +254,79 @@
       "id": "PQ42-P01",
       "observedBehavior": "A real capability-bearing genesis, signed local binding, strict TLS and managed operation are exercised.",
       "assessment": "PARTIAL",
+      "sourcePaths": ["common/capabilities/channel.go", "internal/pkg/pqtransport/activation/orderer.go", "core/peer/peer.go"],
+      "coverage": "component and native peer/orderer process",
+      "scopeLimitations": ["fresh/legacy genesis class is not represented in authenticated state"],
       "securityGap": "Fresh capability-less protected genesis is not refused because fresh/legacy class is absent.",
-      "evidenceReferences": ["TestPQ40B1AuthenticatedFreshGenesis", "TestPQ40B1ManagedPeerRestart", "TestPQ40B1ManagedOrdererRestart"]
+      "evidenceReferences": ["TestPQ40B1AuthenticatedFreshGenesis", "TestPQ40B1ManagedPeerRestart", "TestPQ40B1ManagedOrdererRestart"],
+      "proposedDisposition": "INCOMPLETE",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "INCOMPLETE"
     },
     {
       "id": "PQ42-P02",
       "observedBehavior": "Dual-authorized peer/orderer updates cross fence, commit, checkpoint and publication.",
       "assessment": "IMPLEMENTED_REUSE",
+      "sourcePaths": ["internal/pkg/pqtransport/activation/activation.go", "internal/pkg/pqtransport/transition.go"],
+      "coverage": "component and native peer/orderer process",
+      "scopeLimitations": ["bounded trusted-host freshness model"],
       "securityGap": "",
-      "evidenceReferences": ["TestPQ40B1PeerActivation", "TestPQ40B1ProtectedOrdererActivation"]
+      "evidenceReferences": ["TestPQ40B1PeerActivation", "TestPQ40B1ProtectedOrdererActivation"],
+      "proposedDisposition": "IMPLEMENTED_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
     },
     {
       "id": "PQ42-P03",
       "observedBehavior": "Three managed orderers serve identical committed config blocks after signed transition/recovery.",
       "assessment": "IMPLEMENTED_REUSE",
+      "sourcePaths": ["cmd/pq-launcher/managed_three_orderers_linux_test.go", "cmd/pq-launcher/managed_stale_read_linux_test.go", "orderer/consensus/etcdraft"],
+      "coverage": "three native Raft orderers with peer process where selected by fixture",
+      "scopeLimitations": ["protected SmartBFT is not claimed"],
       "securityGap": "",
-      "evidenceReferences": ["TestPQ40B2ManagedThreeOrderers", "TestPQ40B4ManagedStaleQuorumRead"]
+      "evidenceReferences": ["TestPQ40B2ManagedThreeOrderers", "TestPQ40B4ManagedStaleQuorumRead"],
+      "proposedDisposition": "IMPLEMENTED_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
     },
     {
       "id": "PQ42-P04",
       "observedBehavior": "Protected and baseline channels use the same strict shared listener without a weak handshake path.",
       "assessment": "IMPLEMENTED_REUSE",
+      "sourcePaths": ["internal/pkg/pqtransport/activation/peer_transport_group.go", "cmd/pq-launcher/managed_three_orderers_linux_test.go", "cmd/pq-launcher/baseline_capability_linux_test.go"],
+      "coverage": "native peer/orderer mixed-listener process",
+      "scopeLimitations": ["not a claim for arbitrary external clients"],
       "securityGap": "",
-      "evidenceReferences": ["TestPQ40B2ManagedConcurrentMixedTransportUpdates", "TestPQ40B2BaselineListenerRejectsCapabilityChannels"]
+      "evidenceReferences": ["TestPQ40B2ManagedConcurrentMixedTransportUpdates", "TestPQ40B2BaselineListenerRejectsCapabilityChannels"],
+      "proposedDisposition": "IMPLEMENTED_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
     },
     {
       "id": "PQ42-P05",
       "observedBehavior": "Managed restart recovers policy/checkpoint and exact committed config after an authorized transition.",
       "assessment": "IMPLEMENTED_REUSE",
+      "sourcePaths": ["internal/pkg/pqtransport/activation/activation.go", "cmd/pq-launcher/managed_orderer_linux_test.go", "cmd/pq-rollout-supervisor"],
+      "coverage": "component, native process and single-VM supervisor",
+      "scopeLimitations": ["single-VM/trusted-service-manager model", "complete host rollback excluded"],
       "securityGap": "",
-      "evidenceReferences": ["managed peer/orderer restart", "B.4 stale quorum read", "F02 VM"]
+      "evidenceReferences": ["managed peer/orderer restart", "B.4 stale quorum read", "F02 VM"],
+      "proposedDisposition": "IMPLEMENTED_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
     },
     {
       "id": "PQ42-P06",
       "observedBehavior": "Historical protected baseline genesis fixtures retain signed enrollment/checkpoint recovery.",
       "assessment": "PARTIAL",
+      "sourcePaths": ["internal/pkg/pqtransport/enrollment/enrollment.go", "internal/pkg/pqtransport/activation/orderer.go", "cmd/pq-launcher/managed_orderer_linux_test.go"],
+      "coverage": "component and native managed peer/orderer process",
+      "scopeLimitations": ["intended legacy state is not authenticated as legacy"],
       "securityGap": "The same shape is available to a newly protected baseline channel.",
-      "evidenceReferences": ["TestPQ40EManagedPeerRestart", "TestPQ40EManagedOrdererRestart"]
+      "evidenceReferences": ["TestPQ40EManagedPeerRestart", "TestPQ40EManagedOrdererRestart"],
+      "proposedDisposition": "INCOMPLETE",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "INCOMPLETE"
     }
   ],
   "negativeCases": [
@@ -298,79 +334,157 @@
       "id": "PQ42-N01",
       "assessment": "PASS_REUSE",
       "observedBehavior": "Capability removal is rejected/quarantined.",
-      "evidenceReferences": ["TestPQ40B1OrdererRejectsFabricAuthorizedCapabilityChanges", "TestPQ40B1RecoveryQuarantinesRemovedCapability"]
+      "sourcePaths": ["common/channelconfig/bundle.go", "internal/pkg/pqtransport/activation/activation.go"],
+      "coverage": "component and native orderer process",
+      "scopeLimitations": ["does not establish fresh/legacy genesis classification"],
+      "evidenceReferences": ["TestPQ40B1OrdererRejectsFabricAuthorizedCapabilityChanges", "TestPQ40B1RecoveryQuarantinesRemovedCapability"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
     },
     {
       "id": "PQ42-N02",
       "assessment": "PASS_REUSE",
       "observedBehavior": "Late capability addition to a baseline channel is rejected.",
-      "evidenceReferences": ["TestPQ40B1TransportCapabilityIsGenesisOnly"]
+      "sourcePaths": ["common/channelconfig/bundle.go", "common/channelconfig/bundle_test.go"],
+      "coverage": "component and native Fabric orderer path",
+      "scopeLimitations": [],
+      "evidenceReferences": ["TestPQ40B1TransportCapabilityIsGenesisOnly"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
     },
     {
       "id": "PQ42-N03",
       "assessment": "PASS_BOUNDED",
       "observedBehavior": "Identified unsupported peer/orderer executables reject the actual approved capability.",
-      "evidenceReferences": ["integration/msp/pq4_capability_feasibility_test.go"]
+      "sourcePaths": ["integration/msp/pq4_capability_feasibility_test.go", "common/capabilities/channel.go"],
+      "coverage": "actual identified historical peer/orderer executables",
+      "scopeLimitations": ["no arbitrary historical binaries", "no universal CLI or SDK claim"],
+      "evidenceReferences": ["integration/msp/pq4_capability_feasibility_test.go"],
+      "proposedDisposition": "PASS_WITH_BOUNDED_SCOPE",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
     },
     {
       "id": "PQ42-N04",
       "assessment": "PASS_REUSE",
       "observedBehavior": "Missing or invalid operator approval prevents a Fabric-valid protected update from activating.",
-      "evidenceReferences": ["TestPQ40B1PeerActivation", "TestPQ40B1ProtectedOrdererActivation"]
+      "sourcePaths": ["internal/pkg/pqtransport/activation/activation.go", "internal/pkg/pqtransport/activation/orderer.go", "internal/pkg/pqtransport/transition.go"],
+      "coverage": "component and native process",
+      "scopeLimitations": ["trusted operator-protected local approval storage"],
+      "evidenceReferences": ["TestPQ40B1PeerActivation", "TestPQ40B1ProtectedOrdererActivation"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
     },
     {
       "id": "PQ42-N05",
       "assessment": "PASS_REUSE",
       "observedBehavior": "A Fabric-invalid update fails before local transition verification/commit.",
-      "evidenceReferences": ["core/peer/pq40c_activation_test.go missing Fabric signature"]
+      "sourcePaths": ["internal/pkg/pqtransport/activation/activation.go", "common/channelconfig/bundle.go"],
+      "coverage": "component and native peer/orderer integration",
+      "scopeLimitations": [],
+      "evidenceReferences": ["core/peer/pq40c_activation_test.go missing Fabric signature"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
     },
     {
       "id": "PQ42-N06",
       "assessment": "PASS_REUSE",
       "observedBehavior": "Wrong network, node, channel, sequence or digest is rejected.",
-      "evidenceReferences": ["TestAuthenticate", "TestVerifyOperatorTransition", "wrong-identity peer activation cases"]
+      "sourcePaths": ["internal/pkg/pqtransport/policy.go", "internal/pkg/pqtransport/transition.go", "internal/pkg/pqtransport/activation/activation.go"],
+      "coverage": "component and peer/orderer activation",
+      "scopeLimitations": [],
+      "evidenceReferences": ["TestAuthenticate", "TestVerifyOperatorTransition", "wrong-identity peer activation cases"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
     },
     {
       "id": "PQ42-N07",
       "assessment": "PASS_BOUNDED",
       "observedBehavior": "Replay/skipped progression is rejected within the supported protected-host boundary.",
-      "evidenceReferences": ["TestVerifyOperatorTransition", "orderer replay tests"]
+      "sourcePaths": ["internal/pkg/pqtransport/transition.go", "internal/pkg/pqtransport/activation/activation.go", "orderer/consensus/etcdraft"],
+      "coverage": "component and native replay process",
+      "scopeLimitations": ["complete rollback of all trusted host state excluded"],
+      "evidenceReferences": ["TestVerifyOperatorTransition", "orderer replay tests"],
+      "proposedDisposition": "PASS_WITH_BOUNDED_SCOPE",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
     },
     {
       "id": "PQ42-N08",
       "assessment": "PASS_REUSE",
       "observedBehavior": "Interrupted/uncertain commit keeps admission closed and recovers actual ledger outcome.",
-      "evidenceReferences": ["TestPQ40B1OrdererUncertainCommit", "peer uncertain commit cases"]
+      "sourcePaths": ["internal/pkg/pqtransport/activation/activation.go", "core/peer/pq40c_activation_test.go", "orderer/common/multichannel/pq40c_activation_test.go"],
+      "coverage": "component and native commit integration",
+      "scopeLimitations": ["trusted filesystem durability assumptions"],
+      "evidenceReferences": ["TestPQ40B1OrdererUncertainCommit", "peer uncertain commit cases"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
     },
     {
       "id": "PQ42-N09",
       "assessment": "PASS_REUSE",
       "observedBehavior": "Checkpoint or publication failures do not open the new generation prematurely.",
-      "evidenceReferences": ["TestPQ40B1CheckpointWriteFailureClosesAdmission", "peer staged publish retry"]
+      "sourcePaths": ["internal/pkg/pqtransport/activation/activation.go", "internal/pkg/pqtransport/activation/store.go"],
+      "coverage": "component and native peer publication process",
+      "scopeLimitations": ["faults are bounded to the exercised interruption points"],
+      "evidenceReferences": ["TestPQ40B1CheckpointWriteFailureClosesAdmission", "peer staged publish retry"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
     },
     {
       "id": "PQ42-N10",
       "assessment": "PASS_REUSE",
       "observedBehavior": "Committed ledger/config conflicts with authenticated journal/checkpoint produce refusal or quarantine.",
-      "evidenceReferences": ["activation recovery conflict cases", "managed policy conflict"]
+      "sourcePaths": ["internal/pkg/pqtransport/activation/activation.go", "internal/pkg/pqtransport/activation/store.go"],
+      "coverage": "component and managed native recovery process",
+      "scopeLimitations": ["complete operator-host ledger/state rewrite excluded"],
+      "evidenceReferences": ["activation recovery conflict cases", "managed policy conflict"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
     },
     {
       "id": "PQ42-N11",
       "assessment": "PASS_REUSE",
       "observedBehavior": "A transition changing a binding for another channel is rejected.",
-      "evidenceReferences": ["TestVerifyOperatorTransition unrelated binding change"]
+      "sourcePaths": ["internal/pkg/pqtransport/transition.go"],
+      "coverage": "component",
+      "scopeLimitations": ["native mixed-channel fixtures provide supporting listener isolation, not a duplicate of this unit case"],
+      "evidenceReferences": ["TestVerifyOperatorTransition unrelated binding change"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
     },
     {
       "id": "PQ42-N12",
       "assessment": "PASS_REUSE",
       "observedBehavior": "A baseline operation on a protected shared listener cannot establish a weaker TLS path.",
-      "evidenceReferences": ["TestPQ40B2ManagedConcurrentMixedTransportUpdates"]
+      "sourcePaths": ["internal/pkg/pqtransport/activation/peer_transport_group.go", "cmd/pq-launcher/managed_three_orderers_linux_test.go"],
+      "coverage": "native peer/orderer mixed-channel process",
+      "scopeLimitations": ["no arbitrary external client certification"],
+      "evidenceReferences": ["TestPQ40B2ManagedConcurrentMixedTransportUpdates"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
     },
     {
       "id": "PQ42-N13",
       "assessment": "PASS_BOUNDED",
       "observedBehavior": "Unknown/conflicting capability selections are unsupported; real-capability unsupported process proof is separate.",
-      "evidenceReferences": ["common/capabilities/channel.go", "integration/msp/pq4_capability_feasibility_test.go"]
+      "sourcePaths": ["common/capabilities/channel.go", "common/channelconfig/bundle.go", "integration/msp/pq4_capability_feasibility_test.go"],
+      "coverage": "component plus actual identified unsupported process",
+      "scopeLimitations": ["unknown capability names alone are not approved-capability proof"],
+      "evidenceReferences": ["common/capabilities/channel.go", "integration/msp/pq4_capability_feasibility_test.go"],
+      "proposedDisposition": "PASS_WITH_BOUNDED_SCOPE",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
     }
   ],
   "findings": [
