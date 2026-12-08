@@ -228,9 +228,13 @@ func OpenProtectedRegistry(manifest *Manifest) (*Registry, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse policy signer: %w", err)
 	}
-	if manifest.verified != nil && manifest.SnapshotAuthority != "" &&
-		bytes.Equal(key.Bytes(), manifest.verified.authority.Bytes()) {
-		return nil, errors.New("snapshot provisioning authority must be independent of the policy signer")
+	if manifest.verified != nil && bytes.Equal(key.Bytes(), manifest.verified.authority.Bytes()) {
+		if manifest.LegacyAllowlist != "" {
+			return nil, errors.New("legacy roster provisioning authority must be independent of the policy signer")
+		}
+		if manifest.SnapshotAuthority != "" {
+			return nil, errors.New("snapshot provisioning authority must be independent of the policy signer")
+		}
 	}
 	store, err := activation.OpenStore(manifest.StateDir, nil)
 	if err != nil {

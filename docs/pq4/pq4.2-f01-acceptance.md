@@ -36,9 +36,12 @@ attempts are retained separately.
    authenticated migration checkpoint version/digest, class, cutover ID and
    roster version.
 4. The roster is rejected unless it matches enrollment identity, all entries
-   are policy-bound and its file is outside protected runtime state.
+   are policy-bound, its provisioning key is independent of the
+   policy/checkpoint signer, and its file is outside protected runtime state.
 5. The activation store rejects a changed roster/cutover on restart and writes
-   a fresh-only lock for nodes with no historical exception.
+   a fresh-only lock for nodes with no historical exception, only after
+   authenticated genesis/config/policy validation succeeds and before protected
+   transport publication.
 6. Peer and orderer reject fresh capability-less configuration before initial
    ledger creation; exact block/hash classification is checked before
    activation.
@@ -61,7 +64,7 @@ attempts are retained separately.
 | Case | Result | Observable evidence |
 | --- | --- | --- |
 | F01-N01 Newly protected baseline without capability | PASS | Component test and native `PQ42F01-N01-unclassified-baseline-genesis` peer/orderer subcases reject the real baseline channel. Peer is rejected before ledger creation; orderer refuses protected channel startup. |
-| F01-N02 Missing/unapproved exception | PASS | Unclassified baseline and wrong provisioning-authority signature are rejected. |
+| F01-N02 Missing/unapproved exception | PASS | Unclassified baseline, wrong provisioning-authority signature and valid signatures from the reused policy key are rejected. `TestPQ42F01LegacyExceptionRequiresIndependentPolicySigner` exercises the same-key case without snapshot authority. |
 | F01-N03 Wrong network/node/channel/genesis | PASS | `TestPQ42F01LegacyExceptionRejectsWrongIdentityOrCheckpoint` rejects each mismatch. |
 | F01-N04 Post-cutover addition/reclassification | PASS | `TestPQ42F01LegacyCutoverCannotBeReclassified` rejects changed cutover and adding a roster to an established fresh-only node. |
 | F01-N05 Replay/stale classification | PASS | Stale checkpoint evidence is rejected at first durable cutover; existing replay/rollback tests remain green. |
@@ -69,6 +72,12 @@ attempts are retained separately.
 | F01-N07 Conflicting restart classification | PASS | Registry open or channel recovery refuses a changed durable cutover and does not reopen protected admission. |
 | F01-N08 Unmanaged baseline continuity | PASS / REUSED | Existing baseline peer/orderer, PQ3, Raft and SmartBFT controls remain unchanged. |
 | F01-N09 Capability add/remove remains prohibited | PASS / REUSED | Existing B.1 bundle, native peer/orderer and recovery tests remain green. |
+
+Additional review regression: `TestPQ42F01BootstrapValidationFailureDoesNotLockClassification`
+verifies that failed bootstrap validation writes no durable classification and
+that a corrected authorized retry establishes one unchanged lock.
+`TestPQ42F01RecoveryPolicyFailureDoesNotLockClassification` verifies the same
+no-premature-lock property for restart reconciliation.
 
 ## Focused validation
 

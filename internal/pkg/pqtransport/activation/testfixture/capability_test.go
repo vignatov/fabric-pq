@@ -51,6 +51,66 @@ func TestPQ40B1AuthenticatedFreshGenesis(t *testing.T) {
 	require.Error(t, controller.AuthorizeGenesis(Genesis(t)))
 }
 
+func TestPQ42F01BootstrapValidationFailureDoesNotLockClassification(t *testing.T) {
+	fixture := New(t)
+	genesis := TransportGenesis(t)
+	dir := t.TempDir()
+	store, err := activation.OpenStore(dir, nil)
+	require.NoError(t, err)
+	fixture.Provision(t, store, Config(t, Genesis(t)))
+	id := sha256.Sum256([]byte(ChannelID))
+	anchor, err := json.Marshal(hex.EncodeToString(protoutil.BlockHeaderHash(genesis.GetHeader())))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, fmt.Sprintf("genesis-%x", id)), anchor, 0o600))
+	controller := fixture.Channel(store, activation.Ledger{})
+	classification := activation.GenesisClassification{
+		FormatVersion: activation.GenesisClassificationVersion,
+		Network:       Network,
+		Node:          Node,
+		Channels:      map[string]activation.LegacyGenesis{},
+	}
+	controller.GenesisClassification = &classification
+
+	require.ErrorContains(t, controller.AuthorizeGenesis(genesis), "committed configuration conflicts with protected checkpoint")
+	classificationPath := filepath.Join(dir, "genesis-classification")
+	_, err = os.Stat(classificationPath)
+	require.ErrorIs(t, err, os.ErrNotExist)
+
+	require.NoError(t, os.Remove(filepath.Join(dir, "checkpoint")))
+	fixture.Provision(t, store, Config(t, genesis))
+	require.NoError(t, controller.AuthorizeGenesis(genesis))
+	locked, err := os.ReadFile(classificationPath)
+	require.NoError(t, err)
+	require.NoError(t, controller.AuthorizeGenesis(genesis))
+	again, err := os.ReadFile(classificationPath)
+	require.NoError(t, err)
+	require.Equal(t, locked, again)
+}
+
+func TestPQ42F01RecoveryPolicyFailureDoesNotLockClassification(t *testing.T) {
+	fixture := New(t)
+	genesis := TransportGenesis(t)
+	dir := t.TempDir()
+	store, err := activation.OpenStore(dir, nil)
+	require.NoError(t, err)
+	fixture.Provision(t, store, Config(t, Genesis(t)))
+	controller := fixture.Channel(store, activation.Ledger{
+		Block:        func(uint64) (*cb.Block, error) { return genesis, nil },
+		LatestConfig: func() (*cb.Block, error) { return genesis, nil },
+	})
+	classification := activation.GenesisClassification{
+		FormatVersion: activation.GenesisClassificationVersion,
+		Network:       Network,
+		Node:          Node,
+		Channels:      map[string]activation.LegacyGenesis{},
+	}
+	controller.GenesisClassification = &classification
+
+	require.ErrorContains(t, controller.Recover(true), "committed configuration conflicts with protected checkpoint")
+	_, err = os.Stat(filepath.Join(dir, "genesis-classification"))
+	require.ErrorIs(t, err, os.ErrNotExist)
+}
+
 func TestPQ42F01AuthorizedUpdatePreservesClassification(t *testing.T) {
 	fixture := New(t)
 	for _, test := range []struct {

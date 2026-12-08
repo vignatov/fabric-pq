@@ -266,14 +266,6 @@ func (c *Channel) verifyGenesisClassification(genesis configuration) error {
 	return nil
 }
 
-func (c *Channel) lockGenesisClassification() error {
-	if c.GenesisClassification == nil {
-		return nil
-	}
-	_, err := c.Store.LockGenesisClassification(*c.GenesisClassification)
-	return err
-}
-
 func (c *Channel) match(policy *pqtransport.Policy, current configuration) error {
 	binding, found := policy.Channel(c.ID)
 	if !found || binding != current.binding {
@@ -304,7 +296,7 @@ func (c *Channel) VerifyCapabilityBinding(genesis, target *cb.Block) error {
 	if channelconfig.PQTransportRequired(initial.bundle) != channelconfig.PQTransportRequired(current.bundle) {
 		return errors.New("transport capability conflicts with genesis")
 	}
-	return c.lockGenesisClassification()
+	return nil
 }
 
 func (c *Channel) latest() (configuration, error) {
@@ -678,11 +670,6 @@ func (c *Channel) recoverAtTransportEpoch(replaySettled, orderer, requirePublish
 	if err := c.verifyGenesisClassification(initial); err != nil {
 		return c.quarantine(err)
 	}
-	if c.GenesisClassification != nil {
-		if _, err := s.lockGenesisClassification(*c.GenesisClassification); err != nil {
-			return c.quarantine(err)
-		}
-	}
 	if initial.identity.Number != 0 || initial.binding.Sequence != 0 ||
 		channelconfig.PQTransportRequired(initial.bundle) != channelconfig.PQTransportRequired(committed.bundle) {
 		return c.quarantine(errors.New("transport capability conflicts with genesis"))
@@ -710,6 +697,11 @@ func (c *Channel) recoverAtTransportEpoch(replaySettled, orderer, requirePublish
 			}
 			if err := c.verifyOperator(previous, committed, record); err != nil {
 				return c.quarantine(err)
+			}
+			if c.GenesisClassification != nil {
+				if _, err := s.lockGenesisClassification(*c.GenesisClassification); err != nil {
+					return c.quarantine(err)
+				}
 			}
 			if record.Phase != active {
 				publishPeer := !orderer && c.StartPeerRecoveryTransport == nil
@@ -757,6 +749,11 @@ func (c *Channel) recoverAtTransportEpoch(replaySettled, orderer, requirePublish
 	}
 	if c.Validate != nil {
 		if err := c.Validate(committed.bundle); err != nil {
+			return c.quarantine(err)
+		}
+	}
+	if c.GenesisClassification != nil {
+		if _, err := s.lockGenesisClassification(*c.GenesisClassification); err != nil {
 			return c.quarantine(err)
 		}
 	}

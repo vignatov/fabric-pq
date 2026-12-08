@@ -121,16 +121,16 @@ func (f *legacyEnrollmentFixture) verifiedManifest(roster *enrollment.LegacyGene
 	return verified
 }
 
-func (f *legacyEnrollmentFixture) verifyGenesis(registry *enrollment.Registry) error {
-	return registry.Controller(testfixture.ChannelID, f.fixture.Crypto).VerifyGenesis(f.genesis)
+func (f *legacyEnrollmentFixture) authorizeGenesis(registry *enrollment.Registry) error {
+	return registry.Controller(testfixture.ChannelID, f.fixture.Crypto).AuthorizeGenesis(f.genesis)
 }
 
 func TestPQ42F01FreshProtectedGenesisRequiresCapability(t *testing.T) {
 	baseline := newLegacyEnrollmentFixture(t, testfixture.Genesis(t))
-	require.ErrorContains(t, baseline.verifyGenesis(baseline.open(nil)), "fresh protected genesis requires PactwayPQTransportV1")
+	require.ErrorContains(t, baseline.authorizeGenesis(baseline.open(nil)), "fresh protected genesis requires PactwayPQTransportV1")
 
 	protected := newLegacyEnrollmentFixture(t, testfixture.TransportGenesis(t))
-	require.NoError(t, protected.verifyGenesis(protected.open(nil)))
+	require.NoError(t, protected.authorizeGenesis(protected.open(nil)))
 }
 
 func TestPQ42F01AuthenticatedLegacyGenesisSurvivesRestart(t *testing.T) {
@@ -139,10 +139,10 @@ func TestPQ42F01AuthenticatedLegacyGenesisSurvivesRestart(t *testing.T) {
 	manifest := legacy.verifiedManifest(&roster)
 	first, err := enrollment.OpenProtectedRegistry(manifest)
 	require.NoError(t, err)
-	require.NoError(t, legacy.verifyGenesis(first))
+	require.NoError(t, legacy.authorizeGenesis(first))
 	second, err := enrollment.OpenProtectedRegistry(manifest)
 	require.NoError(t, err)
-	require.NoError(t, legacy.verifyGenesis(second))
+	require.NoError(t, legacy.authorizeGenesis(second))
 }
 
 func TestPQ42F01LegacyExceptionRejectsWrongIdentityOrCheckpoint(t *testing.T) {
@@ -178,12 +178,12 @@ func TestPQ42F01LegacyExceptionRejectsWrongIdentityOrCheckpoint(t *testing.T) {
 	wrongGenesis := valid
 	wrongGenesis.Channels = append([]enrollment.LegacyGenesisEntry(nil), valid.Channels...)
 	wrongGenesis.Channels[0].GenesisHash = hex.EncodeToString(make([]byte, sha256.Size))
-	require.ErrorContains(t, legacy.verifyGenesis(legacy.open(&wrongGenesis)), "conflicts with authentic genesis")
+	require.ErrorContains(t, legacy.authorizeGenesis(legacy.open(&wrongGenesis)), "conflicts with authentic genesis")
 
 	staleCheckpoint := valid
 	staleCheckpoint.Channels = append([]enrollment.LegacyGenesisEntry(nil), valid.Channels...)
 	staleCheckpoint.Channels[0].CheckpointVersion++
-	require.ErrorContains(t, legacy.verifyGenesis(legacy.open(&staleCheckpoint)), "authenticated migration checkpoint")
+	require.ErrorContains(t, legacy.authorizeGenesis(legacy.open(&staleCheckpoint)), "authenticated migration checkpoint")
 }
 
 func TestPQ42F01LegacyExceptionRequiresProvisioningAuthorityAndManifestDigest(t *testing.T) {
@@ -226,17 +226,31 @@ func TestPQ42F01LegacyExceptionRequiresProvisioningAuthorityAndManifestDigest(t 
 	require.ErrorContains(t, err, "outside protected runtime state")
 }
 
+func TestPQ42F01LegacyExceptionRequiresIndependentPolicySigner(t *testing.T) {
+	legacy := newLegacyEnrollmentFixture(t, testfixture.Genesis(t))
+	seed := sha256.Sum256([]byte("PQ4.0C activation fixture operator"))
+	authority, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), seed[:])
+	require.NoError(t, err)
+	legacy.authority = authority
+	require.Empty(t, legacy.manifest.SnapshotAuthority)
+
+	roster := legacy.roster()
+	manifest := legacy.verifiedManifest(&roster)
+	_, err = enrollment.OpenProtectedRegistry(manifest)
+	require.ErrorContains(t, err, "legacy roster provisioning authority must be independent of the policy signer")
+}
+
 func TestPQ42F01LegacyCutoverCannotBeReclassified(t *testing.T) {
 	legacy := newLegacyEnrollmentFixture(t, testfixture.Genesis(t))
 	original := legacy.roster()
-	require.NoError(t, legacy.verifyGenesis(legacy.open(&original)))
+	require.NoError(t, legacy.authorizeGenesis(legacy.open(&original)))
 
 	changed := original
 	changed.CutoverID = "later-unapproved-cutover"
 	require.ErrorContains(t, legacy.openWithoutChecking(&changed).err, "conflicts with durable cutover")
 
 	fresh := newLegacyEnrollmentFixture(t, testfixture.TransportGenesis(t))
-	require.NoError(t, fresh.verifyGenesis(fresh.open(nil)))
+	require.NoError(t, fresh.authorizeGenesis(fresh.open(nil)))
 	added := fresh.roster()
 	require.ErrorContains(t, fresh.openWithoutChecking(&added).err, "conflicts with durable cutover")
 }

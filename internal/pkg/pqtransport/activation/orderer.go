@@ -293,11 +293,6 @@ func (c *Channel) VerifyGenesis(block *cb.Block) error {
 	if err := c.verifyGenesisClassification(genesis); err != nil {
 		return err
 	}
-	if c.GenesisClassification != nil {
-		if _, err := s.lockGenesisClassification(*c.GenesisClassification); err != nil {
-			return err
-		}
-	}
 	if c.Validate != nil {
 		return c.Validate(genesis.bundle)
 	}
@@ -345,18 +340,20 @@ func (c *Channel) AuthorizeBootstrapConfig(block *cb.Block) error {
 		if err := c.verifyGenesisClassification(cfg); err != nil {
 			return err
 		}
-		if c.GenesisClassification != nil {
-			if _, err := c.Store.lockGenesisClassification(*c.GenesisClassification); err != nil {
-				return err
-			}
-		}
 	}
 	if c.Validate != nil {
 		if err := c.Validate(cfg.bundle); err != nil {
 			return err
 		}
 	}
-	return c.match(policy, cfg)
+	if err := c.match(policy, cfg); err != nil {
+		return err
+	}
+	if c.GenesisClassification != nil {
+		_, err := c.Store.lockGenesisClassification(*c.GenesisClassification)
+		return err
+	}
+	return nil
 }
 
 func (c *Channel) GenesisBlock() (*cb.Block, error) {

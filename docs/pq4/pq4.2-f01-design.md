@@ -82,7 +82,9 @@ Rules:
    policy.
 8. The roster is signed by the existing provisioning authority. It is not
    signed by Fabric MSP identities, channel configuration, policy updates or
-   runtime environment.
+   runtime environment. When a roster is configured, its provisioning public
+   key must differ from the authenticated policy/checkpoint signer even when
+   no snapshot authority is configured.
 
 The signed enrollment manifest pins the roster path and exact roster-file
 digest. The manifest/history retain their existing canonical signatures and
@@ -99,8 +101,10 @@ On managed protected registry open:
    with the currently authenticated classification;
 5. provide the verified exact legacy entry, or no legacy entry, to every
    channel controller; and
-6. at the first authentic block-zero verification for a channel, durably
-   install the exact lock before that channel is admitted.
+6. after authentic block-zero, native configuration, local policy and
+   configuration-digest validation all succeed, durably install the exact
+   lock before that channel is admitted or any protected transport is
+   published.
 
 A manifest with no roster initializes a `fresh-only` lock. It cannot later add a
 legacy roster. A migrated manifest with a roster initializes the approved fixed
@@ -111,6 +115,12 @@ The lock uses the activation store's existing synchronized temporary-file,
 rename and directory-sync mechanism. Removal or complete rollback of every
 operator-protected file and service state remains outside the established
 trusted-host model.
+
+The first lock is not written by a standalone genesis-shape/classification
+check. Invalid policy/configuration or a failed native validation therefore
+leaves the node eligible for an authorized corrected bootstrap. The final
+lock and comparison remain under the activation-store lock, so the durable
+classification cannot race transport publication or a second onboarding path.
 
 ## Migration procedure
 
