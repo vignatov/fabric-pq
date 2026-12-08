@@ -25,6 +25,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -162,11 +163,43 @@ func testManagedOrdererRestart(t *testing.T, transportCapability bool) {
 	environment := append(slices.Clone(positiveEvidence), nodeEnvironment...)
 	if !transportCapability {
 		t.Run("PQ42F01-N01-unclassified-baseline-genesis", func(t *testing.T) {
-			unclassifiedEvidence := managedEvidence(t, root, state, ledger, binary, []string{"start"}, fixture, store)
+			negativeRoot := t.TempDir()
+			negativeState, negativeLedger := filepath.Join(negativeRoot, "state"), filepath.Join(negativeRoot, "ledger")
+			require.NoError(t, os.Mkdir(negativeState, 0o700))
+			require.NoError(t, os.Mkdir(negativeLedger, 0o700))
+			negativeFactory, err := fileledger.New(negativeLedger, coreledger.GoLevelDB, &disabled.Provider{})
+			require.NoError(t, err)
+			negativeChannel, err := negativeFactory.GetOrCreate(testfixture.ChannelID)
+			require.NoError(t, err)
+			require.NoError(t, negativeChannel.Append(genesis))
+			negativeFactory.Close()
+			negativeStore, err := activation.OpenStore(negativeState, nil)
+			require.NoError(t, err)
+			fixture.Provision(t, negativeStore, base)
+			negativeAnchor, err := json.Marshal(hex.EncodeToString(protoutil.BlockHeaderHash(genesis.GetHeader())))
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(
+				filepath.Join(negativeState, "genesis-"+hex.EncodeToString(channelHash[:])),
+				negativeAnchor, 0o600,
+			))
+			unclassifiedEvidence := managedEvidence(
+				t, negativeRoot, negativeState, negativeLedger, binary, []string{"start"}, fixture, negativeStore,
+			)
+			negativeEnvironment := slices.Clone(nodeEnvironment)
+			for index, value := range negativeEnvironment {
+				switch {
+				case strings.HasPrefix(value, "ORDERER_FILELEDGER_LOCATION="):
+					negativeEnvironment[index] = "ORDERER_FILELEDGER_LOCATION=" + negativeLedger
+				case strings.HasPrefix(value, "ORDERER_CONSENSUS_WALDIR="):
+					negativeEnvironment[index] = "ORDERER_CONSENSUS_WALDIR=" + filepath.Join(negativeLedger, "wal")
+				case strings.HasPrefix(value, "ORDERER_CONSENSUS_SNAPDIR="):
+					negativeEnvironment[index] = "ORDERER_CONSENSUS_SNAPDIR=" + filepath.Join(negativeLedger, "snap")
+				}
+			}
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPQ40EManagedOrdererRestart$")
-			cmd.Env = append(os.Environ(), append(slices.Clone(unclassifiedEvidence), nodeEnvironment...)...)
+			cmd.Env = append(os.Environ(), append(slices.Clone(unclassifiedEvidence), negativeEnvironment...)...)
 			output, err := cmd.CombinedOutput()
 			require.Error(t, err)
 			require.Contains(t, string(output), "fresh protected genesis requires PactwayPQTransportV1")
