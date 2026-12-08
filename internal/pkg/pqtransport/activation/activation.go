@@ -84,6 +84,8 @@ type Channel struct {
 	// PeerNonblockingAdmission is enabled only when the peer state provider
 	// retains a generation lease through validation and commit.
 	PeerNonblockingAdmission bool
+	LegacyGenesis            *LegacyGenesis
+	GenesisClassification    *GenesisClassification
 	publication              func(*channelconfig.Bundle) (func(), error)
 }
 
@@ -242,6 +244,28 @@ func (c *Channel) verifyOperator(previous, next configuration, record journal) e
 	return c.match(approved, next)
 }
 
+func (c *Channel) verifyGenesisClassification(genesis configuration) error {
+	transportRequired := channelconfig.PQTransportRequired(genesis.bundle)
+	if c.LegacyGenesis == nil {
+		if !transportRequired {
+			return errors.New("fresh protected genesis requires PactwayPQTransportV1")
+		}
+		return nil
+	}
+	legacy := c.LegacyGenesis
+	if transportRequired {
+		return errors.New("legacy protected genesis conflicts with PactwayPQTransportV1")
+	}
+	if legacy.Network != c.Network || legacy.Node != c.Node ||
+		legacy.Channel != c.ID || legacy.Class != LegacyGenesisClass {
+		return errors.New("legacy genesis classification conflicts with protected channel identity")
+	}
+	if legacy.GenesisHash != genesis.identity.Header {
+		return errors.New("legacy genesis classification conflicts with authentic genesis")
+	}
+	return nil
+}
+
 func (c *Channel) match(policy *pqtransport.Policy, current configuration) error {
 	binding, found := policy.Channel(c.ID)
 	if !found || binding != current.binding {
@@ -265,6 +289,9 @@ func (c *Channel) VerifyCapabilityBinding(genesis, target *cb.Block) error {
 	}
 	if initial.identity.Number != 0 || initial.binding.Sequence != 0 {
 		return errors.New("transport capability requires an authentic genesis configuration")
+	}
+	if err := c.verifyGenesisClassification(initial); err != nil {
+		return err
 	}
 	if channelconfig.PQTransportRequired(initial.bundle) != channelconfig.PQTransportRequired(current.bundle) {
 		return errors.New("transport capability conflicts with genesis")
@@ -640,6 +667,9 @@ func (c *Channel) recoverAtTransportEpoch(replaySettled, orderer, requirePublish
 	if err != nil {
 		return c.quarantine(err)
 	}
+	if err := c.verifyGenesisClassification(initial); err != nil {
+		return c.quarantine(err)
+	}
 	if initial.identity.Number != 0 || initial.binding.Sequence != 0 ||
 		channelconfig.PQTransportRequired(initial.bundle) != channelconfig.PQTransportRequired(committed.bundle) {
 		return c.quarantine(errors.New("transport capability conflicts with genesis"))
@@ -667,6 +697,31 @@ func (c *Channel) recoverAtTransportEpoch(replaySettled, orderer, requirePublish
 			}
 			if err := c.verifyOperator(previous, committed, record); err != nil {
 				return c.quarantine(err)
+			}
+			switch record.Phase {
+			case active:
+				if current.Checkpoint != record.Next.Checkpoint {
+					return c.quarantine(errors.New("active journal conflicts with checkpoint"))
+				}
+			case commitPending:
+				if current.Checkpoint != record.Previous.Checkpoint &&
+					current.Checkpoint != record.Next.Checkpoint {
+					return c.quarantine(errors.New("checkpoint conflicts with commit-pending transition"))
+				}
+			}
+			if current.Checkpoint == record.Next.Checkpoint {
+				if err := c.match(policy, committed); err != nil {
+					return c.quarantine(err)
+				}
+				if orderer && committed.identity.Number != 0 &&
+					current.Blocks[c.ID] != committed.identity {
+					return c.quarantine(errors.New("committed block identity conflicts with protected checkpoint"))
+				}
+			}
+			if c.GenesisClassification != nil {
+				if _, err := s.lockGenesisClassification(*c.GenesisClassification); err != nil {
+					return c.quarantine(err)
+				}
 			}
 			if record.Phase != active {
 				publishPeer := !orderer && c.StartPeerRecoveryTransport == nil
@@ -714,6 +769,11 @@ func (c *Channel) recoverAtTransportEpoch(replaySettled, orderer, requirePublish
 	}
 	if c.Validate != nil {
 		if err := c.Validate(committed.bundle); err != nil {
+			return c.quarantine(err)
+		}
+	}
+	if c.GenesisClassification != nil {
+		if _, err := s.lockGenesisClassification(*c.GenesisClassification); err != nil {
 			return c.quarantine(err)
 		}
 	}

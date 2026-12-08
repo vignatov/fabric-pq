@@ -261,6 +261,13 @@ func pq40dNode(t *testing.T, root string, raftID uint64, rpc etcdraft.RPC, pulle
 	store, err := activation.OpenStore(root, probe)
 	require.NoError(t, err)
 	controller := fixture.Channel(store, view)
+	genesis, err := view.Block(0)
+	require.NoError(t, err)
+	genesisBundle, err := channelconfig.NewBundle(testfixture.ChannelID, testfixture.Config(t, genesis), fixture.Crypto)
+	require.NoError(t, err)
+	if !channelconfig.PQTransportRequired(genesisBundle) {
+		testfixture.MarkLegacyGenesis(&controller, genesis)
+	}
 	writer, support := activationWriter(t, fixture, ledger, config)
 	writer.lastBlock = tip
 	support.BlockWriter = writer

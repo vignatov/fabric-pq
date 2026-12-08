@@ -431,6 +431,15 @@ jobs:
           go build -mod=vendor -o "$RUNNER_TEMP/peer" ./cmd/peer
           PQ40E_MANAGED_ORDERER="$RUNNER_TEMP/orderer" PQ40E_MANAGED_PEER="$RUNNER_TEMP/peer" \
             go test -mod=vendor -race -count=1 ./cmd/pq-launcher
+      - name: Test PQ42-F01 authenticated genesis classification
+        run: |
+          go test -mod=vendor -race -count=1 -v -run '^TestPQ42F01' \
+            ./internal/pkg/pqtransport/enrollment \
+            ./internal/pkg/pqtransport/activation/testfixture \
+            ./core/peer ./orderer/common/multichannel
+          PQ40E_MANAGED_ORDERER="$RUNNER_TEMP/orderer" PQ40E_MANAGED_PEER="$RUNNER_TEMP/peer" \
+            go test -mod=vendor -race -count=1 -v \
+            -run '^TestPQ40EManaged(Orderer|Peer)Restart$' ./cmd/pq-launcher
       - name: Verify the managed service on a disposable VM
         if: ${{ runner.environment == 'github-hosted' }}
         run: |

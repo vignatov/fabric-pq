@@ -135,6 +135,12 @@ func TestPQ40EDisposableVMService(t *testing.T) {
 		PolicySigner: evidence + "/policy.pub", PolicySignerDigest: fmt.Sprintf("%x", sha256.Sum256(policy)),
 		StateDir: state, LedgerDir: ledger,
 	}
+	fixture.AddLegacyRoster(t, &manifest, authority, genesis)
+	rosterBytes, err := os.ReadFile(manifest.LegacyAllowlist)
+	require.NoError(t, err)
+	rosterPath := evidence + "/legacy-roster"
+	write(rosterPath, rosterBytes, 0o644)
+	manifest.LegacyAllowlist = rosterPath
 	sign := func(m enrollment.Manifest) ([]byte, []byte) {
 		payload, err := json.Marshal(m)
 		require.NoError(t, err)

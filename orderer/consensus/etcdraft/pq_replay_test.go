@@ -112,6 +112,7 @@ func TestRetiredConfigProposalRequiresSettledFreshReplay(t *testing.T) {
 		Block:        func(uint64) (*cb.Block, error) { return genesis, nil },
 		Sync:         func() error { return nil },
 	})
+	testfixture.MarkLegacyGenesis(&channel, genesis)
 	require.NoError(t, channel.Recover(true))
 	_, generation, releaseLease, ok := channel.Gate.Acquire()
 	require.True(t, ok)

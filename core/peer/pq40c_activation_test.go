@@ -29,7 +29,6 @@ import (
 	"github.com/hyperledger/fabric/core/ledger"
 	"github.com/hyperledger/fabric/core/ledger/kvledger"
 	"github.com/hyperledger/fabric/internal/pkg/comm"
-	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation/testfixture"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/enrollment"
@@ -47,21 +46,12 @@ func TestPQ40ECreateChannelRecoversProtectedResources(t *testing.T) {
 	store, err := activation.OpenStore(state, nil)
 	require.NoError(t, err)
 	fixture.Provision(t, store, testfixture.Config(t, genesis))
-	controller := fixture.Channel(store, activation.Ledger{})
-	key := controller.Signer.Bytes()
-	keyFile := filepath.Join(state, "policy-key")
-	require.NoError(t, os.WriteFile(keyFile, key, 0o600))
 	channelDigest := sha256.Sum256([]byte(testfixture.ChannelID))
 	anchor, err := json.Marshal(hex.EncodeToString(protoutil.BlockHeaderHash(genesis.GetHeader())))
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(state, "genesis-"+hex.EncodeToString(channelDigest[:])), anchor, 0o600))
 
-	keyDigest := sha256.Sum256(key)
-	registry, err := enrollment.OpenProtectedRegistry(&enrollment.Manifest{
-		Mode: enrollment.Protected, Network: testfixture.Network, Node: testfixture.Node,
-		Profile: pqtransport.ProfileV1, PolicySigner: keyFile, PolicySignerDigest: hex.EncodeToString(keyDigest[:]),
-		StateDir: state, LedgerDir: filepath.Join(root, "ledgersData"),
-	})
+	registry, err := enrollment.OpenProtectedRegistry(fixture.LegacyEnrollment(t, state, filepath.Join(root, "ledgersData"), genesis))
 	require.NoError(t, err)
 	p, cleanup := newTestPeer(t, root)
 	t.Cleanup(cleanup)
@@ -322,6 +312,9 @@ func testPeerActivation(t *testing.T, transportCapability bool) {
 					return activation.SyncDirectory(filepath.Join(blockStore, "chains", testfixture.ChannelID))
 				},
 			})
+			if !transportCapability {
+				testfixture.MarkLegacyGenesis(&controller, genesis)
+			}
 			var published []uint64
 			var tlsPublished []uint64
 			var tlsPeer *Peer
@@ -571,6 +564,7 @@ func TestPQ40EProtectedPeerCommitDrainsGeneration(t *testing.T) {
 		Height: func() (uint64, error) { return 1, nil },
 		Sync:   func() error { return nil },
 	})
+	testfixture.MarkLegacyGenesis(&controller, genesis)
 	require.NoError(t, controller.Recover(true))
 	channel := &Channel{activation: &controller}
 	peer := &Peer{channels: map[string]*Channel{testfixture.ChannelID: channel}}
@@ -653,6 +647,7 @@ func TestPQ40EProtectedLifecycleUsesPrivateValidationAndPublishedResources(t *te
 			return activation.SyncDirectory(filepath.Join(kvledger.BlockStorePath(root), "chains", testfixture.ChannelID))
 		},
 	})
+	testfixture.MarkLegacyGenesis(&controller, genesis)
 	require.ErrorContains(t, controller.RecoverPeer(), "publisher is not installed")
 	require.False(t, controller.Ready())
 	initial, err := channelconfig.NewBundle(testfixture.ChannelID, base, fixture.Crypto)
@@ -780,6 +775,7 @@ func TestPQ40EProtectedLifecycleUsesPrivateValidationAndPublishedResources(t *te
 	lgr, err = manager.OpenLedger(testfixture.ChannelID)
 	require.NoError(t, err)
 	controller = fixture.Channel(store, controller.Ledger)
+	testfixture.MarkLegacyGenesis(&controller, genesis)
 	restoredConfig, err := RetrievePersistedChannelConfig(lgr)
 	require.NoError(t, err)
 	restoredBundle, err := channelconfig.NewBundle(testfixture.ChannelID, restoredConfig, fixture.Crypto)

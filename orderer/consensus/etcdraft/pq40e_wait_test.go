@@ -46,6 +46,7 @@ func TestPQ40EProposalDrainsActiveWorkAndRejectsQueuedWork(t *testing.T) {
 		LatestConfig: func() (*cb.Block, error) { return genesis, nil },
 		Block:        func(uint64) (*cb.Block, error) { return genesis, nil },
 	})
+	testfixture.MarkLegacyGenesis(&controller, genesis)
 	require.NoError(t, controller.Recover(true))
 
 	_, generation, release, ok := controller.Gate.Acquire()
@@ -187,6 +188,7 @@ func TestPQ40EProtectedForwardStopsWithGeneration(t *testing.T) {
 		Height: func() (uint64, error) { return 1, nil },
 		Sync:   func() error { return nil },
 	})
+	testfixture.MarkLegacyGenesis(&controller, genesis)
 	require.NoError(t, controller.Recover(true))
 	transport := &protectedForwardTransport{started: make(chan struct{})}
 	chain := &Chain{activation: &controller, rpc: transport, opts: Options{RPCTimeout: 5 * time.Second}, Metrics: NewMetrics(&disabled.Provider{}), doneC: make(chan struct{})}

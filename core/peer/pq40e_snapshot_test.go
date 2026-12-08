@@ -81,6 +81,7 @@ func TestPQ40ESignedNonGenesisSnapshotJoinAndRecovery(t *testing.T) {
 	}
 	authority, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	require.NoError(t, err)
+	fixture.AddLegacyRoster(t, manifest, authority, genesis)
 	manifestPayload, err := json.Marshal(manifest)
 	require.NoError(t, err)
 	manifestBytes, err := signProvisioningTestDocument(authority, "fabric-pq/enrollment/v1\x00", manifest)
@@ -106,6 +107,8 @@ func TestPQ40ESignedNonGenesisSnapshotJoinAndRecovery(t *testing.T) {
 	_, err = enrollment.OpenProtectedRegistry(&unsignedManifest)
 	require.ErrorContains(t, err, "requires verified enrollment")
 	unsignedManifest.SnapshotAuthority = ""
+	unsignedManifest.LegacyAllowlist = ""
+	unsignedManifest.LegacyAllowlistDigest = ""
 	unsignedRegistry, err := enrollment.OpenProtectedRegistry(&unsignedManifest)
 	require.NoError(t, err)
 	registry, err := enrollment.OpenProtectedRegistry(manifest)
