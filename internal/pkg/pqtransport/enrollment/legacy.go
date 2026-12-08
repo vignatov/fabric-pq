@@ -79,6 +79,9 @@ func validateLegacyAllowlistLocation(manifest *Manifest) error {
 	}
 	for _, root := range []string{manifest.StateDir, manifest.LedgerDir} {
 		resolvedRoot, err := filepath.EvalSymlinks(root)
+		if errors.Is(err, os.ErrNotExist) {
+			resolvedRoot, err = filepath.Abs(root)
+		}
 		if err != nil {
 			return fmt.Errorf("resolve protected runtime directory: %w", err)
 		}

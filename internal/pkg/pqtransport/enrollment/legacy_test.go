@@ -213,6 +213,17 @@ func TestPQ42F01LegacyExceptionRequiresProvisioningAuthorityAndManifestDigest(t 
 	require.NoError(t, err)
 	_, err = enrollment.OpenProtectedRegistry(verified)
 	require.ErrorContains(t, err, "conflicts with signed manifest digest")
+
+	insideState := filepath.Join(legacy.state, "legacy-roster")
+	require.NoError(t, os.WriteFile(insideState, rawRoster, 0o600))
+	insideDigest := sha256.Sum256(rawRoster)
+	manifest.LegacyAllowlist = insideState
+	manifest.LegacyAllowlistDigest = hex.EncodeToString(insideDigest[:])
+	manifestBytes, historyBytes = documents(t, legacy.authority, manifest, true)
+	verified, err = enrollment.Verify(manifestBytes, historyBytes, legacy.authority.Public().(*mldsa.PublicKey))
+	require.NoError(t, err)
+	_, err = enrollment.OpenProtectedRegistry(verified)
+	require.ErrorContains(t, err, "outside protected runtime state")
 }
 
 func TestPQ42F01LegacyCutoverCannotBeReclassified(t *testing.T) {

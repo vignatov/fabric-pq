@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -203,9 +204,6 @@ func OpenProtectedRegistry(manifest *Manifest) (*Registry, error) {
 	if manifest.SnapshotAuthority != "" && manifest.verified == nil {
 		return nil, errors.New("snapshot provisioning authority requires verified enrollment")
 	}
-	if err := validateLegacyAllowlistLocation(manifest); err != nil {
-		return nil, err
-	}
 	if manifest.verified != nil {
 		encoded, err := json.Marshal(manifest)
 		if err != nil {
@@ -214,6 +212,9 @@ func OpenProtectedRegistry(manifest *Manifest) (*Registry, error) {
 		if sha256.Sum256(encoded) != manifest.verified.digest {
 			return nil, errors.New("verified enrollment manifest was modified")
 		}
+	}
+	if err := validateLegacyAllowlistLocation(manifest); err != nil {
+		return nil, err
 	}
 	raw, err := os.ReadFile(manifest.PolicySigner)
 	if err != nil {
@@ -246,10 +247,7 @@ func OpenProtectedRegistry(manifest *Manifest) (*Registry, error) {
 	if err := store.CheckGenesisClassification(classification); err != nil {
 		return nil, err
 	}
-	legacy := make(map[string]activation.LegacyGenesis, len(classification.Channels))
-	for channel, binding := range classification.Channels {
-		legacy[channel] = binding
-	}
+	legacy := maps.Clone(classification.Channels)
 	registry := &Registry{
 		store: store, key: key, policy: policy, network: manifest.Network,
 		node: manifest.Node, root: manifest.LedgerDir, stateDir: manifest.StateDir,
