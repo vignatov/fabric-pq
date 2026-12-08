@@ -11,23 +11,43 @@
     "continuation": "OWNER_AUTHORIZED_BOUNDED",
     "independentPq41Approval": "NOT_RECORDED",
     "inheritedFinding": "PQ41-F01",
-    "milestoneAssessment": "PROPOSED_INCOMPLETE",
+    "milestoneAssessment": "PROPOSED_TECHNICALLY_COMPLETE",
     "independentReviewerDecision": "NOT_RECORDED",
-    "overallMilestoneAcceptance": "NOT_ACCEPTED"
+    "overallMilestoneAcceptance": "PENDING_FINAL_INTEGRATED_REVIEW"
   },
-  "productionChanges": [],
+  "productionChanges": [
+    "internal/pkg/pqtransport/enrollment/legacy.go",
+    "internal/pkg/pqtransport/enrollment/enrollment.go",
+    "internal/pkg/pqtransport/activation/store.go",
+    "internal/pkg/pqtransport/activation/activation.go",
+    "internal/pkg/pqtransport/activation/orderer.go",
+    "core/peer/peer.go",
+    "orderer/common/multichannel/registrar.go"
+  ],
   "exactHeadValidation": {
-    "state": "PENDING_PQ42_PR_UBUNTU",
+    "state": "PENDING_INTEGRATED_PQ42_HEAD",
     "requiredGo": "1.27.4",
     "requiredOs": "Ubuntu 24.04",
     "moduleMode": "vendor",
     "goFips140": "off",
-    "localWorkspace": "Windows; Go executable unavailable",
+    "localWorkspace": "Ubuntu 24.04 through WSL with Go 1.27.4",
     "workflowReferences": [
       "https://github.com/vignatov/fabric-pq/actions/runs/47945385754/attempts/1",
-      "https://github.com/vignatov/fabric-pq/actions/runs/47945394146/attempts/1"
+      "https://github.com/vignatov/fabric-pq/actions/runs/47945394146/attempts/1",
+      "https://github.com/vignatov/fabric-pq/actions/runs/48064623605",
+      "https://github.com/vignatov/fabric-pq/actions/runs/48064637550",
+      "https://github.com/vignatov/fabric-pq/actions/runs/48064623421",
+      "https://github.com/vignatov/fabric-pq/actions/runs/48064637337"
     ],
-    "note": "The workflow references are immutable PQ4.1 baseline evidence and are not relabeled as PQ4.2 exact-head evidence."
+    "note": "PQ4.1 references are immutable baseline evidence. PR #26 references are accepted F01 evidence. The PR #25 integrated-head references must be recorded after the reconciliation commit."
+  },
+  "integratedRemediation": {
+    "pr": 26,
+    "state": "INDEPENDENTLY_ACCEPTED_AND_MERGED",
+    "head": "115c242b0342e4b3b8d30dec93bd57dc464530ef",
+    "tree": "76a1d82252444e24d4b267870ad32dc4e7651220",
+    "merge": "1f5be3951f724a33144be83382e734aaa1f99f92",
+    "acceptance": "https://github.com/vignatov/fabric-pq/pull/26#issuecomment-7520562002"
   },
   "scopeLimitations": [
     "trusted provisioner, Linux host and service manager",
@@ -46,22 +66,28 @@
         "common/capabilities/channel.go",
         "core/peer/peer.go",
         "orderer/common/multichannel/registrar.go",
-        "internal/pkg/pqtransport/policy.go",
-        "internal/pkg/pqtransport/activation/orderer.go"
+        "internal/pkg/pqtransport/enrollment/legacy.go",
+        "internal/pkg/pqtransport/enrollment/enrollment.go",
+        "internal/pkg/pqtransport/activation/orderer.go",
+        "internal/pkg/pqtransport/activation/store.go"
       ],
       "evidenceReferences": [
         "TestPQ40B1AuthenticatedFreshGenesis",
-        "TestPQ40EManagedPeerRestart",
-        "TestPQ40EManagedOrdererRestart"
+        "TestPQ42F01FreshProtectedGenesisRequiresCapability",
+        "TestPQ42F01AuthenticatedLegacyGenesisSurvivesRestart",
+        "TestPQ42F01LegacyCutoverCannotBeReclassified",
+        "TestPQ42F01JournalCheckpointConflictDoesNotLockClassification",
+        "native PQ42F01-N01 peer/orderer refusal",
+        "managed PQ4.0E signed-legacy restart"
       ],
       "coverage": "component and native process",
-      "scopeLimitations": ["trusted authenticated provisioning is not equivalent to an explicit legacy classification"],
-      "observedBehavior": "Capability-bearing genesis is accepted with matching policy and anchor. Capability-less genesis is also accepted as protected under the same signed-state shape for legacy fixtures.",
-      "proposedTechnicalAssessment": "MISSING",
-      "securityGap": "No authenticated per-channel fresh/legacy classification enforces that a newly protected baseline genesis is rejected.",
-      "requiredAction": "Prepare a separately reviewed minimal remediation that binds immutable genesis class through policy, checkpoint, join, snapshot and recovery.",
-      "independentReviewerDecision": "NOT_RECORDED",
-      "overallDisposition": "INCOMPLETE"
+      "scopeLimitations": ["operator-approved historical classification is not cryptographic proof of wall-clock creation time"],
+      "observedBehavior": "Fresh capability-bearing genesis is accepted. Capability-less genesis is accepted only for an exact signed legacy entry; wrong, missing or reclassified state fails closed.",
+      "proposedTechnicalAssessment": "IMPLEMENTED_F01_ACCEPTED",
+      "securityGap": "",
+      "requiredAction": "REUSE_WITH_EXTERNAL_CUTOVER_APPROVAL",
+      "independentReviewerDecision": "ACCEPTED_PR26",
+      "overallDisposition": "IMPLEMENTED_ACCEPTED"
     },
     {
       "id": "PQ42-I02",
@@ -139,11 +165,11 @@
         "wrong-network and wrong-channel activation cases"
       ],
       "coverage": "component and native process",
-      "scopeLimitations": ["genesis fresh/legacy classification is a separate I01 property"],
+      "scopeLimitations": ["genesis fresh/legacy classification is implemented by I01; historical age remains externally approved"],
       "observedBehavior": "All listed network, node, channel, sequence and digest values are exact-bound and checked.",
       "proposedTechnicalAssessment": "IMPLEMENTED",
       "securityGap": "",
-      "requiredAction": "REUSE_WITH_I01_REMEDIATION_DEPENDENCY",
+      "requiredAction": "REUSE_WITH_IMPLEMENTED_I01_CLASSIFICATION",
       "independentReviewerDecision": "NOT_RECORDED",
       "overallDisposition": "IMPLEMENTED_PROPOSED"
     },
@@ -250,28 +276,28 @@
         "TestPQ40B1ManagedOrdererRestart"
       ],
       "coverage": "component, native process and VM",
-      "scopeLimitations": ["legacy class is not authenticated separately", "complete host rollback and production key custody are excluded"],
-      "observedBehavior": "Authorized recovery and baseline/legacy fixtures operate, but the signed state does not label baseline protected genesis as a historical exception.",
-      "proposedTechnicalAssessment": "PARTIAL",
-      "securityGap": "Legacy compatibility currently serves as an unclassified exemption available to newly provisioned protected state.",
-      "requiredAction": "BLOCK_ON_PQ42_F01",
+      "scopeLimitations": ["a signed historical exception requires external cutover approval", "complete host rollback and production key custody are excluded"],
+      "observedBehavior": "Authorized recovery and exact roster-bound baseline legacy fixtures operate; fresh protected channels require the transport capability and conflicting journal/classification state remains closed or quarantined.",
+      "proposedTechnicalAssessment": "IMPLEMENTED_WITH_HOST_AND_CUTOVER_BOUNDARY",
+      "securityGap": "",
+      "requiredAction": "REUSE_WITH_LIMITATIONS",
       "independentReviewerDecision": "NOT_RECORDED",
-      "overallDisposition": "INCOMPLETE"
+      "overallDisposition": "IMPLEMENTED_PROPOSED"
     }
   ],
   "positiveCases": [
     {
       "id": "PQ42-P01",
       "observedBehavior": "A real capability-bearing genesis, signed local binding, strict TLS and managed operation are exercised.",
-      "assessment": "PARTIAL",
+      "assessment": "IMPLEMENTED_F01_ACCEPTED",
       "sourcePaths": ["common/capabilities/channel.go", "internal/pkg/pqtransport/activation/orderer.go", "core/peer/peer.go"],
       "coverage": "component and native peer/orderer process",
-      "scopeLimitations": ["fresh/legacy genesis class is not represented in authenticated state"],
-      "securityGap": "Fresh capability-less protected genesis is not refused because fresh/legacy class is absent.",
-      "evidenceReferences": ["TestPQ40B1AuthenticatedFreshGenesis", "TestPQ40B1ManagedPeerRestart", "TestPQ40B1ManagedOrdererRestart"],
-      "proposedDisposition": "INCOMPLETE",
-      "independentReviewerDecision": "NOT_RECORDED",
-      "overallMilestoneDisposition": "INCOMPLETE"
+      "scopeLimitations": ["a real legacy cohort requires external cutover approval"],
+      "securityGap": "",
+      "evidenceReferences": ["TestPQ42F01FreshProtectedGenesisRequiresCapability", "TestPQ40B1AuthenticatedFreshGenesis", "TestPQ40B1ManagedPeerRestart", "TestPQ40B1ManagedOrdererRestart"],
+      "proposedDisposition": "IMPLEMENTED_PROPOSED",
+      "independentReviewerDecision": "F01_ACCEPTED_PR26",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
     },
     {
       "id": "PQ42-P02",
@@ -284,7 +310,7 @@
       "evidenceReferences": ["TestPQ40B1PeerActivation", "TestPQ40B1ProtectedOrdererActivation"],
       "proposedDisposition": "IMPLEMENTED_PROPOSED",
       "independentReviewerDecision": "NOT_RECORDED",
-      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
     },
     {
       "id": "PQ42-P03",
@@ -297,7 +323,7 @@
       "evidenceReferences": ["TestPQ40B2ManagedThreeOrderers", "TestPQ40B4ManagedStaleQuorumRead"],
       "proposedDisposition": "IMPLEMENTED_PROPOSED",
       "independentReviewerDecision": "NOT_RECORDED",
-      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
     },
     {
       "id": "PQ42-P04",
@@ -310,7 +336,7 @@
       "evidenceReferences": ["TestPQ40B2ManagedConcurrentMixedTransportUpdates", "TestPQ40B2BaselineListenerRejectsCapabilityChannels"],
       "proposedDisposition": "IMPLEMENTED_PROPOSED",
       "independentReviewerDecision": "NOT_RECORDED",
-      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
     },
     {
       "id": "PQ42-P05",
@@ -323,20 +349,20 @@
       "evidenceReferences": ["managed peer/orderer restart", "B.4 stale quorum read", "F02 VM"],
       "proposedDisposition": "IMPLEMENTED_PROPOSED",
       "independentReviewerDecision": "NOT_RECORDED",
-      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
     },
     {
       "id": "PQ42-P06",
       "observedBehavior": "Historical protected baseline genesis fixtures retain signed enrollment/checkpoint recovery.",
-      "assessment": "PARTIAL",
+      "assessment": "IMPLEMENTED_F01_ACCEPTED",
       "sourcePaths": ["internal/pkg/pqtransport/enrollment/enrollment.go", "internal/pkg/pqtransport/activation/orderer.go", "cmd/pq-launcher/managed_orderer_linux_test.go"],
       "coverage": "component and native managed peer/orderer process",
-      "scopeLimitations": ["intended legacy state is not authenticated as legacy"],
-      "securityGap": "The same shape is available to a newly protected baseline channel.",
-      "evidenceReferences": ["TestPQ40EManagedPeerRestart", "TestPQ40EManagedOrdererRestart"],
-      "proposedDisposition": "INCOMPLETE",
-      "independentReviewerDecision": "NOT_RECORDED",
-      "overallMilestoneDisposition": "INCOMPLETE"
+      "scopeLimitations": ["operator approval authenticates the historical exception but not wall-clock creation time"],
+      "securityGap": "",
+      "evidenceReferences": ["TestPQ42F01AuthenticatedLegacyGenesisSurvivesRestart", "TestPQ40EManagedPeerRestart", "TestPQ40EManagedOrdererRestart"],
+      "proposedDisposition": "IMPLEMENTED_PROPOSED",
+      "independentReviewerDecision": "F01_ACCEPTED_PR26",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
     }
   ],
   "negativeCases": [
@@ -350,7 +376,7 @@
       "evidenceReferences": ["TestPQ40B1OrdererRejectsFabricAuthorizedCapabilityChanges", "TestPQ40B1RecoveryQuarantinesRemovedCapability"],
       "proposedDisposition": "PASS_PROPOSED",
       "independentReviewerDecision": "NOT_RECORDED",
-      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
     },
     {
       "id": "PQ42-N02",
@@ -362,7 +388,7 @@
       "evidenceReferences": ["TestPQ40B1TransportCapabilityIsGenesisOnly"],
       "proposedDisposition": "PASS_PROPOSED",
       "independentReviewerDecision": "NOT_RECORDED",
-      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
     },
     {
       "id": "PQ42-N03",
@@ -374,7 +400,7 @@
       "evidenceReferences": ["integration/msp/pq4_capability_feasibility_test.go"],
       "proposedDisposition": "PASS_WITH_BOUNDED_SCOPE",
       "independentReviewerDecision": "NOT_RECORDED",
-      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
     },
     {
       "id": "PQ42-N04",
@@ -386,7 +412,7 @@
       "evidenceReferences": ["TestPQ40B1PeerActivation", "TestPQ40B1ProtectedOrdererActivation"],
       "proposedDisposition": "PASS_PROPOSED",
       "independentReviewerDecision": "NOT_RECORDED",
-      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
     },
     {
       "id": "PQ42-N05",
@@ -398,7 +424,7 @@
       "evidenceReferences": ["core/peer/pq40c_activation_test.go missing Fabric signature"],
       "proposedDisposition": "PASS_PROPOSED",
       "independentReviewerDecision": "NOT_RECORDED",
-      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
     },
     {
       "id": "PQ42-N06",
@@ -410,7 +436,7 @@
       "evidenceReferences": ["TestAuthenticate", "TestVerifyOperatorTransition", "wrong-identity peer activation cases"],
       "proposedDisposition": "PASS_PROPOSED",
       "independentReviewerDecision": "NOT_RECORDED",
-      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
     },
     {
       "id": "PQ42-N07",
@@ -422,7 +448,7 @@
       "evidenceReferences": ["TestVerifyOperatorTransition", "orderer replay tests"],
       "proposedDisposition": "PASS_WITH_BOUNDED_SCOPE",
       "independentReviewerDecision": "NOT_RECORDED",
-      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
     },
     {
       "id": "PQ42-N08",
@@ -434,7 +460,7 @@
       "evidenceReferences": ["TestPQ40B1OrdererUncertainCommit", "peer uncertain commit cases"],
       "proposedDisposition": "PASS_PROPOSED",
       "independentReviewerDecision": "NOT_RECORDED",
-      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
     },
     {
       "id": "PQ42-N09",
@@ -446,7 +472,7 @@
       "evidenceReferences": ["TestPQ40B1CheckpointWriteFailureClosesAdmission", "peer staged publish retry"],
       "proposedDisposition": "PASS_PROPOSED",
       "independentReviewerDecision": "NOT_RECORDED",
-      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
     },
     {
       "id": "PQ42-N10",
@@ -458,7 +484,7 @@
       "evidenceReferences": ["activation recovery conflict cases", "managed policy conflict"],
       "proposedDisposition": "PASS_PROPOSED",
       "independentReviewerDecision": "NOT_RECORDED",
-      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
     },
     {
       "id": "PQ42-N11",
@@ -470,7 +496,7 @@
       "evidenceReferences": ["TestVerifyOperatorTransition unrelated binding change"],
       "proposedDisposition": "PASS_PROPOSED",
       "independentReviewerDecision": "NOT_RECORDED",
-      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
     },
     {
       "id": "PQ42-N12",
@@ -482,7 +508,7 @@
       "evidenceReferences": ["TestPQ40B2ManagedConcurrentMixedTransportUpdates"],
       "proposedDisposition": "PASS_PROPOSED",
       "independentReviewerDecision": "NOT_RECORDED",
-      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
     },
     {
       "id": "PQ42-N13",
@@ -494,15 +520,15 @@
       "evidenceReferences": ["common/capabilities/channel.go", "integration/msp/pq4_capability_feasibility_test.go"],
       "proposedDisposition": "PASS_WITH_BOUNDED_SCOPE",
       "independentReviewerDecision": "NOT_RECORDED",
-      "overallMilestoneDisposition": "INCOMPLETE_PENDING_I01"
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
     }
   ],
   "findings": [
     {
       "id": "PQ42-F01",
       "severity": "P1",
-      "state": "OPEN_BLOCKING",
-      "disposition": "Separately reviewed authenticated per-channel fresh/legacy genesis classification is required."
+      "state": "CLOSED_ACCEPTED_MERGED",
+      "disposition": "PR #26 was independently accepted at 115c242b0342e4b3b8d30dec93bd57dc464530ef and merged as 1f5be3951f724a33144be83382e734aaa1f99f92."
     },
     {
       "id": "PQ42-F06",
@@ -512,9 +538,9 @@
     }
   ],
   "completion": {
-    "decision": "B_INCOMPLETE",
+    "decision": "TECHNICALLY_COMPLETE_PENDING_FINAL_REVIEW",
     "independentAcceptance": "NOT_RECORDED",
     "pq43Authorization": "BLOCKED",
-    "minimumClosure": "Close PQ42-F01 with separately reviewed remediation and exact fresh/legacy positive and negative evidence, then run the full exact-head matrix."
+    "minimumClosure": "Run the full PR #25 integrated-head matrix, record exact workflow/evidence identities, retain PQ41-F01 and the external historical-cutover limitation, and obtain an independent final PQ4.2 decision."
   }
 }

@@ -29,6 +29,7 @@ certificate capability or identity profile.
 | Operator authorization | `activation.Channel.verifyOperator` | Previous committed binding, transition and replacement checkpoint/policy are jointly authenticated. |
 | Durable activation | `activation/activation.go`, `activation/orderer.go`, `activation/store.go` | Fence/admission close precedes commit; committed block, ledger sync, checkpoint, publication and active journal are reconciled in order. |
 | Recovery | activation `Recover` and peer/orderer/Raft replay integration | No protected serving generation reopens until actual committed config, checkpoint and journal agree. |
+| Fresh/legacy classification | signed enrollment roster, `genesis-classification`, peer/orderer pre-ledger checks and recovery | Fresh protected genesis contains `PactwayPQTransportV1`; capability-less genesis requires an exact authenticated legacy entry and immutable cutover lock. |
 | Genesis/join provenance | enrollment, `orderer_join.go`, peer snapshot/provenance packages | Exact independently provisioned genesis and verified Fabric history are used for managed join/recovery. |
 | Shared transport floor | peer/orderer transport publication workers | Strict policy is selected node-wide when a protected channel is present; baseline use cannot publish a weaker listener. |
 
@@ -39,27 +40,36 @@ certificate capability or identity profile.
    ledger locations.
 2. **Authenticate local state.** `Store.AuthenticateRegistry` authenticates the
    checkpointed policy and rejects unbound or quarantined durable records.
-3. **Authenticate channel provenance.** Peer/orderer code obtains a protected
+3. **Authenticate genesis class.** The registry verifies a manifest-pinned,
+    independently signed legacy roster when present. A fresh-only node carries
+    no legacy entries; a durable existing classification must match exactly.
+4. **Authenticate channel provenance.** Peer/orderer code obtains a protected
    controller only for a policy-bound channel, verifies the separately
-   provisioned exact genesis block and matches the policy's config binding.
-4. **Authorize a candidate twice.** `verifyFabric` validates Fabric
+    provisioned exact genesis block, matches the policy's config binding and
+    applies the authenticated fresh/legacy class before initial ledger use.
+5. **Authorize a candidate twice.** `verifyFabric` validates Fabric
    signatures/policies and capability compatibility. `verifyOperator`
    validates the separately signed local transition, policy, checkpoint and
    exact successor config.
-5. **Fence.** Existing protected serving leases are stopped/canceled before
+6. **Fence.** Existing protected serving leases are stopped/canceled before
    the native candidate commit can be exposed.
-6. **Persist intent.** The activation journal records base, candidate,
+7. **Persist intent.** The activation journal records base, candidate,
    previous/next checkpoint and operator authorization as `PREPARED`, then
    `COMMIT_PENDING`.
-7. **Commit and verify.** The native peer/orderer commits. Recovery code reads
+8. **Commit and verify.** The native peer/orderer commits. Recovery code reads
    the actual ledger tip/config and requires the expected block identity,
    predecessor and content; a commit error is uncertain rather than success.
-8. **Advance durably.** Ledger state is synchronized, the authenticated
+9. **Advance durably.** Ledger state is synchronized, the authenticated
    replacement checkpoint is written and the new configuration is published.
-9. **Open or remain closed.** Only an `ACTIVE` journal and reconciled serving
+10. **Lock genesis class safely.** The first durable classification is written
+     only after applicable genesis/config/policy and journal/checkpoint
+     reconciliation succeeds, and before checkpoint completion or transport
+     publication. Conflicts leave the classification absent and admission
+     closed/quarantined.
+11. **Open or remain closed.** Only an `ACTIVE` journal and reconciled serving
    generation permit protected admission to reopen. Publication, checkpoint or
    handoff failure retains a fence or quarantine.
-10. **Recover from actual evidence.** Restart authenticates state again,
+12. **Recover from actual evidence.** Restart authenticates state again,
     reconciles the exact committed ledger, genesis, journal and policy, and
     either finishes an attributable committed transition, marks a never-used
     candidate aborted, or refuses/quarantines conflicting state.
@@ -83,41 +93,45 @@ channel class = LEGACY_PROTECTED
     -> separately authenticated legacy genesis is explicitly grandfathered
 ```
 
-The first condition is not the same as the current capability-presence
-immutability check. A fresh policy can currently bind the same
-capability-less genesis shape accepted for a legacy PQ4.0E channel.
+Capability immutability remains the post-genesis rule. The F01 classification
+adds the missing inverse: authenticated fresh protection cannot use the
+capability-less shape reserved for exact roster-bound legacy channels.
 
-## Blocking gap
+## Authenticated classification
 
-The following objects authenticate exact values but do not carry a channel
-genesis class:
+The remediation supplements the existing exact records with a signed roster
+and durable classification:
 
-- node enrollment manifest/history;
-- `pqtransport.Document` and `ChannelBinding`;
-- `activation.checkpoint`;
-- `genesis-<channel-hash>` anchor; and
-- peer/orderer/snapshot join authorization.
+- the signed manifest pins the roster path and SHA-256 digest;
+- roster entries bind network, node, channel, exact block-zero hash, migration
+  checkpoint version/digest, cutover identity and roster version;
+- the provisioning key must differ from the policy/checkpoint signer when a
+  roster is selected;
+- `genesis-classification` records the exact frozen cohort or fresh-only state;
+- peer, orderer, join, snapshot and recovery controllers receive only an exact
+  channel-specific entry or no entry; and
+- a capability-bearing genesis cannot claim a legacy entry, while a
+  capability-less genesis cannot be protected without one.
 
 `Channel.VerifyCapabilityBinding` and recovery preserve the capability state
-between genesis and target. `validateProtectedPeerConfig` validates supported
-capabilities and Fabric peer requirements but does not require transport
-capability presence. The orderer validator behaves likewise. Consequently:
+between genesis and target. The peer/orderer pre-ledger paths add fresh
+classification enforcement before creating an initial ledger:
 
 ```text
-signed baseline policy
-  + matching checkpoint
-  + exact baseline genesis anchor
-  + matching config sequence/digest
-  = accepted protected channel
+fresh protected + capability-less authentic genesis
+  = refused
+
+legacy protected + exact signed roster + capability-less authentic genesis
+  = accepted for that network/node/channel/genesis
 ```
 
-That observation is required for a historical PQ4.0E protected channel, but
-it is also sufficient for an unrelated newly provisioned baseline channel.
-No current field or history allows the runtime to distinguish those cases.
+The roster authorizes a historical exception but does not independently prove
+wall-clock channel age. Deployment acceptance still requires the externally
+approved frozen historical cohort and cutover digest.
 
-## Required remediation shape
+## Integrated remediation boundary
 
-A future separately reviewed remediation must make the fresh/legacy class:
+The merged remediation makes the fresh/legacy class:
 
 - independently authenticated;
 - per channel, rather than inferred only from node enrollment generation;
@@ -126,7 +140,7 @@ A future separately reviewed remediation must make the fresh/legacy class:
 - checked by both peer and orderer genesis/startup paths; and
 - unavailable as a way to relabel or silently migrate an existing channel.
 
-The remediation must not make every historical protected channel migrate to
+The remediation does not make historical protected channels migrate to
 `PactwayPQTransportV1`, and it must not allow a fresh protected channel to
 claim the legacy exemption merely by omitting that capability.
 
@@ -141,8 +155,9 @@ strict floor. A failed publication keeps the transport barrier/fence retained
 until recovery.
 
 Existing native evidence demonstrates this behavior in managed mixed-channel,
-three-orderer, stale ReadIndex, restart and VM fixtures. Those controls do not
-compensate for the missing genesis classification.
+three-orderer, stale ReadIndex, restart and VM fixtures. F01 adds direct fresh
+refusal, approved legacy restart, missing/wrong roster, reclassification,
+join/snapshot and journal-recovery classification evidence.
 
 ## Compatibility and exclusions
 
@@ -150,7 +165,8 @@ compensate for the missing genesis classification.
 - A baseline channel sharing a protected node's listener receives the strict
   node floor rather than a weaker handshake path.
 - Legacy PQ4.0E protected channels retain their signed enrollment/checkpoint
-  lifecycle and original baseline genesis.
+  lifecycle and original baseline genesis through exact roster-bound
+  exceptions.
 - Historical peer/orderer binary refusal is bounded to exact identified
   executables and the real capability. It is not a universal CLI/SDK claim.
 - Protected SmartBFT, complete privileged-host rollback, production key
@@ -159,6 +175,7 @@ compensate for the missing genesis classification.
 
 ## Roadmap
 
-PQ4.2 is **incomplete** until the separately authenticated fresh/legacy
-classification is designed, reviewed and proved. PQ4.3 remains dependent on
-an independent PQ4.2 acceptance decision; this audit does not authorize it.
+The F01 classification remediation is reviewed, accepted and merged. PQ4.2 is
+technically complete for the stated boundaries and awaits final exact-head
+integrated review. PQ4.3 remains dependent on that independent PQ4.2
+acceptance decision; this integration does not authorize it.

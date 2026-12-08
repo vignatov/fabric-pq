@@ -1,9 +1,13 @@
 # PQ42-F01 acceptance: authenticated fresh and legacy genesis classification
 
-## Proposed technical disposition
+## Independent technical disposition
 
-The remediation implementation closes the source-level `PQ42-F01` gap. It is
-submitted for separate independent review; this document is not an approval.
+The remediation implementation closes the source-level `PQ42-F01` gap.
+Independent technical acceptance was recorded for PR #26 final head
+`115c242b0342e4b3b8d30dec93bd57dc464530ef`, tree
+`76a1d82252444e24d4b267870ad32dc4e7651220`, and PR #26 merged into `main` as
+`1f5be3951f724a33144be83382e734aaa1f99f92`.
+[Final acceptance note](https://github.com/vignatov/fabric-pq/pull/26#issuecomment-7520562002)
 
 No new trust root, policy schema, activation coordinator or consensus path was
 introduced. Fresh protected channels are accepted only with
@@ -18,12 +22,13 @@ frozen in protected activation state at first authentic genesis verification.
 | Base | merged `main` `5cac821a67e67ba3ee0d6b0d8306ec0de60f74b7`, tree `3c5b414c5381d9ca07d1603e23e390ae24c2fdb8` |
 | Implementation platform | Ubuntu 24.04 / Linux-amd64 through WSL for focused validation; final CI is hosted Ubuntu 24.04 |
 | Go | 1.27.4, vendored, `GOFIPS140=off` |
-| Related PQ4.2 PR | #25, retained unchanged and in draft |
+| F01 PR | #26, independently reviewed, accepted and merged |
+| Integrated PQ4.2 PR | #25, updated from merged PR #26 and retained in draft for final milestone review |
 | Production design | [pq4.2-f01-design.md](pq4.2-f01-design.md) |
 
 Final-head GitHub workflow/run/job/attempt/artifact identities, binary hashes,
 classification fingerprints and the exact source commit/tree are recorded in
-the dedicated F01 draft PR description. Superseded, canceled and retried
+the merged F01 PR description. Superseded, canceled and retried
 attempts are retained separately.
 
 ## Implemented controls
@@ -116,9 +121,9 @@ The native F01 peer subcase observes the real peer CLI reject channel join with
 starts the actual managed orderer and observes protected-channel refusal while
 the later signed legacy case restarts successfully.
 
-## Required final regression
+## Integrated PQ4.2 regression
 
-The final PR head must additionally run and retain:
+The final integrated PR #25 head must additionally run and retain:
 
 - full Verify Build;
 - B.3 CCAAS/administration;
@@ -129,13 +134,14 @@ The final PR head must additionally run and retain:
 - all newly added selectors explicitly; and
 - exact-head CI attempt/job/artifact/binary provenance.
 
-## Handoff
+## Integrated handoff
 
-After independent F01 security review and merge:
+F01 review and merge are complete:
 
-1. PR #25 incorporates the merge commit and evidence.
-2. The PQ42-F01 disposition is changed only after exact new evidence is
-   verified.
-3. All ten PQ4.2 invariants and P/N cases are reconciled.
-4. Exact-head PQ4.2 validation is rerun.
+1. PR #25 incorporates `1f5be395…` and the accepted F01 evidence.
+2. `PQ42-F01` is closed; the external cohort-approval limitation remains
+   explicit.
+3. All ten PQ4.2 invariants and P/N cases are reconciled as technically
+   complete within the documented boundary.
+4. Exact-head integrated PQ4.2 validation is rerun.
 5. Final independent PQ4.2 acceptance is requested before any PQ4.3 work.

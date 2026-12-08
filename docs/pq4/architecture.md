@@ -1,23 +1,24 @@
 # PQ4.0 architecture: review draft
 
 **Current status: PQ4.1 is merged and owner-authorized for bounded continuation;
-PQ4.2 is under audit and currently incomplete.** The accessible PQ4.1 record
+PQ4.2's remediation is merged and technically complete, pending final
+integrated independent acceptance.** The accessible PQ4.1 record
 does not contain a separately authenticated independent approval; see
 [the PQ4.1 gate reconciliation](pq4.1-gap-analysis.md#administrative-baseline)
-and preserve `PQ41-F01`. The PQ4.2 gap analysis found a blocking fresh-versus-
-legacy genesis classification gap. The original review prose below is retained
-as historical evaluation, not as the current statement of integration
-coverage.
+and preserve `PQ41-F01`. PR #26 independently closed the PQ4.2 fresh-versus-
+legacy genesis classification gap and merged the remediation. PR #25 is now
+the exact-head integrated PQ4.2 evidence/review vehicle. The original review
+prose below is retained as historical evaluation, not as the current statement
+of integration coverage.
 
 PQ4.1's current source/evidence assessment is
 [documented separately](pq4.1-architecture.md). It reuses the merged managed
 bootstrap, activation and shared-transport controls rather than proposing a
 second design. PQ4.2's
 [source-to-invariant assessment](pq4.2-gap-analysis.md) finds the update,
-recovery and transport controls implemented, but does not find an authenticated
-per-channel basis for distinguishing a new protected baseline genesis from an
-explicitly grandfathered PQ4.0E genesis. Its proposed disposition is therefore
-INCOMPLETE pending separate remediation and independent review.
+recovery, transport and authenticated fresh/legacy classification controls
+implemented. Its proposed technical disposition is complete within the stated
+boundary, pending final integrated independent review.
 
 ## Historical PQ4.0 review status
 
@@ -171,11 +172,11 @@ is:
   preserve classical constructors and behavior when PQ4 is not selected.
 - **PQ4.2 channel binding:** the distinct versioned transport capability,
   authenticated update checks, local-policy agreement, downgrade rejection,
-  and most activation/recovery properties are implemented. A blocking gap
-  remains: signed protected state does not classify capability-less genesis
-  as explicitly legacy versus newly protected. PQ4.2 and its PQ4.3 dependency
-  remain incomplete until separately reviewed remediation and evidence close
-  that property.
+  activation/recovery properties and authenticated fresh/legacy classification
+  are implemented. PR #26's accepted remediation requires fresh protected
+  genesis to contain the capability and binds every capability-less protected
+  channel to an exact signed historical exception. PQ4.2 awaits final
+  integrated acceptance before PQ4.3.
 - **PQ4.3 Fabric peer/orderer transport:** apply strict TLS 1.3, X25519MLKEM768
   and ML-DSA-65 policy to shared peer and orderer connections, preserving
   strongest-policy behavior on PQ4 listeners and covering reload and pools.
