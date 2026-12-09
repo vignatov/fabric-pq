@@ -1,0 +1,550 @@
+{
+  "version": 1,
+  "milestone": "PQ4.2",
+  "repository": "vignatov/fabric-pq",
+  "baseline": {
+    "merge": "5cac821a67e67ba3ee0d6b0d8306ec0de60f74b7",
+    "pq41Head": "1f84c0617305d8e698c1979a0aefd21a96368ee0",
+    "tree": "3c5b414c5381d9ca07d1603e23e390ae24c2fdb8"
+  },
+  "administrativeDisposition": {
+    "continuation": "OWNER_AUTHORIZED_BOUNDED",
+    "independentPq41Approval": "NOT_RECORDED",
+    "inheritedFinding": "PQ41-F01",
+    "milestoneAssessment": "PROPOSED_TECHNICALLY_COMPLETE",
+    "independentReviewerDecision": "NOT_RECORDED",
+    "overallMilestoneAcceptance": "PENDING_FINAL_INTEGRATED_REVIEW"
+  },
+  "productionChanges": [
+    "internal/pkg/pqtransport/enrollment/legacy.go",
+    "internal/pkg/pqtransport/enrollment/enrollment.go",
+    "internal/pkg/pqtransport/activation/store.go",
+    "internal/pkg/pqtransport/activation/activation.go",
+    "internal/pkg/pqtransport/activation/orderer.go",
+    "core/peer/peer.go",
+    "orderer/common/multichannel/registrar.go"
+  ],
+  "exactHeadValidation": {
+    "state": "PASSED; FINAL_WORKFLOW_IDENTITIES_RECORDED_IN_PR_BODY",
+    "requiredGo": "1.27.4",
+    "requiredOs": "Ubuntu 24.04",
+    "moduleMode": "vendor",
+    "goFips140": "off",
+    "localWorkspace": "Ubuntu 24.04 through WSL with Go 1.27.4",
+    "workflowReferences": [
+      "https://github.com/vignatov/fabric-pq/actions/runs/47945385754/attempts/1",
+      "https://github.com/vignatov/fabric-pq/actions/runs/47945394146/attempts/1",
+      "https://github.com/vignatov/fabric-pq/actions/runs/48064623605",
+      "https://github.com/vignatov/fabric-pq/actions/runs/48064637550",
+      "https://github.com/vignatov/fabric-pq/actions/runs/48064623421",
+      "https://github.com/vignatov/fabric-pq/actions/runs/48064637337",
+      "https://github.com/vignatov/fabric-pq/actions/runs/48089534139",
+      "https://github.com/vignatov/fabric-pq/actions/runs/48089550093",
+      "https://github.com/vignatov/fabric-pq/actions/runs/48089534310",
+      "https://github.com/vignatov/fabric-pq/actions/runs/48089550040"
+    ],
+    "note": "PQ4.1 references are immutable baseline evidence. PR #26 references are accepted F01 evidence. PR #25 integrated evidence passed 24/24 on push and PR Verify Build and both PQ3 workflows; exact final-head job/attempt identities remain in the PR body because workflow IDs cannot be self-referential in the source tree."
+  },
+  "integratedRemediation": {
+    "pr": 26,
+    "state": "INDEPENDENTLY_ACCEPTED_AND_MERGED",
+    "head": "115c242b0342e4b3b8d30dec93bd57dc464530ef",
+    "tree": "76a1d82252444e24d4b267870ad32dc4e7651220",
+    "merge": "1f5be3951f724a33144be83382e734aaa1f99f92",
+    "acceptance": "https://github.com/vignatov/fabric-pq/pull/26#issuecomment-7520562002"
+  },
+  "scopeLimitations": [
+    "trusted provisioner, Linux host and service manager",
+    "no complete privileged-host rollback resistance",
+    "no production key-custody certification",
+    "no whole-chain quantum-resistant CA/intermediate guarantee",
+    "no protected SmartBFT certification",
+    "no arbitrary historical CLI or external SDK compatibility claim",
+    "unsupported process evidence is limited to exact identified peer/orderer binaries"
+  ],
+  "invariants": [
+    {
+      "id": "PQ42-I01",
+      "requirement": "Every fresh protected channel binds its authenticated policy to authentic capability-bearing genesis, while only explicitly authenticated legacy channels omit the capability.",
+      "sourcePaths": [
+        "common/capabilities/channel.go",
+        "core/peer/peer.go",
+        "orderer/common/multichannel/registrar.go",
+        "internal/pkg/pqtransport/enrollment/legacy.go",
+        "internal/pkg/pqtransport/enrollment/enrollment.go",
+        "internal/pkg/pqtransport/activation/orderer.go",
+        "internal/pkg/pqtransport/activation/store.go"
+      ],
+      "evidenceReferences": [
+        "TestPQ40B1AuthenticatedFreshGenesis",
+        "TestPQ42F01FreshProtectedGenesisRequiresCapability",
+        "TestPQ42F01AuthenticatedLegacyGenesisSurvivesRestart",
+        "TestPQ42F01LegacyCutoverCannotBeReclassified",
+        "TestPQ42F01JournalCheckpointConflictDoesNotLockClassification",
+        "native PQ42F01-N01 peer/orderer refusal",
+        "managed PQ4.0E signed-legacy restart"
+      ],
+      "coverage": "component and native process",
+      "scopeLimitations": ["operator-approved historical classification is not cryptographic proof of wall-clock creation time"],
+      "observedBehavior": "Fresh capability-bearing genesis is accepted. Capability-less genesis is accepted only for an exact signed legacy entry; wrong, missing or reclassified state fails closed.",
+      "proposedTechnicalAssessment": "IMPLEMENTED_F01_ACCEPTED",
+      "securityGap": "",
+      "requiredAction": "REUSE_WITH_EXTERNAL_CUTOVER_APPROVAL",
+      "independentReviewerDecision": "ACCEPTED_PR26",
+      "overallDisposition": "IMPLEMENTED_ACCEPTED"
+    },
+    {
+      "id": "PQ42-I02",
+      "requirement": "Transport capability remains present and unchanged after protected genesis; baseline channels reject late introduction.",
+      "sourcePaths": [
+        "common/channelconfig/bundle.go",
+        "internal/pkg/pqtransport/activation/activation.go"
+      ],
+      "evidenceReferences": [
+        "TestPQ40B1TransportCapabilityIsGenesisOnly",
+        "TestPQ40B1OrdererRejectsFabricAuthorizedCapabilityChanges",
+        "TestPQ40B1RecoveryQuarantinesRemovedCapability"
+      ],
+      "coverage": "component and native process",
+      "scopeLimitations": [],
+      "observedBehavior": "Capability presence cannot change across ValidateNew and recovery; unsupported replacements fail.",
+      "proposedTechnicalAssessment": "IMPLEMENTED",
+      "securityGap": "",
+      "requiredAction": "REUSE",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallDisposition": "IMPLEMENTED_PROPOSED"
+    },
+    {
+      "id": "PQ42-I03",
+      "requirement": "Every transition satisfies Fabric channel configuration authorization.",
+      "sourcePaths": [
+        "internal/pkg/pqtransport/activation/activation.go"
+      ],
+      "evidenceReferences": [
+        "core/peer/pq40c_activation_test.go missing-Fabric-signature case",
+        "TestPQ40B1OrdererRejectsFabricAuthorizedCapabilityChanges"
+      ],
+      "coverage": "component and native orderer/peer paths",
+      "scopeLimitations": [],
+      "observedBehavior": "verifyFabric validates predecessor config policy and compatibility before operator authorization and native commit.",
+      "proposedTechnicalAssessment": "IMPLEMENTED",
+      "securityGap": "",
+      "requiredAction": "REUSE",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallDisposition": "IMPLEMENTED_PROPOSED"
+    },
+    {
+      "id": "PQ42-I04",
+      "requirement": "Every protected transition has a separately signed operator authorization for the exact successor configuration and checkpoint.",
+      "sourcePaths": [
+        "internal/pkg/pqtransport/transition.go",
+        "internal/pkg/pqtransport/activation/activation.go",
+        "internal/pkg/pqtransport/activation/orderer.go"
+      ],
+      "evidenceReferences": [
+        "TestVerifyOperatorTransition",
+        "TestPQ40B1PeerActivation",
+        "TestPQ40B1ProtectedOrdererActivation"
+      ],
+      "coverage": "component and native process",
+      "scopeLimitations": ["operator-protected local state and signer custody are trusted"],
+      "observedBehavior": "Missing, invalid, stale or wrong-identity authorization closes/quarantines protected activation.",
+      "proposedTechnicalAssessment": "IMPLEMENTED",
+      "securityGap": "",
+      "requiredAction": "REUSE",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallDisposition": "IMPLEMENTED_PROPOSED"
+    },
+    {
+      "id": "PQ42-I05",
+      "requirement": "Authenticated policy matches actual network, node, channel, configuration sequence and deterministic configuration digest.",
+      "sourcePaths": [
+        "internal/pkg/pqtransport/policy.go",
+        "internal/pkg/pqtransport/activation/activation.go",
+        "internal/pkg/pqtransport/activation/store.go"
+      ],
+      "evidenceReferences": [
+        "TestAuthenticate",
+        "TestNodeSpecificAuthorizationDoesNotCrossNodes",
+        "wrong-network and wrong-channel activation cases"
+      ],
+      "coverage": "component and native process",
+      "scopeLimitations": ["genesis fresh/legacy classification is implemented by I01; historical age remains externally approved"],
+      "observedBehavior": "All listed network, node, channel, sequence and digest values are exact-bound and checked.",
+      "proposedTechnicalAssessment": "IMPLEMENTED",
+      "securityGap": "",
+      "requiredAction": "REUSE_WITH_IMPLEMENTED_I01_CLASSIFICATION",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallDisposition": "IMPLEMENTED_PROPOSED"
+    },
+    {
+      "id": "PQ42-I06",
+      "requirement": "Policy version and config sequence progress monotonically and stale/replayed approvals cannot reactivate state.",
+      "sourcePaths": [
+        "internal/pkg/pqtransport/transition.go",
+        "internal/pkg/pqtransport/activation/activation.go"
+      ],
+      "evidenceReferences": [
+        "TestVerifyOperatorTransition",
+        "TestPQ40B1ProtectedOrdererActivation",
+        "TestPQ40B1PeerActivation"
+      ],
+      "coverage": "component and native process",
+      "scopeLimitations": ["complete trusted-host rollback is excluded"],
+      "observedBehavior": "Version and sequence must advance by one; previous policy/config digest and journal state prevent accepted replay.",
+      "proposedTechnicalAssessment": "IMPLEMENTED_WITH_HOST_BOUNDARY",
+      "securityGap": "Complete trusted-host rollback is outside scope.",
+      "requiredAction": "REUSE_WITH_LIMITATION",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallDisposition": "IMPLEMENTED_PROPOSED"
+    },
+    {
+      "id": "PQ42-I07",
+      "requirement": "Fence, commit, checkpoint, publication and recovery never expose a partial or unauthorized protected generation.",
+      "sourcePaths": [
+        "internal/pkg/pqtransport/activation/activation.go",
+        "internal/pkg/pqtransport/activation/orderer.go",
+        "internal/pkg/pqtransport/activation/store.go"
+      ],
+      "evidenceReferences": [
+        "TestPQ40B1OrdererUncertainCommit",
+        "TestPQ40B1CheckpointWriteFailureClosesAdmission",
+        "TestPQ40B1OrdererCrashRecovery",
+        "TestPQ40B4ManagedStaleQuorumRead"
+      ],
+      "coverage": "component, native process and VM",
+      "scopeLimitations": ["trusted filesystem durability and service-manager boundaries remain"],
+      "observedBehavior": "Interrupted and uncertain paths retain closed admission or quarantine until actual ledger, journal and checkpoint reconcile.",
+      "proposedTechnicalAssessment": "IMPLEMENTED",
+      "securityGap": "",
+      "requiredAction": "REUSE",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallDisposition": "IMPLEMENTED_PROPOSED"
+    },
+    {
+      "id": "PQ42-I08",
+      "requirement": "One channel transition cannot change another signed binding, and baseline work cannot lower the protected shared listener floor.",
+      "sourcePaths": [
+        "internal/pkg/pqtransport/transition.go",
+        "internal/pkg/pqtransport/activation/peer_transport_group.go",
+        "internal/pkg/pqtransport/activation/store.go"
+      ],
+      "evidenceReferences": [
+        "TestVerifyOperatorTransition unrelated binding change",
+        "TestPQ40B2ManagedConcurrentMixedTransportUpdates",
+        "TestPQ40B2BaselineListenerRejectsCapabilityChannels"
+      ],
+      "coverage": "component and native process",
+      "scopeLimitations": ["shared listener scope is the supported managed peer/orderer topology"],
+      "observedBehavior": "Unrelated policy bindings are immutable in a transition and mixed protected/baseline publication preserves the strict shared listener.",
+      "proposedTechnicalAssessment": "IMPLEMENTED",
+      "securityGap": "",
+      "requiredAction": "REUSE",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallDisposition": "IMPLEMENTED_PROPOSED"
+    },
+    {
+      "id": "PQ42-I09",
+      "requirement": "Unsupported peer/orderer software refuses the actual approved capability rather than serving it as baseline.",
+      "sourcePaths": [
+        "common/capabilities/channel.go",
+        "integration/msp/pq4_capability_feasibility_test.go",
+        "cmd/pq-launcher/baseline_capability_linux_test.go"
+      ],
+      "evidenceReferences": [
+        "PQ4.0B.1 real capability older Pactway process case",
+        "PQ4.0B.1 real capability upstream Fabric process case",
+        "TestPQ40B2BaselineListenerRejectsCapabilityChannels"
+      ],
+      "coverage": "actual peer/orderer processes with identified executable provenance",
+      "scopeLimitations": ["no arbitrary historical binaries", "no universal historical CLI or external SDK claim"],
+      "observedBehavior": "The actual approved capability is refused by identified unsupported peer/orderer binaries and by unmanaged current processes.",
+      "proposedTechnicalAssessment": "IMPLEMENTED_IN_BOUNDED_SCOPE",
+      "securityGap": "No arbitrary historical CLI/SDK claim.",
+      "requiredAction": "RETAIN_EXACT_BINARY_PROVENANCE",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallDisposition": "IMPLEMENTED_PROPOSED"
+    },
+    {
+      "id": "PQ42-I10",
+      "requirement": "Authorized protected transitions recover without downgrade while explicit baseline and legacy protected channels retain documented behavior.",
+      "sourcePaths": [
+        "internal/pkg/pqtransport/activation/activation.go",
+        "internal/pkg/pqtransport/enrollment/enrollment.go",
+        "cmd/pq-launcher/managed_orderer_linux_test.go"
+      ],
+      "evidenceReferences": [
+        "TestPQ40EManagedPeerRestart",
+        "TestPQ40EManagedOrdererRestart",
+        "TestPQ40B1ManagedPeerRestart",
+        "TestPQ40B1ManagedOrdererRestart"
+      ],
+      "coverage": "component, native process and VM",
+      "scopeLimitations": ["a signed historical exception requires external cutover approval", "complete host rollback and production key custody are excluded"],
+      "observedBehavior": "Authorized recovery and exact roster-bound baseline legacy fixtures operate; fresh protected channels require the transport capability and conflicting journal/classification state remains closed or quarantined.",
+      "proposedTechnicalAssessment": "IMPLEMENTED_WITH_HOST_AND_CUTOVER_BOUNDARY",
+      "securityGap": "",
+      "requiredAction": "REUSE_WITH_LIMITATIONS",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallDisposition": "IMPLEMENTED_PROPOSED"
+    }
+  ],
+  "positiveCases": [
+    {
+      "id": "PQ42-P01",
+      "observedBehavior": "A real capability-bearing genesis, signed local binding, strict TLS and managed operation are exercised.",
+      "assessment": "IMPLEMENTED_F01_ACCEPTED",
+      "sourcePaths": ["common/capabilities/channel.go", "internal/pkg/pqtransport/activation/orderer.go", "core/peer/peer.go"],
+      "coverage": "component and native peer/orderer process",
+      "scopeLimitations": ["a real legacy cohort requires external cutover approval"],
+      "securityGap": "",
+      "evidenceReferences": ["TestPQ42F01FreshProtectedGenesisRequiresCapability", "TestPQ40B1AuthenticatedFreshGenesis", "TestPQ40B1ManagedPeerRestart", "TestPQ40B1ManagedOrdererRestart"],
+      "proposedDisposition": "IMPLEMENTED_PROPOSED",
+      "independentReviewerDecision": "F01_ACCEPTED_PR26",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
+    },
+    {
+      "id": "PQ42-P02",
+      "observedBehavior": "Dual-authorized peer/orderer updates cross fence, commit, checkpoint and publication.",
+      "assessment": "IMPLEMENTED_REUSE",
+      "sourcePaths": ["internal/pkg/pqtransport/activation/activation.go", "internal/pkg/pqtransport/transition.go"],
+      "coverage": "component and native peer/orderer process",
+      "scopeLimitations": ["bounded trusted-host freshness model"],
+      "securityGap": "",
+      "evidenceReferences": ["TestPQ40B1PeerActivation", "TestPQ40B1ProtectedOrdererActivation"],
+      "proposedDisposition": "IMPLEMENTED_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
+    },
+    {
+      "id": "PQ42-P03",
+      "observedBehavior": "Three managed orderers serve identical committed config blocks after signed transition/recovery.",
+      "assessment": "IMPLEMENTED_REUSE",
+      "sourcePaths": ["cmd/pq-launcher/managed_three_orderers_linux_test.go", "cmd/pq-launcher/managed_stale_read_linux_test.go", "orderer/consensus/etcdraft"],
+      "coverage": "three native Raft orderers with peer process where selected by fixture",
+      "scopeLimitations": ["protected SmartBFT is not claimed"],
+      "securityGap": "",
+      "evidenceReferences": ["TestPQ40B2ManagedThreeOrderers", "TestPQ40B4ManagedStaleQuorumRead"],
+      "proposedDisposition": "IMPLEMENTED_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
+    },
+    {
+      "id": "PQ42-P04",
+      "observedBehavior": "Protected and baseline channels use the same strict shared listener without a weak handshake path.",
+      "assessment": "IMPLEMENTED_REUSE",
+      "sourcePaths": ["internal/pkg/pqtransport/activation/peer_transport_group.go", "cmd/pq-launcher/managed_three_orderers_linux_test.go", "cmd/pq-launcher/baseline_capability_linux_test.go"],
+      "coverage": "native peer/orderer mixed-listener process",
+      "scopeLimitations": ["not a claim for arbitrary external clients"],
+      "securityGap": "",
+      "evidenceReferences": ["TestPQ40B2ManagedConcurrentMixedTransportUpdates", "TestPQ40B2BaselineListenerRejectsCapabilityChannels"],
+      "proposedDisposition": "IMPLEMENTED_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
+    },
+    {
+      "id": "PQ42-P05",
+      "observedBehavior": "Managed restart recovers policy/checkpoint and exact committed config after an authorized transition.",
+      "assessment": "IMPLEMENTED_REUSE",
+      "sourcePaths": ["internal/pkg/pqtransport/activation/activation.go", "cmd/pq-launcher/managed_orderer_linux_test.go", "cmd/pq-rollout-supervisor"],
+      "coverage": "component, native process and single-VM supervisor",
+      "scopeLimitations": ["single-VM/trusted-service-manager model", "complete host rollback excluded"],
+      "securityGap": "",
+      "evidenceReferences": ["managed peer/orderer restart", "B.4 stale quorum read", "F02 VM"],
+      "proposedDisposition": "IMPLEMENTED_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
+    },
+    {
+      "id": "PQ42-P06",
+      "observedBehavior": "Historical protected baseline genesis fixtures retain signed enrollment/checkpoint recovery.",
+      "assessment": "IMPLEMENTED_F01_ACCEPTED",
+      "sourcePaths": ["internal/pkg/pqtransport/enrollment/enrollment.go", "internal/pkg/pqtransport/activation/orderer.go", "cmd/pq-launcher/managed_orderer_linux_test.go"],
+      "coverage": "component and native managed peer/orderer process",
+      "scopeLimitations": ["operator approval authenticates the historical exception but not wall-clock creation time"],
+      "securityGap": "",
+      "evidenceReferences": ["TestPQ42F01AuthenticatedLegacyGenesisSurvivesRestart", "TestPQ40EManagedPeerRestart", "TestPQ40EManagedOrdererRestart"],
+      "proposedDisposition": "IMPLEMENTED_PROPOSED",
+      "independentReviewerDecision": "F01_ACCEPTED_PR26",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
+    }
+  ],
+  "negativeCases": [
+    {
+      "id": "PQ42-N01",
+      "assessment": "PASS_REUSE",
+      "observedBehavior": "Capability removal is rejected/quarantined.",
+      "sourcePaths": ["common/channelconfig/bundle.go", "internal/pkg/pqtransport/activation/activation.go"],
+      "coverage": "component and native orderer process",
+      "scopeLimitations": ["does not establish fresh/legacy genesis classification"],
+      "evidenceReferences": ["TestPQ40B1OrdererRejectsFabricAuthorizedCapabilityChanges", "TestPQ40B1RecoveryQuarantinesRemovedCapability"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
+    },
+    {
+      "id": "PQ42-N02",
+      "assessment": "PASS_REUSE",
+      "observedBehavior": "Late capability addition to a baseline channel is rejected.",
+      "sourcePaths": ["common/channelconfig/bundle.go", "common/channelconfig/bundle_test.go"],
+      "coverage": "component and native Fabric orderer path",
+      "scopeLimitations": [],
+      "evidenceReferences": ["TestPQ40B1TransportCapabilityIsGenesisOnly"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
+    },
+    {
+      "id": "PQ42-N03",
+      "assessment": "PASS_BOUNDED",
+      "observedBehavior": "Identified unsupported peer/orderer executables reject the actual approved capability.",
+      "sourcePaths": ["integration/msp/pq4_capability_feasibility_test.go", "common/capabilities/channel.go"],
+      "coverage": "actual identified historical peer/orderer executables",
+      "scopeLimitations": ["no arbitrary historical binaries", "no universal CLI or SDK claim"],
+      "evidenceReferences": ["integration/msp/pq4_capability_feasibility_test.go"],
+      "proposedDisposition": "PASS_WITH_BOUNDED_SCOPE",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
+    },
+    {
+      "id": "PQ42-N04",
+      "assessment": "PASS_REUSE",
+      "observedBehavior": "Missing or invalid operator approval prevents a Fabric-valid protected update from activating.",
+      "sourcePaths": ["internal/pkg/pqtransport/activation/activation.go", "internal/pkg/pqtransport/activation/orderer.go", "internal/pkg/pqtransport/transition.go"],
+      "coverage": "component and native process",
+      "scopeLimitations": ["trusted operator-protected local approval storage"],
+      "evidenceReferences": ["TestPQ40B1PeerActivation", "TestPQ40B1ProtectedOrdererActivation"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
+    },
+    {
+      "id": "PQ42-N05",
+      "assessment": "PASS_REUSE",
+      "observedBehavior": "A Fabric-invalid update fails before local transition verification/commit.",
+      "sourcePaths": ["internal/pkg/pqtransport/activation/activation.go", "common/channelconfig/bundle.go"],
+      "coverage": "component and native peer/orderer integration",
+      "scopeLimitations": [],
+      "evidenceReferences": ["core/peer/pq40c_activation_test.go missing Fabric signature"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
+    },
+    {
+      "id": "PQ42-N06",
+      "assessment": "PASS_REUSE",
+      "observedBehavior": "Wrong network, node, channel, sequence or digest is rejected.",
+      "sourcePaths": ["internal/pkg/pqtransport/policy.go", "internal/pkg/pqtransport/transition.go", "internal/pkg/pqtransport/activation/activation.go"],
+      "coverage": "component and peer/orderer activation",
+      "scopeLimitations": [],
+      "evidenceReferences": ["TestAuthenticate", "TestVerifyOperatorTransition", "wrong-identity peer activation cases"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
+    },
+    {
+      "id": "PQ42-N07",
+      "assessment": "PASS_BOUNDED",
+      "observedBehavior": "Replay/skipped progression is rejected within the supported protected-host boundary.",
+      "sourcePaths": ["internal/pkg/pqtransport/transition.go", "internal/pkg/pqtransport/activation/activation.go", "orderer/consensus/etcdraft"],
+      "coverage": "component and native replay process",
+      "scopeLimitations": ["complete rollback of all trusted host state excluded"],
+      "evidenceReferences": ["TestVerifyOperatorTransition", "orderer replay tests"],
+      "proposedDisposition": "PASS_WITH_BOUNDED_SCOPE",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
+    },
+    {
+      "id": "PQ42-N08",
+      "assessment": "PASS_REUSE",
+      "observedBehavior": "Interrupted/uncertain commit keeps admission closed and recovers actual ledger outcome.",
+      "sourcePaths": ["internal/pkg/pqtransport/activation/activation.go", "core/peer/pq40c_activation_test.go", "orderer/common/multichannel/pq40c_activation_test.go"],
+      "coverage": "component and native commit integration",
+      "scopeLimitations": ["trusted filesystem durability assumptions"],
+      "evidenceReferences": ["TestPQ40B1OrdererUncertainCommit", "peer uncertain commit cases"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
+    },
+    {
+      "id": "PQ42-N09",
+      "assessment": "PASS_REUSE",
+      "observedBehavior": "Checkpoint or publication failures do not open the new generation prematurely.",
+      "sourcePaths": ["internal/pkg/pqtransport/activation/activation.go", "internal/pkg/pqtransport/activation/store.go"],
+      "coverage": "component and native peer publication process",
+      "scopeLimitations": ["faults are bounded to the exercised interruption points"],
+      "evidenceReferences": ["TestPQ40B1CheckpointWriteFailureClosesAdmission", "peer staged publish retry"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
+    },
+    {
+      "id": "PQ42-N10",
+      "assessment": "PASS_REUSE",
+      "observedBehavior": "Committed ledger/config conflicts with authenticated journal/checkpoint produce refusal or quarantine.",
+      "sourcePaths": ["internal/pkg/pqtransport/activation/activation.go", "internal/pkg/pqtransport/activation/store.go"],
+      "coverage": "component and managed native recovery process",
+      "scopeLimitations": ["complete operator-host ledger/state rewrite excluded"],
+      "evidenceReferences": ["activation recovery conflict cases", "managed policy conflict"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
+    },
+    {
+      "id": "PQ42-N11",
+      "assessment": "PASS_REUSE",
+      "observedBehavior": "A transition changing a binding for another channel is rejected.",
+      "sourcePaths": ["internal/pkg/pqtransport/transition.go"],
+      "coverage": "component",
+      "scopeLimitations": ["native mixed-channel fixtures provide supporting listener isolation, not a duplicate of this unit case"],
+      "evidenceReferences": ["TestVerifyOperatorTransition unrelated binding change"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
+    },
+    {
+      "id": "PQ42-N12",
+      "assessment": "PASS_REUSE",
+      "observedBehavior": "A baseline operation on a protected shared listener cannot establish a weaker TLS path.",
+      "sourcePaths": ["internal/pkg/pqtransport/activation/peer_transport_group.go", "cmd/pq-launcher/managed_three_orderers_linux_test.go"],
+      "coverage": "native peer/orderer mixed-channel process",
+      "scopeLimitations": ["no arbitrary external client certification"],
+      "evidenceReferences": ["TestPQ40B2ManagedConcurrentMixedTransportUpdates"],
+      "proposedDisposition": "PASS_PROPOSED",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
+    },
+    {
+      "id": "PQ42-N13",
+      "assessment": "PASS_BOUNDED",
+      "observedBehavior": "Unknown/conflicting capability selections are unsupported; real-capability unsupported process proof is separate.",
+      "sourcePaths": ["common/capabilities/channel.go", "common/channelconfig/bundle.go", "integration/msp/pq4_capability_feasibility_test.go"],
+      "coverage": "component plus actual identified unsupported process",
+      "scopeLimitations": ["unknown capability names alone are not approved-capability proof"],
+      "evidenceReferences": ["common/capabilities/channel.go", "integration/msp/pq4_capability_feasibility_test.go"],
+      "proposedDisposition": "PASS_WITH_BOUNDED_SCOPE",
+      "independentReviewerDecision": "NOT_RECORDED",
+      "overallMilestoneDisposition": "PENDING_FINAL_PQ42_REVIEW"
+    }
+  ],
+  "findings": [
+    {
+      "id": "PQ42-F01",
+      "severity": "P1",
+      "state": "CLOSED_ACCEPTED_MERGED",
+      "disposition": "PR #26 was independently accepted at 115c242b0342e4b3b8d30dec93bd57dc464530ef and merged as 1f5be3951f724a33144be83382e734aaa1f99f92."
+    },
+    {
+      "id": "PQ42-F06",
+      "severity": "P2",
+      "state": "OPEN_INHERITED",
+      "disposition": "Preserve PQ41-F01; do not represent owner authorization as independent approval."
+    }
+  ],
+  "completion": {
+    "decision": "TECHNICALLY_COMPLETE_PENDING_FINAL_REVIEW",
+    "independentAcceptance": "NOT_RECORDED",
+    "pq43Authorization": "BLOCKED",
+    "minimumClosure": "Run the full PR #25 integrated-head matrix, record exact workflow/evidence identities, retain PQ41-F01 and the external historical-cutover limitation, and obtain an independent final PQ4.2 decision."
+  }
+}
