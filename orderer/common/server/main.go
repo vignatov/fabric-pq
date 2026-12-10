@@ -847,6 +847,10 @@ func loadManagedAdminCredentials(path string) (*tls.Config, error) {
 	verify := config.VerifyConnection
 	config.VerifyConnection = func(state tls.ConnectionState) error {
 		if err := verify(state); err != nil {
+			if len(state.VerifiedChains) > 0 && len(state.VerifiedChains[0]) > 0 {
+				logger.Debugf("Refused admin HTTPS client server_leaf=%x client_leaf=%x reason=%s",
+					sha256.Sum256(server.Identity.Certificate[0]), sha256.Sum256(state.VerifiedChains[0][0].Raw), err)
+			}
 			return err
 		}
 		logger.Debugf("Verified admin HTTPS client server_leaf=%x client_leaf=%x version=%#x group=%v resumed=%t",

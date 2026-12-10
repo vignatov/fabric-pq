@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -216,9 +217,18 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	}, 45*time.Second, 100*time.Millisecond, "systemd did not complete the already-requested replacement start")
 	require.Equal(t, rollout.PhaseStarting, f02ReadState(t, positiveConfig.StateDir).Phase)
 	t.Log("F02-N04 terminated supervisor after replacement process success but before durable verification")
-	t.Log(f02Supervisor(t, assets["pq-rollout-supervisor"], "step", "-config", filepath.Join(f02Config, "positive.json")))
-	for i := 1; i < 3; i++ {
+	for i := range nodes {
 		output := f02Supervisor(t, assets["pq-rollout-supervisor"], "step", "-config", filepath.Join(f02Config, "positive.json"))
+		member := positiveConfig.Members[i]
+		refusal := fmt.Sprintf("F02 revoked admin client_leaf=%s server_leaf=%s result=", member.CurrentClient.ClientLeaf, member.Replacement.ServerLeaf)
+		require.Contains(t, output, refusal)
+		require.Contains(t, output, "remote error: tls:")
+		for line := range strings.SplitSeq(output, "\n") {
+			if strings.HasPrefix(line, refusal) {
+				require.Contains(t, line, "remote error: tls:")
+				t.Log(line)
+			}
+		}
 		t.Logf("F02 positive supervisor restart %d:\n%s", i+1, output)
 	}
 	require.NoError(t, <-positiveFeed)
@@ -226,6 +236,24 @@ func TestPQ40B4F02DisposableVM(t *testing.T) {
 	require.Equal(t, rollout.PhaseComplete, state.Phase)
 	require.Len(t, state.Verified, 3)
 	t.Logf("F02-P02 F02-P03 completed three real systemd admin rotations rollout=%s", state.RolloutID)
+
+	// Commit a new envelope after all three replacements have rejoined.
+	postRollout := updates[7]
+	require.NoError(t, f02Broadcast(positiveConfig, nodes, generalTLS, postRollout))
+	verifier, err := newNativeVerifier(positiveConfig)
+	require.NoError(t, err)
+	before := state.Verified[len(state.Verified)-1].Block
+	committed, err := verifier.waitForCommonNewerBlock(t.Context(), positiveConfig, state, &before)
+	require.NoError(t, err)
+	for i := range nodes {
+		block, err := verifier.fetchBlock(t.Context(), positiveConfig, &positiveConfig.Members[i], strconv.FormatUint(committed.Number, 10))
+		require.NoError(t, err)
+		require.True(t, slices.ContainsFunc(block.GetData().GetData(), func(data []byte) bool {
+			envelope, err := protoutil.GetEnvelopeFromBlock(data)
+			return err == nil && proto.Equal(envelope, postRollout)
+		}), "member %d did not deliver the post-rollout envelope", i)
+	}
+	t.Logf("F02 VM committed after rollout block %d hash=%s members=%d", committed.Number, committed.Hash, len(nodes))
 
 	// A fresh signed rollout uses a valid replacement snapshot. At the real
 	// VERIFYING phase the VM kills only member 1; native osnadmin must observe

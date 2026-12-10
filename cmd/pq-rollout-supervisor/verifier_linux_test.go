@@ -70,6 +70,7 @@ func TestRevokedClientProbeRequiresRemoteTLSRefusal(t *testing.T) {
 			CA: roots, Certificate: certificate, PrivateKey: key, ClientLeaf: revokedLeaf,
 		},
 		Replacement: rollout.SnapshotPlan{
+			ServerLeaf:        fmt.Sprintf("%x", sha256.Sum256(mustTLSCert(t, server).Certificate[0])),
 			ReplacementClient: rollout.AdminAccess{CA: roots},
 		},
 	}

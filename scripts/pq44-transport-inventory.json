@@ -1,0 +1,344 @@
+[
+  {
+    "suite": "managed",
+    "package": "./cmd/pq-launcher",
+    "timeout": "18m",
+    "cases": [
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin",
+        "path": "two organizations, committed CCAAS transactions, restart and admin rotation"
+      },
+      {
+        "test": "TestPQ40B4ManagedCCAASPublication",
+        "path": "interrupted handoff, protected admission, stale completion and recovery"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/public-package",
+        "path": "both archives contain distributable public metadata"
+      },
+      {
+        "test": "TestPQ40B4ManagedCCAASPublication/public-package",
+        "path": "both archives contain distributable public metadata"
+      },
+      {
+        "test": "TestPQ40B4ManagedStaleQuorumRead",
+        "path": "stale quorum publication regression"
+      },
+      {
+        "test": "TestPQ40B2BaselineListenerRejectsCapabilityChannels",
+        "path": "ordinary peer and orderer listeners"
+      },
+      {
+        "test": "TestPQ40B2BaselineListenerRejectsCapabilityChannels/peer-classical-tls/operations-version",
+        "path": "peer baseline HTTPS TLS 1.2"
+      },
+      {
+        "test": "TestPQ40B2BaselineListenerRejectsCapabilityChannels/orderer/operations-version",
+        "path": "orderer baseline HTTPS TLS 1.2"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/B3-N01",
+        "path": "protected lifecycle installation refusal"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/B3-N08",
+        "path": "protected lifecycle installation refusal"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/B3-N14",
+        "path": "protected lifecycle installation refusal"
+      },
+      {
+        "test": "TestPQ40B4ManagedCCAASPublication/snapshot-missing-key",
+        "path": "CCAAS credential boundary"
+      },
+      {
+        "test": "TestPQ40B4ManagedCCAASPublication/snapshot-mismatched-key",
+        "path": "CCAAS credential boundary"
+      },
+      {
+        "test": "TestPQ40B4ManagedCCAASPublication/startup-hostname",
+        "path": "CCAAS credential boundary"
+      },
+      {
+        "test": "TestPQ40B4ManagedCCAASPublication/startup-leaf-pin",
+        "path": "CCAAS credential boundary"
+      },
+      {
+        "test": "TestPQ40B4ManagedCCAASPublication/b4-unprovisioned",
+        "path": "CCAAS credential boundary"
+      },
+      {
+        "test": "TestPQ40B4ManagedCCAASPublication/b4-address-conflict",
+        "path": "CCAAS credential boundary"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-peer-SampleOrg",
+        "path": "native operations listener peer-SampleOrg"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-peer-SampleOrg/verified-version",
+        "path": "operations TLS verified-version"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-peer-SampleOrg/tls12",
+        "path": "operations TLS tls12"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-peer-SampleOrg/classical-group",
+        "path": "operations TLS classical-group"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-peer-SampleOrg/missing-client",
+        "path": "operations TLS missing-client"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-peer-SampleOrg/classical-leaf",
+        "path": "operations TLS classical-leaf"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-peer-SampleOrg/untrusted-client-root",
+        "path": "operations TLS untrusted-client-root"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-peer-SecondOrg",
+        "path": "native operations listener peer-SecondOrg"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-peer-SecondOrg/verified-version",
+        "path": "operations TLS verified-version"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-peer-SecondOrg/tls12",
+        "path": "operations TLS tls12"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-peer-SecondOrg/classical-group",
+        "path": "operations TLS classical-group"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-peer-SecondOrg/missing-client",
+        "path": "operations TLS missing-client"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-peer-SecondOrg/classical-leaf",
+        "path": "operations TLS classical-leaf"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-peer-SecondOrg/untrusted-client-root",
+        "path": "operations TLS untrusted-client-root"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-orderer",
+        "path": "native operations listener orderer"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-orderer/verified-version",
+        "path": "operations TLS verified-version"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-orderer/tls12",
+        "path": "operations TLS tls12"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-orderer/classical-group",
+        "path": "operations TLS classical-group"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-orderer/missing-client",
+        "path": "operations TLS missing-client"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-orderer/classical-leaf",
+        "path": "operations TLS classical-leaf"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/operations-orderer/untrusted-client-root",
+        "path": "operations TLS untrusted-client-root"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/orderer-0-admin-allowlist",
+        "path": "trusted same-CA client refused by participation TLS allowlist"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/orderer-1-admin-allowlist",
+        "path": "trusted same-CA client refused by participation TLS allowlist"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/orderer-2-admin-allowlist",
+        "path": "trusted same-CA client refused by participation TLS allowlist"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/native-registration-SampleOrg",
+        "path": "separate inbound registration listener"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASAndAdmin/native-registration-SecondOrg",
+        "path": "separate inbound registration listener"
+      }
+    ]
+  },
+  {
+    "suite": "constructors",
+    "package": "./integration/pq4/feasibility",
+    "timeout": "8m",
+    "cases": [
+      {
+        "test": "TestPQ40B3ManagedCCAASClient",
+        "path": "managed CCAAS client constructor"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASClient/B3-N02",
+        "path": "managed CCAAS client constructor"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASClient/B3-N03",
+        "path": "managed CCAAS client constructor"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASClient/B3-N13",
+        "path": "managed CCAAS client constructor"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASClient/strict_control",
+        "path": "managed CCAAS client constructor"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASClient/B3-N04_classical_server",
+        "path": "managed CCAAS client constructor"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASClient/B3-N09_unknown_CA",
+        "path": "managed CCAAS client constructor"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASClient/B3-N09_expired",
+        "path": "managed CCAAS client constructor"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASClient/B3-N10_invalid_usage",
+        "path": "managed CCAAS client constructor"
+      },
+      {
+        "test": "TestPQ40B3ManagedCCAASClient/B3-N11_plaintext",
+        "path": "managed CCAAS client constructor"
+      },
+      {
+        "test": "TestPQ40B3IndependentCCAASServer",
+        "path": "independent strict shim listener"
+      },
+      {
+        "test": "TestPQ40B3IndependentCCAASServer/B3-N03_missing_mTLS_peer",
+        "path": "independent strict shim listener"
+      },
+      {
+        "test": "TestPQ40B3IndependentCCAASServer/B3-N05_classical_peer_from_trusted_CA",
+        "path": "independent strict shim listener"
+      },
+      {
+        "test": "TestPQ40B3IndependentCCAASServer/B3-N06_TLS12",
+        "path": "independent strict shim listener"
+      },
+      {
+        "test": "TestPQ40B3IndependentCCAASServer/B3-N07_classical_group",
+        "path": "independent strict shim listener"
+      },
+      {
+        "test": "TestPQ40B3IndependentCCAASServer/B3-N08_hostname",
+        "path": "independent strict shim listener"
+      },
+      {
+        "test": "TestPQ40B3IndependentCCAASServer/B3-N09_untrusted_roots",
+        "path": "independent strict shim listener"
+      },
+      {
+        "test": "TestPQ40B3OsnadminClientTransport",
+        "path": "native osnadmin client constructor"
+      },
+      {
+        "test": "TestPQ40B3OsnadminClientTransport/trust_anchors",
+        "path": "native osnadmin client constructor"
+      },
+      {
+        "test": "TestPQ40B3OsnadminClientTransport/missing_TLS_endpoint_certificate",
+        "path": "native osnadmin client constructor"
+      },
+      {
+        "test": "TestPQ40B3OsnadminClientTransport/not_ML-DSA-65",
+        "path": "native osnadmin client constructor"
+      },
+      {
+        "test": "TestPQ40B3OsnadminClientTransport/not_ML-DSA-65#01",
+        "path": "native osnadmin client constructor"
+      },
+      {
+        "test": "TestPQ40B3OsnadminClientTransport/requires_a_valid_HTTPS_host_and_port",
+        "path": "native osnadmin client constructor"
+      },
+      {
+        "test": "TestPQ40B3OsnadminClientTransport/rejects_TLS_handshake_time_shifts",
+        "path": "native osnadmin client constructor"
+      },
+      {
+        "test": "TestPQ40B3OsnadminClientTransport/refuses_redirects",
+        "path": "native osnadmin client constructor"
+      },
+      {
+        "test": "TestFabricCCAASPlaintextMetadata",
+        "path": "ordinary CCAAS plaintext runtime compatibility"
+      },
+      {
+        "test": "TestFabricCCAASShimMLDSACompatibility",
+        "path": "ordinary TLS-enabled shim compatibility"
+      }
+    ]
+  },
+  {
+    "suite": "ccaas-fence",
+    "package": "./core/chaincode/extcc",
+    "timeout": "5m",
+    "cases": [
+      {
+        "test": "TestPQ40B3CCAASFenceRetiresPendingWork",
+        "path": "CCAAS publication fence"
+      },
+      {
+        "test": "TestPQ40B3PendingCCAASTLSHandshakeIsRetired",
+        "path": "CCAAS pending TLS retirement"
+      }
+    ]
+  },
+  {
+    "suite": "peer-publication",
+    "package": "./core/peer",
+    "timeout": "5m",
+    "cases": [
+      {
+        "test": "TestPQ40B4PeerTransportWorkerQueuesCommittedHandoff",
+        "path": "committed handoff queues through publication"
+      }
+    ]
+  },
+  {
+    "suite": "chaincode-publication",
+    "package": "./core/chaincode",
+    "timeout": "5m",
+    "cases": [
+      {
+        "test": "TestPQ40B4CCAASInvocationRejectsLateCompletion",
+        "path": "CCAAS late completion rejection"
+      }
+    ]
+  },
+  {
+    "suite": "f02-vm",
+    "package": "./cmd/pq-rollout-supervisor",
+    "timeout": "20m",
+    "cases": [
+      {
+        "test": "TestPQ40B4F02DisposableVM",
+        "path": "real three-systemd-orderer F02 rollout, refused retired admin and Raft quorum"
+      }
+    ]
+  }
+]

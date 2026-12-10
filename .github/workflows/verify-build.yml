@@ -168,6 +168,84 @@ jobs:
           path: ${{ runner.temp }}/pq43-evidence
           if-no-files-found: error
 
+  pq44-fabric-transport:
+    name: PQ4.4 Service Transport Evidence
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    env:
+      GOFIPS140: "off"
+      GOTOOLCHAIN: local
+      REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Check out the PR merge revision
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Record the ordinary PR check revision
+        shell: bash
+        run: |
+          EVIDENCE="$RUNNER_TEMP/pq44-evidence"
+          mkdir -p "$EVIDENCE"
+          printf 'EVIDENCE=%s\n' "$EVIDENCE" >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          {
+            printf 'workflow=%s\njob=%s\nrun=%s\nattempt=%s\n' "$GITHUB_WORKFLOW" "$GITHUB_JOB" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+            printf 'merge_commit=%s\nmerge_tree=%s\nexpected_reviewed_head=%s\n' "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})" "$REVIEWED_HEAD"
+          } | tee "$EVIDENCE/provenance.log"
+      - name: Check out the reviewed head
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ env.REVIEWED_HEAD }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.27.4'
+      - name: Verify the reviewed revision and compare both trees
+        id: revisions
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$REVIEWED_HEAD"
+          head_tree=$(git rev-parse 'HEAD^{tree}')
+          merge_tree=$(sed -n 's/^merge_tree=//p' "$EVIDENCE/provenance.log")
+          if [[ "$head_tree" == "$merge_tree" ]]; then
+            echo 'trees_match=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'trees_match=false' >> "$GITHUB_OUTPUT"
+          fi
+          {
+            printf 'head_commit=%s\nhead_tree=%s\nGOFIPS140=%s\n' "$REVIEWED_HEAD" "$(git rev-parse HEAD^{tree})" "$GOFIPS140"
+            go version
+            uname -a
+          } | tee -a "$EVIDENCE/provenance.log"
+      - name: Run and verify the required native cases
+        run: python3 scripts/pq44-transport-evidence.py native "$EVIDENCE"
+      - name: Run the required F02 VM on the reviewed tree when the merge tree differs
+        if: ${{ !cancelled() && steps.revisions.outputs.trees_match == 'false' }}
+        env:
+          PQ44_REVIEWED_HEAD: ${{ env.REVIEWED_HEAD }}
+          PQ44_F02_REQUIRE_HEAD: "1"
+        shell: bash
+        run: bash scripts/run-pq40b4-f02-vm.sh
+      - name: Retain reviewed-head F02 VM evidence
+        if: ${{ always() && steps.revisions.outputs.trees_match == 'false' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pq44-f02-vm-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/pq40b4-f02/provenance.log
+            ${{ runner.temp }}/pq40b4-f02/f02-vm.jsonl
+            ${{ runner.temp }}/pq40b4-f02/f02-vm-results.log
+            ${{ runner.temp }}/pq40b4-f02/required-inventory.json
+          if-no-files-found: error
+      - name: Retain nonsecret exact-head evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: pq44-transport-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pq44-evidence
+          if-no-files-found: error
+
   pq40b2-transport:
     name: PQ4.0B.2 Transport Lifecycle (gate incomplete)
     runs-on: ubuntu-24.04
@@ -356,6 +434,7 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           persist-credentials: false
+            fetch-depth: 2
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
           go-version: 1.27.4
@@ -379,6 +458,8 @@ jobs:
           path: ${{ runner.temp }}/pq40b4-f02-unit.log
           if-no-files-found: error
       - name: Run real three-systemd-orderer failure and recovery
+        env:
+          PQ44_REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
         shell: bash
         run: bash scripts/run-pq40b4-f02-vm.sh
       - name: Retain nonsecret VM evidence
@@ -388,7 +469,9 @@ jobs:
           name: pq40b4-f02-vm-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/pq40b4-f02/provenance.log
-            ${{ runner.temp }}/pq40b4-f02/process.log
+            ${{ runner.temp }}/pq40b4-f02/f02-vm.jsonl
+              ${{ runner.temp }}/pq40b4-f02/f02-vm-results.log
+              ${{ runner.temp }}/pq40b4-f02/required-inventory.json
           if-no-files-found: error
   pq40c-activation:
     name: PQ4.0C Activation Proof

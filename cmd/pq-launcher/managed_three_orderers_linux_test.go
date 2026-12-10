@@ -854,16 +854,20 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			if peerMode == managedPeerCCAASPublication {
 				return
 			}
-			for _, node := range nodes {
-				b3VerifyOperations(t, "127.0.0.1:"+node.operations, clientTLS)
-			}
+			t.Run("operations-orderer", func(t *testing.T) {
+				node := nodes[0]
+				pair := mustManagedKeyPair(t, node.pair)
+				pq44VerifyOperations(t, "127.0.0.1:"+node.operations, node.log.Name(), clientTLS, ca, sha256.Sum256(pair.Certificate[0]))
+			})
 			for i, node := range nodes {
 				address := "127.0.0.1:" + node.admin
 				node.b3Admin.current.checkCLI(t, address)
 				node.b3Admin.current.checkListenerEvidence(t, node.log.Name(), address)
 				node.b3Admin.current.checkClassicalRejected(t, address)
 				node.b3Admin.current.checkMissingAndClassicalClientRejected(t, address)
-				node.b3Admin.current.checkRejected(t, address, node.b3Admin.current.unlisted)
+				t.Run(fmt.Sprintf("orderer-%d-admin-allowlist", i), func(t *testing.T) {
+					node.b3Admin.current.checkUnlisted(t, address, node.log.Name())
+				})
 				held := node.b3Admin.current.holdConnection(t, address)
 				require.NoError(t, node.cmd.Process.Signal(syscall.SIGTERM))
 				select {
