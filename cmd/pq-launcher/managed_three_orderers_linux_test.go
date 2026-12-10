@@ -63,6 +63,17 @@ func TestPQ40B2ManagedThreeOrderers(t *testing.T) {
 
 const mixedBaselineChannel = "mixed-baseline"
 
+type managedRaftNode struct {
+	root, state, ledger, port, raftPort, admin, operations string
+	unit, fragment                                         string
+	pair                                                   *tlsgen.CertKeyPair
+	env                                                    []string
+	cmd                                                    *exec.Cmd
+	done                                                   chan error
+	log                                                    *os.File
+	b3Admin                                                *b3AdminCredentials
+}
+
 type managedPeerTopologyMode int
 
 const (
@@ -172,16 +183,8 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		operationsCA, operationsIdentity, operationsRoots = pq44OperationsIdentity(t)
 		operationsTLS = pq44OperationsClient(clientTLS, operationsIdentity)
 	}
-	type managedNode struct {
-		root, state, ledger, port, raftPort, admin, operations string
-		pair                                                   *tlsgen.CertKeyPair
-		env                                                    []string
-		cmd                                                    *exec.Cmd
-		done                                                   chan error
-		log                                                    *os.File
-		b3Admin                                                *b3AdminCredentials
-	}
-	nodes := make([]*managedNode, 3)
+	pq45Root := os.Getenv("PQ45_VM_ROOT")
+	nodes := make([]*managedRaftNode, 3)
 	usedPorts := make(map[string]struct{})
 	port := func() string {
 		for {
@@ -196,7 +199,11 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		pair, err := ca.NewServerCertKeyPair("127.0.0.1")
 		require.NoError(t, err)
 		root := t.TempDir()
-		nodes[i] = &managedNode{root: root, state: filepath.Join(root, "state"), ledger: filepath.Join(root, "ledger"), port: port(), admin: port(), operations: port(), pair: pair}
+		if pq45Root != "" {
+			root = filepath.Join(pq45Root, fmt.Sprintf("orderer-%d", i))
+			require.NoError(t, os.Mkdir(root, 0o700))
+		}
+		nodes[i] = &managedRaftNode{root: root, state: filepath.Join(root, "state"), ledger: filepath.Join(root, "ledger"), port: port(), admin: port(), operations: port(), pair: pair}
 		nodes[i].raftPort = nodes[i].port
 		if separateClusterListener {
 			nodes[i].raftPort = port()
@@ -372,7 +379,13 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		caFile := write(node.root, "ca.crt", ca.CertBytes())
 		var serviceCredentials string
 		if withCCAAS {
-			node.b3Admin = newB3AdminCredentials(t)
+			if pq45Root == "" {
+				node.b3Admin = newB3AdminCredentials(t)
+			} else {
+				dir := filepath.Join(node.root, "admin")
+				require.NoError(t, os.Mkdir(dir, 0o700))
+				node.b3Admin = newB3AdminCredentialsIn(t, dir)
+			}
 			serviceCredentials = node.b3Admin.dir
 		}
 		executable := binary
@@ -412,7 +425,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			)
 		}
 	}
-	start := func(node *managedNode) {
+	start := func(node *managedRaftNode) {
 		t.Helper()
 		node.cmd = exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestPQ40EManagedOrdererRestart$")
 		node.cmd.Env = append(os.Environ(), node.env...)
@@ -444,11 +457,18 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			t.Logf("managed separate listener startup refused %s", rejected.setting)
 		}
 	}
-	for _, node := range nodes {
-		start(node)
+	for i, node := range nodes {
+		if pq45Root == "" {
+			start(node)
+		} else {
+			pq45StartOrderer(t, node, i)
+		}
 	}
 	t.Cleanup(func() {
 		for _, node := range nodes {
+			if node.unit != "" {
+				continue
+			}
 			if node.cmd != nil && node.cmd.Process != nil {
 				_ = node.cmd.Process.Kill()
 			}
@@ -464,7 +484,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 	transport := &http.Transport{TLSClientConfig: clientTLS.Clone()}
 	t.Cleanup(transport.CloseIdleConnections)
 	client := &http.Client{Transport: transport, Timeout: time.Second}
-	waitActive := func(node *managedNode) {
+	waitActive := func(node *managedRaftNode) {
 		t.Helper()
 		url := "https://127.0.0.1:" + node.admin + "/participation/v1/channels/" + testfixture.ChannelID
 		adminClient := client
@@ -491,7 +511,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		waitActive(node)
 		verifyPQ43FreshEnrollment(t, genesis, node.state)
 	}
-	waitManagedHandshake := func(from *managedNode) {
+	waitManagedHandshake := func(from *managedRaftNode) {
 		t.Helper()
 		require.Eventually(t, func() bool {
 			contents, err := os.ReadFile(from.log.Name())
@@ -592,7 +612,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			}
 		}
 	}
-	broadcastTo := func(node *managedNode, envelope *cb.Envelope) {
+	broadcastTo := func(node *managedRaftNode, envelope *cb.Envelope) {
 		t.Helper()
 		conn, err := grpc.NewClient("127.0.0.1:"+node.port, grpc.WithTransportCredentials(credentials.NewTLS(clientTLS.Clone())))
 		require.NoError(t, err)
@@ -636,6 +656,11 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			require.NoError(t, conn.Close())
 		}
 		return blocks
+	}
+	if pq45Root != "" {
+		pq45ExerciseCandidate(t, peerBinary, fixture, peers, nodes, genesis, ca, clientPair, clientTLS,
+			clientHash, transitions, update, updateAfterRestart, rotationUpdate, broadcastCommitted, checkBlock, port)
+		return
 	}
 	if replayProbeDir != "" {
 		broadcastCommitted(update, 1)
@@ -700,7 +725,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 	waitManagedHandshake(nodes[2])
 	verifyPQ43FreshEnrollment(t, genesis, nodes[2].state)
 	t.Log("all three orderers delivered configuration block 2 after the third restarted")
-	identities := make(map[string]*managedNode, len(nodes))
+	identities := make(map[string]*managedRaftNode, len(nodes))
 	for _, node := range nodes {
 		cert, err := tls.X509KeyPair(node.pair.Cert, node.pair.Key)
 		require.NoError(t, err)
@@ -710,7 +735,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		leaf, remote string
 		generation   uint64
 	}
-	readAcceptedRaft := func(node *managedNode, offset int) ([]raftTransport, int) {
+	readAcceptedRaft := func(node *managedRaftNode, offset int) ([]raftTransport, int) {
 		contents, err := os.ReadFile(node.log.Name())
 		if err != nil || len(contents) < offset {
 			return nil, offset
@@ -807,7 +832,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			var retiringRaftAddress string
 			var checkPublication func(uint64) *cb.Config
 			var confirmTransaction func(uint64, string, *cb.Envelope)
-			ordererTLS := func(member *managedNode) *tls.Config {
+			ordererTLS := func(member *managedRaftNode) *tls.Config {
 				if peerMode != managedPeerCCAASPublication {
 					return clientTLS
 				}
@@ -1204,7 +1229,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 	}
 
 	if rotateLeaderCertificate {
-		leader := func(node *managedNode) uint64 { return managedRaftLeader(node.log.Name()) }
+		leader := func(node *managedRaftNode) uint64 { return managedRaftLeader(node.log.Name()) }
 		var original uint64
 		require.Eventually(t, func() bool {
 			original = leader(nodes[0])
@@ -1235,7 +1260,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			}
 		}
 
-		var survivors []*managedNode
+		var survivors []*managedRaftNode
 		for _, node := range nodes {
 			if node != target {
 				survivors = append(survivors, node)
@@ -1373,7 +1398,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		return
 	}
 
-	previousTransports := make(map[*managedNode]map[raftTransport]bool, len(nodes))
+	previousTransports := make(map[*managedRaftNode]map[raftTransport]bool, len(nodes))
 	for _, node := range nodes {
 		require.Eventually(t, func() bool {
 			transports, _ := readAcceptedRaft(node, 0)
