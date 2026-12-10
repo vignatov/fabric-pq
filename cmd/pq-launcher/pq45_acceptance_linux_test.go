@@ -286,10 +286,17 @@ func pq45Rollout(t *testing.T, nodes []*managedRaftNode, ca tlsgen.CA, client *t
 	var hashes []string
 	for _, number := range blocks {
 		block := fetch(0, number)
+		hash := protoutil.BlockHeaderHash(block.GetHeader())
+		dataHash, err := protoutil.BlockDataHash(block.GetData())
+		require.NoError(t, err)
+		require.Equal(t, block.GetHeader().GetDataHash(), dataHash)
 		for i := 1; i < len(nodes); i++ {
-			require.True(t, proto.Equal(block, fetch(i, number)), "orderer %d disagrees on block %d", i, number)
+			delivered := fetch(i, number)
+			// Raft block metadata contains member-local signatures.
+			require.Equal(t, hash, protoutil.BlockHeaderHash(delivered.GetHeader()), "orderer %d header for block %d", i, number)
+			require.True(t, proto.Equal(block.GetData(), delivered.GetData()), "orderer %d transactions for block %d", i, number)
 		}
-		hashes = append(hashes, hex.EncodeToString(protoutil.BlockHeaderHash(block.GetHeader())))
+		hashes = append(hashes, hex.EncodeToString(hash))
 	}
 	pq45Record(t, "f02-rejoin", map[string]any{"blocks": blocks, "hashes": hashes, "members": len(nodes)})
 }
