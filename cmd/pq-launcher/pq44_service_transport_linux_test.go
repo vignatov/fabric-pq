@@ -147,7 +147,11 @@ func pq44OperationsClient(base *tls.Config, identity tls.Certificate) *tls.Confi
 func pq44VerifyOperations(t *testing.T, address, log string, config *tls.Config, ca tlsgen.CA, foreign *tls.Certificate, serverHash [sha256.Size]byte) {
 	t.Helper()
 	classical := newManagedClassicalClientCertificate(t, ca)
-	probe := func(t *testing.T, cfg *tls.Config, getVersion bool) (*http.Response, string, error) {
+	type versionReply struct {
+		status int
+		tls    tls.ConnectionState
+	}
+	probe := func(t *testing.T, cfg *tls.Config, getVersion bool) (*versionReply, string, error) {
 		t.Helper()
 		raw, err := net.DialTimeout("tcp", address, 3*time.Second)
 		require.NoError(t, err)
@@ -175,9 +179,7 @@ func pq44VerifyOperations(t *testing.T, address, log string, config *tls.Config,
 		defer response.Body.Close()
 		_, err = io.Copy(io.Discard, response.Body)
 		require.NoError(t, err)
-		state := conn.ConnectionState()
-		response.TLS = &state
-		return response, local, nil
+		return &versionReply{status: response.StatusCode, tls: conn.ConnectionState()}, local, nil
 	}
 	serverName, _, err := net.SplitHostPort(address)
 	require.NoError(t, err)
@@ -187,9 +189,9 @@ func pq44VerifyOperations(t *testing.T, address, log string, config *tls.Config,
 	t.Run("verified-version", func(t *testing.T) {
 		response, _, err := probe(t, config, true)
 		require.NoError(t, err)
-		require.Equal(t, http.StatusOK, response.StatusCode)
-		verifyManagedTLSState(t, "PQ44 operations GET "+address+"/version", response.TLS, nil)
-		require.Equal(t, serverHash, sha256.Sum256(response.TLS.VerifiedChains[0][0].Raw))
+		require.Equal(t, http.StatusOK, response.status)
+		verifyManagedTLSState(t, "PQ44 operations GET "+address+"/version", &response.tls, nil)
+		require.Equal(t, serverHash, sha256.Sum256(response.tls.VerifiedChains[0][0].Raw))
 		t.Logf("PQ44 operations GET %s/version status=200 client_leaf=%x", address, sha256.Sum256(config.Certificates[0].Certificate[0]))
 	})
 
