@@ -1,6 +1,6 @@
 # PQ4.3 Fabric peer and orderer transport
 
-Status **in progress**. Independent review is pending. The baseline is PQ4.2
+Independent review is pending. The baseline is PQ4.2
 merge `83a093786788497cef140b083ef258369cfac15c` (tree
 `55f79d55962cfa39303fc0c9f84dd5165f6de223`).
 [PQ4.2 independent acceptance](https://github.com/vignatov/fabric-pq/pull/25#issuecomment-7547127714)
@@ -27,16 +27,41 @@ where mTLS is required. Normal X.509 chain and hostname checks apply.
 | Inbound Gateway, Discovery and peer Deliver | Peer startup registers the services on one strict common gRPC listener. Clients supply credentials for that endpoint. | Chain and hostname checks authenticate the peer. The managed peer verifies the client leaf. Discovery and Deliver bind signed requests to that leaf. Gateway checks channel authorization. | The listener fence closes established transports. Protected Deliver and Gateway event streams also retain a revocable admission generation. |
 | Baseline-only and mixed listeners | Baseline-only constructors use the ordinary Fabric TLS settings. Mixed peers and orderers load their strict profile at startup, before channel selection. | A mixed listener verifies strict TLS for every channel. Baseline-only listeners can authenticate classical TLS endpoints. | Mixed listeners follow the managed lifecycle. Baseline-only listeners follow ordinary Fabric transport behavior. |
 
+## Transport generation observations
+
+- Listener evidence records the generation captured at connection acceptance.
+  An application assertion must also verify the RPC returned the expected
+  channel data. The same client session can carry multiple methods.
+- Raft logs accepted dispatch after member authentication. Forwarded Submit
+  binds the follower's Broadcast acknowledgement, leader dispatch, and peer
+  commit to the same transaction ID.
+- Gateway and gossip pool evidence records the generation at acquisition.
+  Native managed block delivery records the client generation at dial. The
+  managed tests match the pre-change application traffic and socket closure
+  to a new verified session and successful RPC. Live trust publication can
+  preserve an endpoint leaf. Revocation cases make a separate handshake
+  attempt with the removed client's old identity.
+- Peer identity reload uses the built-in SIGHUP handoff. Orderer trust
+  publication runs live. Orderer identity replacement uses managed restart
+  and a verified catch-up Deliver stream.
+
 ## Findings
 
 | ID | Status | Finding |
 | --- | --- | --- |
 | PQ41-F01 | Open, inherited | Independent approval provenance for PQ4.1 remains unresolved. The bounded PQ4.2 decision carries it forward. |
-| PQ43-F01 | Verification in progress | Prior evidence attributes accepted native Raft consensus traffic. PQ4.3 also requires transaction-level attribution of forwarded Submit and application recovery through a new Gateway event subscription. |
-| PQ43-F02 | Verification in progress | The existing managed fixtures provide much of the native coverage. PQ4.3 requires an explicit case inventory and evidence tied to the reviewed commit and each workflow attempt. |
+| PQ43-F01 | Reviewed-head evidence required | The native assertions attribute forwarded Submit to the committed transaction and require a fresh Gateway subscription to deliver a second committed event after reload. |
+| PQ43-F02 | Reviewed-head evidence required | The workflow uses a required event inventory and detects zero-match, missing, skipped, and failed tests. It records both revisions and retains an artifact for each executed attempt. |
 
 ## Acceptance record
 
-Runtime results, exact test names, executable hashes, head and merge revisions,
-and job attempts will be recorded in the draft PR after execution.
+The [required CI inventory](../../scripts/pq43-transport-inventory.json) maps
+paths and cases to exact tests. Ordinary Verify Build uses GitHub's PR merge
+revision. The focused PQ4.3 job uses the reviewed PR head with the pinned
+Linux toolchain. The draft PR body records exact revisions, executable
+hashes, links to case results, and the disposition of every attempt.
+
+CCAAS and administration belong to PQ4.4. Protected SmartBFT, production key
+custody, and whole-chain PQ PKI remain outside this acceptance boundary.
+PQ4.4 remains pending independent PQ4.3 review.
 

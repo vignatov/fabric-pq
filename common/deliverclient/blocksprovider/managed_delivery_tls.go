@@ -26,28 +26,28 @@ func NewManagedDeliveryTLS(identity tls.Certificate) *ManagedDeliveryTLS {
 	return &ManagedDeliveryTLS{identity: identity, connections: map[*grpc.ClientConn]struct{}{}}
 }
 
-func (m *ManagedDeliveryTLS) dial(config comm.ClientConfig, address string) (*grpc.ClientConn, []byte, func(), error) {
+func (m *ManagedDeliveryTLS) dial(config comm.ClientConfig, address string) (*grpc.ClientConn, deliveryTLSBinding, func(), error) {
 	m.mu.Lock()
 	identity, generation, fenced := m.identity, m.generation, m.fenced
 	m.mu.Unlock()
 	if fenced {
-		return nil, nil, nil, errors.New("managed delivery transport publication in progress")
+		return nil, deliveryTLSBinding{}, nil, errors.New("managed delivery transport publication in progress")
 	}
 	config.SecOpts.ClientIdentity = &identity
 	conn, err := config.Dial(address)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, deliveryTLSBinding{}, nil, err
 	}
 	m.mu.Lock()
 	if m.fenced || m.generation != generation {
 		m.mu.Unlock()
 		_ = conn.Close()
-		return nil, nil, nil, errors.New("managed delivery dial crossed transport publication")
+		return nil, deliveryTLSBinding{}, nil, errors.New("managed delivery dial crossed transport publication")
 	}
 	m.connections[conn] = struct{}{}
 	m.mu.Unlock()
 	hash := sha256.Sum256(identity.Certificate[0])
-	return conn, hash[:], func() {
+	return conn, deliveryTLSBinding{hash: hash[:], generation: &generation}, func() {
 		m.mu.Lock()
 		delete(m.connections, conn)
 		m.mu.Unlock()

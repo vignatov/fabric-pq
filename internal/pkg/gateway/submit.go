@@ -8,6 +8,7 @@ package gateway
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"math"
 	"math/rand/v2"
@@ -257,8 +258,9 @@ func (gs *Server) broadcast(ctx context.Context, orderer *orderer, txn *common.E
 			if remote, ok := grpcpeer.FromContext(streamCtx); ok {
 				if info, ok := remote.AuthInfo.(credentials.TLSInfo); ok && len(info.State.VerifiedChains) > 0 &&
 					len(info.State.VerifiedChains[0]) > 0 && pqtransport.CheckIdentity(info.State.VerifiedChains[0][0]) == nil {
-					logger.Debugf("Gateway submit RPC tls endpoint=%s local=%v verified=ML-DSA-65 version=%#x group=%v resumed=%t",
-						remote.Addr, remote.LocalAddr, info.State.Version, info.State.CurveID, info.State.DidResume)
+					logger.Debugf("Gateway submit RPC tls endpoint=%s local=%v verified=ML-DSA-65 version=%#x group=%v resumed=%t pool_generation=%d leaf=%x",
+						remote.Addr, remote.LocalAddr, info.State.Version, info.State.CurveID, info.State.DidResume,
+						orderer.transportGeneration, sha256.Sum256(info.State.VerifiedChains[0][0].Raw))
 				}
 			}
 		}

@@ -24,15 +24,17 @@ import (
 )
 
 type endorser struct {
-	client          peer.EndorserClient
-	closeConnection func() error
-	channel         string
+	transportGeneration uint64
+	client              peer.EndorserClient
+	closeConnection     func() error
+	channel             string
 	*endpointConfig
 }
 
 type orderer struct {
-	client          ab.AtomicBroadcastClient
-	closeConnection func() error
+	transportGeneration uint64
+	client              ab.AtomicBroadcastClient
+	closeConnection     func() error
 	*endpointConfig
 }
 

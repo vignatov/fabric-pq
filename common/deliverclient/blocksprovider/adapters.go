@@ -25,10 +25,15 @@ func (da DialerAdapter) Dial(address string, rootCerts [][]byte) (*grpc.ClientCo
 	return cc.Clone().Dial(address)
 }
 
-func (da DialerAdapter) DialWithBinding(address string, roots [][]byte, fallback []byte) (*grpc.ClientConn, []byte, func(), error) {
+type deliveryTLSBinding struct {
+	hash       []byte
+	generation *uint64
+}
+
+func (da DialerAdapter) DialWithBinding(address string, roots [][]byte, fallback []byte) (*grpc.ClientConn, deliveryTLSBinding, func(), error) {
 	if da.ManagedTLS == nil {
 		conn, err := da.Dial(address, roots)
-		return conn, fallback, func() {}, err
+		return conn, deliveryTLSBinding{hash: fallback}, func() {}, err
 	}
 	cc := da.ClientConfig
 	cc.SecOpts.ServerRootCAs = roots

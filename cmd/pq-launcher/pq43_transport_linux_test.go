@@ -87,7 +87,7 @@ func verifyPQ43RaftSubmit(t *testing.T, path, port string, followerLeaf []byte, 
 		"local=127.0.0.1:" + port + " ",
 		fmt.Sprintf("leaf=%x ", sha256.Sum256(followerLeaf)),
 		"verified=ML-DSA-65 version=0x304 group=X25519MLKEM768 resumed=false generation=",
-		" txid=" + txID,
+		fmt.Sprintf(" txid=%q", txID),
 	}
 	var proof string
 	require.Eventually(t, func() bool {
@@ -217,15 +217,82 @@ func verifyPQ43ResponseGeneration(t *testing.T, path, method, listener, client s
 			if !containsAll(line, fields) {
 				continue
 			}
-			_, value, found := strings.Cut(line, " generation=")
-			if !found {
-				continue
-			}
-			number, _, _ := strings.Cut(value, " ")
-			generation, err = strconv.ParseUint(number, 10, 64)
-			return err == nil
+			var ok bool
+			generation, ok = pq43LogGeneration(line, "generation")
+			return ok
 		}
 		return false
 	}, 6*time.Second, 100*time.Millisecond, "no authenticated response for %s on %s from %s", method, listener, client)
 	return generation
+}
+
+func verifyPQ43PeerAPISession(t *testing.T, peer *managedOrgPeer, fixture testfixture.Fixture, session pq43Session, txID string, block uint64) {
+	t.Helper()
+	creator, err := fixture.Fabric.Serialize()
+	require.NoError(t, err)
+	observation := verifyManagedPeerDiscoveryAndEvents(t, peer.conn, fixture, creator,
+		peer.clientTLS.Certificates[0].Certificate[0], nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	payload := protoutil.MarshalOrPanic(&gp.CommitStatusRequest{
+		ChannelId: testfixture.ChannelID, TransactionId: txID, Identity: creator,
+	})
+	signature, err := fixture.Fabric.Sign(payload)
+	require.NoError(t, err)
+	var transport grpcpeer.Peer
+	result, err := gp.NewGatewayClient(peer.conn).CommitStatus(ctx,
+		&gp.SignedCommitStatusRequest{Request: payload, Signature: signature}, grpc.Peer(&transport))
+	require.NoError(t, err)
+	require.Equal(t, pb.TxValidationCode_VALID, result.GetResult())
+	require.Equal(t, block, result.GetBlockNumber())
+	verifyManagedRPCTransport(t, "Gateway/CommitStatus "+txID, &transport, nil)
+	observation[gp.Gateway_CommitStatus_FullMethodName] = &transport
+	for method, transport := range observation {
+		info := transport.AuthInfo.(credentials.TLSInfo)
+		require.Equal(t, peer.serverHash, sha256.Sum256(info.State.VerifiedChains[0][0].Raw))
+		require.Equal(t, session.client, transport.LocalAddr.String(), "persistent peer client changed sessions")
+		generation := verifyPQ43ResponseGeneration(t, peer.logPath, method, peer.address, session.client, peer.clientHash)
+		require.Equal(t, session.generation, generation)
+		t.Logf("peer RPC %s socket=%s generation=%d", method, session.client, generation)
+	}
+}
+
+func pq43LogGeneration(line, field string) (uint64, bool) {
+	for part := range strings.FieldsSeq(line) {
+		if value, ok := strings.CutPrefix(part, field+"="); ok {
+			generation, err := strconv.ParseUint(value, 10, 64)
+			return generation, err == nil
+		}
+	}
+	return 0, false
+}
+
+func verifyPQ43ClientGeneration(t *testing.T, path, field string, match []string) uint64 {
+	t.Helper()
+	log, err := os.ReadFile(path)
+	require.NoError(t, err)
+	for line := range strings.SplitSeq(string(log), "\n") {
+		if containsAll(line, match) {
+			if generation, ok := pq43LogGeneration(line, field); ok {
+				t.Log(line)
+				return generation
+			}
+		}
+	}
+	t.Fatalf("no %s evidence for %v", field, match)
+	return 0
+}
+
+func pq43DeliveryGeneration(t *testing.T, peer *managedOrgPeer, block uint64, transport string) uint64 {
+	t.Helper()
+	return verifyPQ43ClientGeneration(t, peer.logPath, "client_generation", []string{
+		fmt.Sprintf("Native Deliver block tls channel=%s block=%d ", testfixture.ChannelID, block), transport,
+	})
+}
+
+func pq43GatewayPoolGeneration(t *testing.T, peer *managedOrgPeer, link gatewayTopologyLink) uint64 {
+	t.Helper()
+	return verifyPQ43ClientGeneration(t, peer.logPath, "pool_generation", []string{
+		"Gateway " + link.kind + " RPC tls ", "endpoint=" + link.endpoint + " ", "local=" + link.local + " ",
+	})
 }

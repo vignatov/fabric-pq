@@ -170,6 +170,7 @@ func testBaselinePeerCapabilityAdmission(t *testing.T, binary string, classicalT
 			require.True(t, ok)
 			require.Equal(t, uint16(tls.VersionTLS12), info.State.Version)
 			require.NotEmpty(t, info.State.VerifiedChains)
+			require.Equal(t, x509.ECDSA, info.State.VerifiedChains[0][0].PublicKeyAlgorithm)
 		}
 		return response.GetResponse(), err
 	}

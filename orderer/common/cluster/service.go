@@ -128,7 +128,7 @@ func (s *Service) logRaftTLS(ctx context.Context, addr, kind, channel, txID stri
 		return
 	}
 	generation, _ := comm.ServerTransportGeneration(ctx)
-	s.StepLogger.Debugf("Raft %s RPC tls channel=%s local=%v remote=%s leaf=%x verified=ML-DSA-65 version=%#x group=%v resumed=%t generation=%d txid=%s",
+	s.StepLogger.Debugf("Raft %s RPC tls channel=%s local=%v remote=%s leaf=%x verified=ML-DSA-65 version=%#x group=%v resumed=%t generation=%d txid=%q",
 		kind, channel, remote.LocalAddr, addr, sha256.Sum256(leaf.Raw), info.State.Version, info.State.CurveID, info.State.DidResume, generation, txID)
 }
 

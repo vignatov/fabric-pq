@@ -14,6 +14,7 @@ import (
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric-protos-go-apiv2/orderer"
 	"github.com/hyperledger/fabric/common/deliverclient/orderers"
+	"github.com/hyperledger/fabric/internal/pkg/comm"
 	"github.com/hyperledger/fabric/internal/pkg/identity"
 	"github.com/hyperledger/fabric/protoutil"
 	"github.com/pkg/errors"
@@ -105,12 +106,12 @@ func (dr *DeliveryRequester) SeekInfoNewestHeader() (*common.Envelope, error) {
 func (dr *DeliveryRequester) Connect(seekInfoEnv *common.Envelope, endpoint *orderers.Endpoint) (orderer.AtomicBroadcast_DeliverClient, func(), error) {
 	var conn *grpc.ClientConn
 	var err error
-	binding := dr.tlsCertHash
+	binding := deliveryTLSBinding{hash: dr.tlsCertHash}
 	release := func() {}
 	if dialer, ok := dr.dialer.(interface {
-		DialWithBinding(string, [][]byte, []byte) (*grpc.ClientConn, []byte, func(), error)
+		DialWithBinding(string, [][]byte, []byte) (*grpc.ClientConn, deliveryTLSBinding, func(), error)
 	}); ok {
-		conn, binding, release, err = dialer.DialWithBinding(endpoint.Address, endpoint.RootCerts, binding)
+		conn, binding, release, err = dialer.DialWithBinding(endpoint.Address, endpoint.RootCerts, binding.hash)
 	} else {
 		conn, err = dr.dialer.Dial(endpoint.Address, endpoint.RootCerts)
 	}
@@ -122,8 +123,8 @@ func (dr *DeliveryRequester) Connect(seekInfoEnv *common.Envelope, endpoint *ord
 		_ = conn.Close()
 		release()
 	}
-	if !bytes.Equal(binding, dr.tlsCertHash) {
-		seekInfoEnv, err = dr.bindSeek(seekInfoEnv, binding)
+	if !bytes.Equal(binding.hash, dr.tlsCertHash) {
+		seekInfoEnv, err = dr.bindSeek(seekInfoEnv, binding.hash)
 		if err != nil {
 			closeConnection()
 			return nil, nil, err
@@ -131,6 +132,9 @@ func (dr *DeliveryRequester) Connect(seekInfoEnv *common.Envelope, endpoint *ord
 	}
 
 	ctx, ctxCancel := context.WithCancel(context.Background())
+	if binding.generation != nil {
+		ctx = comm.WithClientTransportGeneration(ctx, *binding.generation)
+	}
 
 	deliverClient, err := dr.deliverStreamer.Deliver(ctx, conn)
 	if err != nil {

@@ -388,19 +388,23 @@ func exerciseManagedLifecycleTransaction(t *testing.T, nodes []*managedOrgPeer, 
 		endorse(node, signed)
 	}
 	gateway := gp.NewGatewayClient(nodes[0].conn)
+	var endorseTransport grpcpeer.Peer
 	response, err := gateway.Endorse(ctx, &gp.EndorseRequest{
 		TransactionId: txID, ChannelId: testfixture.ChannelID,
 		ProposedTransaction: signed, EndorsingOrganizations: []string{nodes[0].mspID, nodes[1].mspID},
-	})
+	}, grpc.Peer(&endorseTransport))
 	require.NoError(t, err, "Gateway could not route the lifecycle commit to both organizations")
+	verifyManagedRPCTransport(t, "Gateway/Endorse "+txID, &endorseTransport, nil)
 	tx := response.GetPreparedTransaction()
 	require.NotNil(t, tx)
 	tx.Signature, err = fixture.Fabric.Sign(tx.GetPayload())
 	require.NoError(t, err)
+	var submitTransport grpcpeer.Peer
 	_, err = gateway.Submit(ctx, &gp.SubmitRequest{
 		TransactionId: txID, ChannelId: testfixture.ChannelID, PreparedTransaction: tx,
-	})
+	}, grpc.Peer(&submitTransport))
 	require.NoError(t, err)
+	verifyManagedRPCTransport(t, "Gateway/Submit "+txID, &submitTransport, nil)
 	for _, node := range nodes {
 		verifyManagedTransactionCommitted(t, ctx, node, fixture, testfixture.ChannelID, txID)
 	}
@@ -507,6 +511,7 @@ func waitManagedBilateralGossip(t *testing.T, peers []*managedOrgPeer, height ui
 
 type gossipTLSLink struct {
 	local, remote, leaf string
+	generation          uint64
 }
 
 type gossipCacheEvents struct {
@@ -539,11 +544,16 @@ func readManagedGossipCache(node, remote *managedOrgPeer, offset int) (gossipCac
 			continue
 		}
 		fields := strings.Fields(evidence)
-		if len(fields) != 8 || !strings.HasSuffix(evidence, "verified=ML-DSA-65 version=0x304 group=X25519MLKEM768 resumed=false") {
+		if len(fields) != 9 || !strings.HasSuffix(evidence, "verified=ML-DSA-65 version=0x304 group=X25519MLKEM768 resumed=false") {
+			continue
+		}
+		generation, err := strconv.ParseUint(strings.TrimPrefix(fields[4], "generation="), 10, 64)
+		if err != nil {
 			continue
 		}
 		link := gossipTLSLink{
 			local: strings.TrimPrefix(fields[1], "local="), remote: strings.TrimPrefix(fields[2], "remote="), leaf: strings.TrimPrefix(fields[3], "leaf="),
+			generation: generation,
 		}
 		if (link.local != node.address || link.leaf != hex.EncodeToString(remote.clientHash[:])) &&
 			(link.remote != remote.gossipAddress || link.leaf != hex.EncodeToString(remote.serverHash[:])) {
@@ -596,6 +606,11 @@ func verifyManagedGossipCacheRetirement(t *testing.T, peers []*managedOrgPeer, b
 			for old := range before[i].active {
 				if !events.closed[old] || events.cached[old] {
 					return false
+				}
+				for current := range events.cached {
+					if current.generation <= old.generation {
+						return false
+					}
 				}
 			}
 			after[i] = events

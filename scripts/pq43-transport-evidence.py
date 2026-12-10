@@ -38,6 +38,7 @@ def check_events(path, required):
                 if name in terminal:
                     duplicates.add(name)
                 terminal[name] = action
+    passing = set()
     errors = []
     if package_result != "pass":
         errors.append(f"package result {package_result or 'missing'}")
@@ -48,10 +49,12 @@ def check_events(path, required):
             errors.append(f"{name} produced multiple terminal events")
         elif terminal.get(name) != "pass":
             errors.append(f"{name} result {terminal.get(name, 'missing')}")
+        else:
+            passing.add(name)
     for name, action in sorted(terminal.items()):
         if action == "fail" and name not in required:
             errors.append(f"{name} failed")
-    return errors
+    return passing, errors
 
 
 def run_events(package, binary, selector, timeout, output, env):
@@ -105,23 +108,22 @@ def run(evidence_dir):
                 rc = run_events(package, binary, "^PQ43IntentionalZeroMatch$", "15s", probe, env)
                 # A broken executable is not a valid zero-match probe.
                 expected = {"PQ43IntentionalZeroMatch"}
-                if rc != 0 or check_events(probe, expected) != ["PQ43IntentionalZeroMatch never ran"]:
+                passing, errors = check_events(probe, expected)
+                if rc != 0 or passing or errors != ["PQ43IntentionalZeroMatch never ran"]:
                     raise RuntimeError("zero-match probe did not prove missing coverage fails")
 
             events = evidence_dir / f"{label}.jsonl"
             rc = run_events(package, binary, selector, suite["timeout"], events, env)
-            errors = check_events(events, required)
+            passing, errors = check_events(events, required)
             if rc != 0:
                 errors.insert(0, f"test process exited {rc}")
             report = evidence_dir / f"{label}-results.log"
-            if errors:
-                failed = True
-                summary = "\n".join(errors) + "\n"
-            else:
-                summary = "\n".join(
-                    f"PASS {case['test']} [{case['layout']}] {case['lifecycle']}: {case['path']}"
-                    for case in cases
-                ) + "\n"
+            failed |= bool(errors)
+            results = []
+            for case in cases:
+                status = "PASS" if case["test"] in passing else "FAIL"
+                results.append(f"{status} {case['test']} [{case['layout']}] {case['lifecycle']}: {case['path']}")
+            summary = "\n".join(errors + results) + "\n"
             report.write_text(summary, encoding="utf-8")
             print(f"{label}\n{summary}", flush=True)
     return int(failed)

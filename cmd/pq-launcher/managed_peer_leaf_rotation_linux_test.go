@@ -37,15 +37,23 @@ func verifyManagedLivePeerLeaves(t *testing.T, peers []*managedOrgPeer, ca tlsge
 	beforeBlock++
 	firstEvent := submitPQ43Event(t, fixture, signers, broadcast, "before-reload")
 	oldSession := verifyPQ43Event(t, oldEvents, eventPeer, firstEvent, beforeBlock)
+	verifyPQ43PeerAPISession(t, eventPeer, fixture, oldSession, firstEvent.GetTxId(), beforeBlock)
 
 	gossip := captureManagedGossipCache(t, peers)
 	gateway := make([]gatewayTopologySnapshot, len(peers))
 	ordererDelivery := make([]loopbackTCPLink, len(peers))
+	deliveryGeneration := make([]uint64, len(peers))
+	poolGeneration := make([]uint64, len(peers))
 	held := make([]func(), len(peers))
 	for i, peer := range peers {
 		gateway[i] = captureGatewayTopology(t, peer, peers[1-i])
 		held[i] = holdManagedPeerDeliver(t, peer, fixture, testfixture.ChannelID, mixedBaselineChannel)
-		_, _, ordererDelivery[i] = peerDeliverySocket(t, verifyNativeDeliverTransport(t, peer.logPath, beforeBlock, orderers))
+		transport := verifyNativeDeliverTransport(t, peer.logPath, beforeBlock, orderers)
+		_, _, ordererDelivery[i] = peerDeliverySocket(t, transport)
+		deliveryGeneration[i] = pq43DeliveryGeneration(t, peer, beforeBlock, transport)
+		for link := range gateway[i].active {
+			poolGeneration[i] = max(poolGeneration[i], pq43GatewayPoolGeneration(t, peer, link))
+		}
 	}
 	active, err := readEstablishedLoopbackTCP()
 	require.NoError(t, err)
@@ -136,6 +144,7 @@ func verifyManagedLivePeerLeaves(t *testing.T, peers []*managedOrgPeer, ca tlsge
 	newSession := verifyPQ43Event(t, newEvents, eventPeer, secondEvent, beforeBlock+1)
 	require.Greater(t, newSession.generation, oldSession.generation)
 	require.NotEqual(t, oldSession.client, newSession.client)
+	verifyPQ43PeerAPISession(t, eventPeer, fixture, newSession, secondEvent.GetTxId(), beforeBlock+1)
 
 	waitManagedBilateralGossip(t, peers, beforeBlock+1)
 	for i, peer := range peers {
@@ -151,10 +160,13 @@ func verifyManagedLivePeerLeaves(t *testing.T, peers []*managedOrgPeer, ca tlsge
 		links, _, _, err := readGatewayTopologyLinks(peer, gatewayOffsets[i])
 		require.NoError(t, err)
 		for link := range links {
+			require.Greater(t, pq43GatewayPoolGeneration(t, peer, link), poolGeneration[i])
 			verifyIncomingPeerLeaf(t, logs[link.endpoint], link.endpoint, link.local, peer.clientHash)
 		}
-		remote, local, fresh := peerDeliverySocket(t, verifyNativeDeliverTransport(t, peer.logPath, beforeBlock+1, orderers))
+		transport := verifyNativeDeliverTransport(t, peer.logPath, beforeBlock+1, orderers)
+		remote, local, fresh := peerDeliverySocket(t, transport)
 		require.NotEqual(t, ordererDelivery[i], fresh)
+		require.Greater(t, pq43DeliveryGeneration(t, peer, beforeBlock+1, transport), deliveryGeneration[i])
 		verifyIncomingPeerLeaf(t, logs[remote], remote, local, peer.clientHash)
 	}
 }

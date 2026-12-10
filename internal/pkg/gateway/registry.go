@@ -387,6 +387,7 @@ func (reg *registry) orderers(channel string) ([]*orderer, int, error) {
 				_ = client.closeConnection()
 				return nil, 0, errors.New("channel orderer configuration changed during connection setup")
 			}
+			client.transportGeneration = generation
 			entry, loaded = reg.broadcastClients.LoadOrStore(key, client)
 			reg.ordererConfigLock.Unlock()
 			if loaded {
@@ -491,6 +492,7 @@ func (reg *registry) connectChannelPeers(channel string, force bool) error {
 						return err
 					}
 					endorser.channel = channel
+					endorser.transportGeneration = reg.tlsGeneration
 					reg.remoteEndorsers[key] = endorser
 					reg.logger.Infof("Added peer to registry: %s", address)
 				}

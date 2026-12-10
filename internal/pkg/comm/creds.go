@@ -12,6 +12,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"net"
 	"sync"
 	"time"
@@ -196,6 +197,14 @@ func (dtc *DynamicClientCredentials) OverrideServerName(name string) error {
 	return nil
 }
 
+type clientTransportGenerationKey struct{}
+
+// WithClientTransportGeneration records the managed dial's generation on the
+// stream context. It is used locally for transport evidence.
+func WithClientTransportGeneration(ctx context.Context, generation uint64) context.Context {
+	return context.WithValue(ctx, clientTransportGenerationKey{}, generation)
+}
+
 // LogDeliverTransport correlates a verified block or header with its authenticated gRPC connection.
 // Call it only after the receiver has accepted the response.
 func LogDeliverTransport(logger *flogging.FabricLogger, streamContext func() context.Context, content, channel string, number uint64) {
@@ -219,6 +228,10 @@ func LogDeliverTransport(logger *flogging.FabricLogger, streamContext func() con
 	if pqtransport.CheckIdentity(leaf) != nil {
 		return
 	}
-	logger.Debugf("Native Deliver %s tls channel=%s block=%d remote=%s local=%s leaf=%x verified=ML-DSA-65 version=%#x group=%v resumed=%t",
-		content, channel, number, remote.Addr, remote.LocalAddr, sha256.Sum256(leaf.Raw), info.State.Version, info.State.CurveID, info.State.DidResume)
+	dialGeneration := ""
+	if generation, ok := ctx.Value(clientTransportGenerationKey{}).(uint64); ok {
+		dialGeneration = fmt.Sprintf(" client_generation=%d", generation)
+	}
+	logger.Debugf("Native Deliver %s tls channel=%s block=%d remote=%s local=%s leaf=%x verified=ML-DSA-65 version=%#x group=%v resumed=%t%s",
+		content, channel, number, remote.Addr, remote.LocalAddr, sha256.Sum256(leaf.Raw), info.State.Version, info.State.CurveID, info.State.DidResume, dialGeneration)
 }
