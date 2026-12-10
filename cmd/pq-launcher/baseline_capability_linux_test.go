@@ -119,6 +119,7 @@ func testBaselinePeerCapabilityAdmission(t *testing.T, binary string, classicalT
 	root := t.TempDir()
 	address := "127.0.0.1:" + unusedPort(t)
 	snapshots := filepath.Join(root, "snapshots")
+	operations := "127.0.0.1:" + unusedPort(t)
 	env := append(baselineProcessEnvironment(t),
 		"CORE_PEER_MSPCONFIGPATH="+configtest.GetDevMspDir(), "CORE_PEER_LOCALMSPID=SampleOrg",
 		"CORE_PEER_FILESYSTEMPATH="+root, "CORE_LEDGER_SNAPSHOTS_ROOTDIR="+snapshots,
@@ -126,9 +127,10 @@ func testBaselinePeerCapabilityAdmission(t *testing.T, binary string, classicalT
 		"CORE_PEER_CHAINCODELISTENADDRESS=127.0.0.1:"+unusedPort(t),
 		"CORE_PEER_TLS_ENABLED=false", "CORE_PEER_TLS_CLIENTAUTHREQUIRED=false",
 		"CORE_PEER_GOSSIP_USELEADERELECTION=false", "CORE_PEER_GOSSIP_ORGLEADER=false",
-		"CORE_OPERATIONS_LISTENADDRESS=127.0.0.1:"+unusedPort(t), "CORE_OPERATIONS_TLS_ENABLED=false",
+		"CORE_OPERATIONS_LISTENADDRESS="+operations, "CORE_OPERATIONS_TLS_ENABLED=false",
 	)
 	transport := insecure.NewCredentials()
+	var operationsTLS *tls.Config
 	if classicalTLS {
 		ca, err := tlsgen.NewCA()
 		require.NoError(t, err)
@@ -140,13 +142,16 @@ func testBaselinePeerCapabilityAdmission(t *testing.T, binary string, classicalT
 		require.NoError(t, os.WriteFile(rootFile, ca.CertBytes(), 0o600))
 		env = append(env, "CORE_PEER_TLS_ENABLED=true",
 			"CORE_PEER_TLS_CERT_FILE="+certFile, "CORE_PEER_TLS_KEY_FILE="+keyFile,
-			"CORE_PEER_TLS_ROOTCERT_FILE="+rootFile)
+			"CORE_PEER_TLS_ROOTCERT_FILE="+rootFile,
+			"CORE_OPERATIONS_TLS_ENABLED=true", "CORE_OPERATIONS_TLS_CERT_FILE="+certFile,
+			"CORE_OPERATIONS_TLS_KEY_FILE="+keyFile)
 		roots := x509.NewCertPool()
 		require.True(t, roots.AppendCertsFromPEM(ca.CertBytes()))
-		transport = credentials.NewTLS(&tls.Config{
+		operationsTLS = &tls.Config{
 			RootCAs: roots, MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS12,
 			CurvePreferences: []tls.CurveID{tls.X25519},
-		})
+		}
+		transport = credentials.NewTLS(operationsTLS.Clone())
 	}
 	fixture := testfixture.New(t)
 	capability := testfixture.TransportGenesis(t)
@@ -210,6 +215,11 @@ func testBaselinePeerCapabilityAdmission(t *testing.T, binary string, classicalT
 		response, err := query(conn, "cscc", "", []byte(cscc.GetChannels))
 		return err == nil && response.GetStatus() == 200
 	}, 15*time.Second, 100*time.Millisecond)
+	if classicalTLS {
+		t.Run("operations-version", func(t *testing.T) {
+			pq44VerifyBaselineOperations(t, operations, operationsTLS)
+		})
+	}
 	response, err := query(conn, "cscc", "", []byte(cscc.JoinChain), protoutil.MarshalOrPanic(baseline))
 	require.NoError(t, err)
 	require.EqualValues(t, 200, response.GetStatus(), response.GetMessage())
@@ -271,7 +281,8 @@ func testBaselineOrdererCapabilityAdmission(t *testing.T, binary string) {
 		"ORDERER_GENERAL_TLS_CERTIFICATE="+certFile, "ORDERER_GENERAL_TLS_PRIVATEKEY="+keyFile,
 		"ORDERER_GENERAL_TLS_ROOTCAS="+caFile, "ORDERER_GENERAL_CLUSTER_ROOTCAS="+caFile,
 		"ORDERER_ADMIN_LISTENADDRESS=127.0.0.1:"+adminPort, "ORDERER_ADMIN_TLS_ENABLED=false",
-		"ORDERER_OPERATIONS_LISTENADDRESS=127.0.0.1:"+opsPort, "ORDERER_OPERATIONS_TLS_ENABLED=false",
+		"ORDERER_OPERATIONS_LISTENADDRESS=127.0.0.1:"+opsPort, "ORDERER_OPERATIONS_TLS_ENABLED=true",
+		"ORDERER_OPERATIONS_TLS_CERTIFICATE="+certFile, "ORDERER_OPERATIONS_TLS_PRIVATEKEY="+keyFile,
 		"ORDERER_CHANNELPARTICIPATION_ENABLED=true",
 		"ORDERER_CONSENSUS_WALDIR="+filepath.Join(root, "wal"), "ORDERER_CONSENSUS_SNAPDIR="+filepath.Join(root, "snap"),
 	)
@@ -311,6 +322,9 @@ func testBaselineOrdererCapabilityAdmission(t *testing.T, binary string) {
 	roots := x509.NewCertPool()
 	require.True(t, roots.AppendCertsFromPEM(ca.CertBytes()))
 	tlsConfig := &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS12}
+	t.Run("operations-version", func(t *testing.T) {
+		pq44VerifyBaselineOperations(t, "127.0.0.1:"+opsPort, tlsConfig)
+	})
 	conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig)))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.Close() })

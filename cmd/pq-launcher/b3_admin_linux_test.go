@@ -185,6 +185,29 @@ func (c *b3AdminSnapshot) runCLI(t *testing.T, address string, strict bool) ([]b
 	return cmd.CombinedOutput()
 }
 
+func (c *b3AdminSnapshot) checkUnlisted(t *testing.T, address, log string) {
+	t.Helper()
+	config := c.clientTLS(t)
+	pair := mustManagedKeyPair(t, c.unlisted)
+	leaf, err := x509.ParseCertificate(pair.Certificate[0])
+	require.NoError(t, err)
+	require.NoError(t, pqtls.CheckIdentity(leaf))
+	roots := x509.NewCertPool()
+	clientRoots, err := os.ReadFile(filepath.Join(c.dir, "client-roots.pem"))
+	require.NoError(t, err)
+	require.True(t, roots.AppendCertsFromPEM(clientRoots))
+	_, err = leaf.Verify(x509.VerifyOptions{
+		Roots: roots, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	})
+	require.NoError(t, err)
+	config.Certificates = nil
+	config.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return &pair, nil }
+	checkAdminTLSRejected(t, address, config, "remote error: tls: bad certificate")
+	b3WaitLog(t, log, "Refused admin HTTPS client server_leaf="+b3Leaf(t, c.server),
+		"client_leaf="+b3Leaf(t, c.unlisted), "reason=service client certificate is not authorized")
+	t.Logf("PQ44 admin address=%s client_leaf=%s verified=ML-DSA-65 chain=trusted usage=clientAuth tls=refused-by-allowlist", address, b3Leaf(t, c.unlisted))
+}
+
 func (c *b3AdminSnapshot) checkRejected(t *testing.T, address string, pair *tlsgen.CertKeyPair) {
 	t.Helper()
 	config := c.clientTLS(t)

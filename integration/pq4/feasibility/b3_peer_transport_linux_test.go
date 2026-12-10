@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,6 +26,19 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 )
+
+type ccaasDialCounter struct {
+	net.Listener
+	accepted atomic.Int32
+}
+
+func (l *ccaasDialCounter) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err == nil {
+		l.accepted.Add(1)
+	}
+	return conn, err
+}
 
 func TestPQ40B3ManagedCCAASClient(t *testing.T) {
 	ca := newAuthority(t)
@@ -96,7 +110,8 @@ func TestPQ40B3ManagedCCAASClient(t *testing.T) {
 			server := grpc.NewServer(opts...)
 			registration := &plaintextRegistrationServer{authInfo: make(chan credentials.AuthInfo, 1)}
 			pb.RegisterChaincodeServer(server, registration)
-			go func() { _ = server.Serve(listener) }()
+			counted := &ccaasDialCounter{Listener: listener}
+			go func() { _ = server.Serve(counted) }()
 			t.Cleanup(server.Stop)
 			dir, descriptor := setup(t, listener.Addr().String(), "127.0.0.1", tc.leaf, tc.roots)
 			write(t, descriptor)
@@ -114,10 +129,12 @@ func TestPQ40B3ManagedCCAASClient(t *testing.T) {
 				conflict.ClientConfig.SecOpts.ServerNameOverride = "different.example"
 				require.ErrorContains(t, runtime.Stream(id, &conflict, handler), "metadata conflicts with the provisioned endpoint")
 				require.Empty(t, registration.authInfo)
+				require.Zero(t, counted.accepted.Load(), "runtime package checks must precede dialing")
 			}
 			err = runtime.Stream(id, built, handler)
 			if tc.reason == "" {
 				require.NoError(t, err)
+				require.Positive(t, counted.accepted.Load())
 				info := (<-registration.authInfo).(credentials.TLSInfo)
 				assertStrictState(t, info.State, true)
 				return

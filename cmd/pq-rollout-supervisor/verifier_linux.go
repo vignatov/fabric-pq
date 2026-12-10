@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/hyperledger/fabric-chaincode-go/v2/pkg/pqtls"
@@ -93,6 +94,8 @@ func (v *nativeVerifier) Verify(ctx context.Context, config *rollout.Config, sta
 	if err := v.waitForParticipation(ctx, config, member, replacement, member.Replacement.ServerLeaf, replacement.ClientLeaf); err != nil {
 		return rollout.BlockEvidence{}, err
 	}
+	fmt.Fprintf(os.Stderr, "F02 replacement admin endpoint=%s status=200 server_leaf=%s client_leaf=%s version=0x304 group=X25519MLKEM768 resumed=false\n",
+		member.AdminAddress, member.Replacement.ServerLeaf, replacement.ClientLeaf)
 	if err := v.rejectRevokedClient(ctx, member); err != nil {
 		return rollout.BlockEvidence{}, err
 	}
@@ -249,10 +252,23 @@ func (v *nativeVerifier) rejectRevokedClient(ctx context.Context, member *rollou
 	}
 	config := &tls.Config{
 		RootCAs: roots, Certificates: []tls.Certificate{pair}, ServerName: member.AdminServerName,
+		VerifyConnection: func(state tls.ConnectionState) error {
+			if fmt.Sprintf("%x", sha256.Sum256(state.VerifiedChains[0][0].Raw)) != member.Replacement.ServerLeaf {
+				return errors.New("revoked client probe reached an unexpected replacement server")
+			}
+			return nil
+		},
 	}
 	config, err = pqtls.ClientConfig(config)
 	if err != nil {
 		return err
+	}
+	// A replacement CA can omit the retired issuer from its certificate
+	// request. Present the validated retired pair explicitly for this probe.
+	var presented atomic.Bool
+	config.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+		presented.Store(true)
+		return &pair, nil
 	}
 	transport := &http.Transport{TLSClientConfig: config, DisableKeepAlives: true}
 	defer transport.CloseIdleConnections()
@@ -268,9 +284,11 @@ func (v *nativeVerifier) rejectRevokedClient(ctx context.Context, member *rollou
 		_ = response.Body.Close()
 		return errors.New("replacement orderer accepted the revoked administration client")
 	}
-	if !strings.Contains(err.Error(), "remote error: tls:") {
+	if !presented.Load() || !strings.Contains(err.Error(), "remote error: tls:") {
 		return fmt.Errorf("revoked client probe did not receive a remote TLS refusal: %w", err)
 	}
+	fmt.Fprintf(os.Stderr, "F02 revoked admin client_leaf=%x server_leaf=%s result=%s\n",
+		leaf, member.Replacement.ServerLeaf, err)
 	return nil
 }
 
