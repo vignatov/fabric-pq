@@ -81,17 +81,7 @@ func prepareManagedOrganizations(t *testing.T, config *cb.Config, fixture testfi
 	require.NoError(t, cryptomsp.GenerateLocalMSP(peerDir, "second-peer", nil, ca, ca, cryptomsp.PEER, true, "ecdsa"))
 	require.NoError(t, cryptomsp.GenerateLocalMSP(adminDir, "second-admin", nil, ca, ca, cryptomsp.ADMIN, true, "ecdsa"))
 	adminMSP := filepath.Join(adminDir, "msp")
-	keyStore, err := sw.NewFileBasedKeyStore(nil, filepath.Join(adminMSP, "keystore"), true)
-	require.NoError(t, err)
-	crypto, err := sw.NewDefaultSecurityLevelWithKeystore(keyStore)
-	require.NoError(t, err)
-	local, err := msp.New(&msp.BCCSPNewOpts{Version: msp.MSPv3_0}, crypto)
-	require.NoError(t, err)
-	adminConfig, err := msp.GetLocalMspConfig(adminMSP, nil, "SecondOrg")
-	require.NoError(t, err)
-	require.NoError(t, local.Setup(adminConfig))
-	secondAdmin, err := local.GetDefaultSigningIdentity()
-	require.NoError(t, err)
+	secondAdmin := managedFixtureSigner(t, adminMSP, "SecondOrg")
 
 	address := func() string { return "127.0.0.1:" + port() }
 	peers := []*managedOrgPeer{
@@ -126,6 +116,22 @@ func prepareManagedOrganizations(t *testing.T, config *cb.Config, fixture testfi
 		}
 	}
 	return peers
+}
+
+func managedFixtureSigner(t *testing.T, dir, mspID string) msp.SigningIdentity {
+	t.Helper()
+	keyStore, err := sw.NewFileBasedKeyStore(nil, filepath.Join(dir, "keystore"), true)
+	require.NoError(t, err)
+	crypto, err := sw.NewDefaultSecurityLevelWithKeystore(keyStore)
+	require.NoError(t, err)
+	local, err := msp.New(&msp.BCCSPNewOpts{Version: msp.MSPv3_0}, crypto)
+	require.NoError(t, err)
+	config, err := msp.GetLocalMspConfig(dir, nil, mspID)
+	require.NoError(t, err)
+	require.NoError(t, local.Setup(config))
+	signer, err := local.GetDefaultSigningIdentity()
+	require.NoError(t, err)
+	return signer
 }
 
 func (n *managedOrgPeer) start(t *testing.T, binary string, fixture testfixture.Fixture, genesis *cb.Block, ca tlsgen.CA, transitions [][2]*cb.Config) {
@@ -254,6 +260,7 @@ func (n *managedOrgPeer) start(t *testing.T, binary string, fixture testfixture.
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = n.conn.Close() })
 	n.waitForConfig(t, testfixture.ChannelID, uint64(len(transitions)-1))
+	verifyPQ43FreshEnrollment(t, genesis, state)
 }
 
 func (n *managedOrgPeer) configProposal(t *testing.T, channel string) *pb.SignedProposal {
@@ -433,6 +440,14 @@ func verifyManagedMixedPeer(t *testing.T, node *managedOrgPeer, baseline *cb.Blo
 	node.join(baseline)
 	node.waitForConfig(t, mixedBaselineChannel, 0)
 
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var remote grpcpeer.Peer
+	result, err := pb.NewEndorserClient(node.conn).ProcessProposal(ctx, node.configProposal(t, mixedBaselineChannel), grpc.Peer(&remote))
+	require.NoError(t, err)
+	require.EqualValues(t, 200, result.GetResponse().GetStatus())
+	verifyManagedRPCTransport(t, node.mspID+" authorized baseline-channel config query", &remote, nil)
+
 	// Query the baseline channel using a classical-only client. A baseline
 	// channel on this listener must still require the protected TLS floor.
 	weakTLS := node.clientTLS.Clone()
@@ -440,8 +455,6 @@ func verifyManagedMixedPeer(t *testing.T, node *managedOrgPeer, baseline *cb.Blo
 	conn, err := grpc.NewClient(node.address, grpc.WithTransportCredentials(credentials.NewTLS(weakTLS)))
 	require.NoError(t, err)
 	defer conn.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
 	_, err = pb.NewEndorserClient(conn).ProcessProposal(ctx, node.configProposal(t, mixedBaselineChannel))
 	require.ErrorContains(t, err, "handshake")
 	require.NotErrorIs(t, err, context.DeadlineExceeded)

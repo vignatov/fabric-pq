@@ -54,7 +54,14 @@ func TestPQ40B2BaselineListenerRejectsCapabilityChannels(t *testing.T) {
 		if binary == "" {
 			t.Skip("set PQ40E_MANAGED_PEER to the built peer")
 		}
-		testBaselinePeerCapabilityAdmission(t, binary)
+		testBaselinePeerCapabilityAdmission(t, binary, false)
+	})
+	t.Run("peer-classical-tls", func(t *testing.T) {
+		binary := os.Getenv("PQ40E_MANAGED_PEER")
+		if binary == "" {
+			t.Skip("set PQ40E_MANAGED_PEER to the built peer")
+		}
+		testBaselinePeerCapabilityAdmission(t, binary, true)
 	})
 	t.Run("orderer", func(t *testing.T) {
 		binary := os.Getenv("PQ40E_MANAGED_ORDERER")
@@ -107,7 +114,7 @@ func startBaselineCapabilityProcess(t *testing.T, root, binary string, env []str
 	}
 }
 
-func testBaselinePeerCapabilityAdmission(t *testing.T, binary string) {
+func testBaselinePeerCapabilityAdmission(t *testing.T, binary string, classicalTLS bool) {
 	t.Helper()
 	root := t.TempDir()
 	address := "127.0.0.1:" + unusedPort(t)
@@ -121,6 +128,24 @@ func testBaselinePeerCapabilityAdmission(t *testing.T, binary string) {
 		"CORE_PEER_GOSSIP_USELEADERELECTION=false", "CORE_PEER_GOSSIP_ORGLEADER=false",
 		"CORE_OPERATIONS_LISTENADDRESS=127.0.0.1:"+unusedPort(t), "CORE_OPERATIONS_TLS_ENABLED=false",
 	)
+	transport := insecure.NewCredentials()
+	if classicalTLS {
+		ca, err := tlsgen.NewCA()
+		require.NoError(t, err)
+		server, err := ca.NewServerCertKeyPair("127.0.0.1")
+		require.NoError(t, err)
+		certFile, keyFile := filepath.Join(root, "tls.crt"), filepath.Join(root, "tls.key")
+		require.NoError(t, os.WriteFile(certFile, server.Cert, 0o600))
+		require.NoError(t, os.WriteFile(keyFile, server.Key, 0o600))
+		env = append(env, "CORE_PEER_TLS_ENABLED=true",
+			"CORE_PEER_TLS_CERT_FILE="+certFile, "CORE_PEER_TLS_KEY_FILE="+keyFile)
+		roots := x509.NewCertPool()
+		require.True(t, roots.AppendCertsFromPEM(ca.CertBytes()))
+		transport = credentials.NewTLS(&tls.Config{
+			RootCAs: roots, MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS12,
+			CurvePreferences: []tls.CurveID{tls.X25519},
+		})
+	}
 	fixture := testfixture.New(t)
 	capability := testfixture.TransportGenesis(t)
 	baseline := commongenesis.NewFactoryImpl(managedBaselineConfig(t, testfixture.Config(t, capability)).GetChannelGroup()).Block(r13BaselineChannel)
@@ -138,12 +163,19 @@ func testBaselinePeerCapabilityAdmission(t *testing.T, binary string) {
 		require.NoError(t, err)
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
-		response, err := pb.NewEndorserClient(conn).ProcessProposal(ctx, signed)
+		var remote grpcpeer.Peer
+		response, err := pb.NewEndorserClient(conn).ProcessProposal(ctx, signed, grpc.Peer(&remote))
+		if classicalTLS && err == nil {
+			info, ok := remote.AuthInfo.(credentials.TLSInfo)
+			require.True(t, ok)
+			require.Equal(t, uint16(tls.VersionTLS12), info.State.Version)
+			require.NotEmpty(t, info.State.VerifiedChains)
+		}
 		return response.GetResponse(), err
 	}
 	connect := func() *grpc.ClientConn {
 		t.Helper()
-		conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(transport))
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = conn.Close() })
 		return conn
@@ -165,7 +197,7 @@ func testBaselinePeerCapabilityAdmission(t *testing.T, binary string) {
 		require.EqualValues(t, 1, info.GetHeight())
 		response, err = query(conn, "qscc", testfixture.ChannelID, []byte(qscc.GetChainInfo), []byte(testfixture.ChannelID))
 		require.NoError(t, err)
-		require.GreaterOrEqual(t, response.GetStatus(), int32(400), "capability channel query served on plaintext")
+		require.GreaterOrEqual(t, response.GetStatus(), int32(400), "capability channel query served on the baseline listener")
 		require.Empty(t, response.GetPayload())
 	}
 
@@ -184,7 +216,7 @@ func testBaselinePeerCapabilityAdmission(t *testing.T, binary string) {
 	require.GreaterOrEqual(t, response.GetStatus(), int32(400))
 	require.Contains(t, response.GetMessage(), r13Rejection)
 	assertChannels(conn)
-	t.Log("plaintext peer served the baseline control and refused capability channel activation")
+	t.Logf("peer served the baseline control and refused capability activation, classical TLS=%t", classicalTLS)
 	stop()
 	require.NoError(t, conn.Close())
 

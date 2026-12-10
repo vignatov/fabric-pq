@@ -1,0 +1,713 @@
+[
+  {
+    "suite": "managed",
+    "package": "./cmd/pq-launcher",
+    "timeout": "25m",
+    "cases": [
+      {
+        "test": "TestPQ40B2ManagedThreeOrderers",
+        "path": "general Broadcast, Deliver and Raft Step",
+        "layout": "shared",
+        "lifecycle": "trust publication, reuse and restart"
+      },
+      {
+        "test": "TestPQ40B2ManagedSeparateRaftListener",
+        "path": "general Broadcast, Deliver and Raft Step",
+        "layout": "separate",
+        "lifecycle": "trust publication, reuse and restart"
+      },
+      {
+        "test": "TestPQ40B2ManagedLeaderCertificateRotation",
+        "path": "Raft member and catch-up Deliver",
+        "layout": "separate",
+        "lifecycle": "identity replacement and managed restart"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction",
+        "path": "Gateway, peer Deliver and bilateral gossip",
+        "layout": "shared",
+        "lifecycle": "authenticated success and reconnect after trust update"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction",
+        "path": "Gateway, peer Deliver and bilateral gossip",
+        "layout": "separate",
+        "lifecycle": "authenticated success and reconnect after trust update"
+      },
+      {
+        "test": "TestPQ40B2ManagedGossipDialRevocation",
+        "path": "gossip, outbound dial and listener",
+        "layout": "shared",
+        "lifecycle": "stale dial rejection, revoked identity refusal and recovery"
+      },
+      {
+        "test": "TestPQ40B2ManagedConcurrentMixedTransportUpdates",
+        "path": "peer and orderer mixed-channel RPCs",
+        "layout": "shared",
+        "lifecycle": "concurrent protected and baseline trust updates"
+      },
+      {
+        "test": "TestPQ40B2ManagedTrustPublicationFailure",
+        "path": "protected peer listener, Deliver and gossip",
+        "layout": "shared",
+        "lifecycle": "post-fence failure and managed restart"
+      },
+      {
+        "test": "TestPQ40B2ManagedTopologyTrustRotation",
+        "path": "Raft Step, listeners, Gateway pools, peer Deliver and gossip",
+        "layout": "shared",
+        "lifecycle": "same-leaf trust rotation, retirement and reconnect"
+      },
+      {
+        "test": "TestPQ40B2ManagedPeerTLSRotation",
+        "path": "peer server and client, Gateway pools, Deliver and gossip",
+        "layout": "shared",
+        "lifecycle": "invalid candidate refusal, live leaf replacement and reconnect"
+      },
+      {
+        "test": "TestPQ40B2ManagedPeerTLSRotation/chaincode-events-reload",
+        "path": "Gateway ChaincodeEvents",
+        "layout": "shared",
+        "lifecycle": "commit, retirement and fresh authenticated commit event"
+      },
+      {
+        "test": "TestPQ40B1ManagedOrdererRestart",
+        "path": "orderer Broadcast, Deliver and CLI",
+        "layout": "shared",
+        "lifecycle": "fresh restart"
+      },
+      {
+        "test": "TestPQ40B1ManagedPeerRestart",
+        "path": "peer Discovery, all Deliver APIs and CLI",
+        "layout": "shared",
+        "lifecycle": "fresh restart"
+      },
+      {
+        "test": "TestPQ40B2BaselineListenerRejectsCapabilityChannels/peer-classical-tls",
+        "path": "peer baseline-only config and ledger query",
+        "layout": "baseline-only",
+        "lifecycle": "classical TLS 1.2 success and capability refusal"
+      },
+      {
+        "test": "TestPQ40B2BaselineListenerRejectsCapabilityChannels/orderer",
+        "path": "orderer baseline-only Deliver",
+        "layout": "baseline-only",
+        "lifecycle": "classical TLS 1.2 success and capability refusal"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/follower-forwarded-submit",
+        "path": "orderer Broadcast to Raft Submit",
+        "layout": "shared",
+        "lifecycle": "matching transaction across follower, leader and commit"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/mixed-peer-listeners",
+        "path": "peer shared listener baseline RPC",
+        "layout": "shared",
+        "lifecycle": "strict success and weak handshake refusal"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/mixed-orderer-listeners",
+        "path": "general orderer listener baseline Deliver",
+        "layout": "shared",
+        "lifecycle": "strict success"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/orderer-1/general/tls12",
+        "path": "general orderer 1",
+        "layout": "shared",
+        "lifecycle": "tls12"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/orderer-1/general/classical-key-exchange",
+        "path": "general orderer 1",
+        "layout": "shared",
+        "lifecycle": "classical-key-exchange"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/orderer-1/general/untrusted-server-root",
+        "path": "general orderer 1",
+        "layout": "shared",
+        "lifecycle": "untrusted-server-root"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/orderer-1/general/wrong-server-name",
+        "path": "general orderer 1",
+        "layout": "shared",
+        "lifecycle": "wrong-server-name"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/orderer-1/general/missing-client-certificate",
+        "path": "general orderer 1",
+        "layout": "shared",
+        "lifecycle": "missing-client-certificate"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/orderer-1/general/classical-client-certificate",
+        "path": "general orderer 1",
+        "layout": "shared",
+        "lifecycle": "classical-client-certificate"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/orderer-2/general/tls12",
+        "path": "general orderer 2",
+        "layout": "shared",
+        "lifecycle": "tls12"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/orderer-2/general/classical-key-exchange",
+        "path": "general orderer 2",
+        "layout": "shared",
+        "lifecycle": "classical-key-exchange"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/orderer-2/general/untrusted-server-root",
+        "path": "general orderer 2",
+        "layout": "shared",
+        "lifecycle": "untrusted-server-root"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/orderer-2/general/wrong-server-name",
+        "path": "general orderer 2",
+        "layout": "shared",
+        "lifecycle": "wrong-server-name"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/orderer-2/general/missing-client-certificate",
+        "path": "general orderer 2",
+        "layout": "shared",
+        "lifecycle": "missing-client-certificate"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/orderer-2/general/classical-client-certificate",
+        "path": "general orderer 2",
+        "layout": "shared",
+        "lifecycle": "classical-client-certificate"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/orderer-3/general/tls12",
+        "path": "general orderer 3",
+        "layout": "shared",
+        "lifecycle": "tls12"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/orderer-3/general/classical-key-exchange",
+        "path": "general orderer 3",
+        "layout": "shared",
+        "lifecycle": "classical-key-exchange"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/orderer-3/general/untrusted-server-root",
+        "path": "general orderer 3",
+        "layout": "shared",
+        "lifecycle": "untrusted-server-root"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/orderer-3/general/wrong-server-name",
+        "path": "general orderer 3",
+        "layout": "shared",
+        "lifecycle": "wrong-server-name"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/orderer-3/general/missing-client-certificate",
+        "path": "general orderer 3",
+        "layout": "shared",
+        "lifecycle": "missing-client-certificate"
+      },
+      {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction/orderer-3/general/classical-client-certificate",
+        "path": "general orderer 3",
+        "layout": "shared",
+        "lifecycle": "classical-client-certificate"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/follower-forwarded-submit",
+        "path": "orderer Broadcast to Raft Submit",
+        "layout": "separate",
+        "lifecycle": "matching transaction across follower, leader and commit"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/mixed-peer-listeners",
+        "path": "peer shared listener baseline RPC",
+        "layout": "separate",
+        "lifecycle": "strict success and weak handshake refusal"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/mixed-orderer-listeners",
+        "path": "general orderer listener baseline Deliver",
+        "layout": "separate",
+        "lifecycle": "strict success"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-1/general/tls12",
+        "path": "general orderer 1",
+        "layout": "separate",
+        "lifecycle": "tls12"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-1/general/classical-key-exchange",
+        "path": "general orderer 1",
+        "layout": "separate",
+        "lifecycle": "classical-key-exchange"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-1/general/untrusted-server-root",
+        "path": "general orderer 1",
+        "layout": "separate",
+        "lifecycle": "untrusted-server-root"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-1/general/wrong-server-name",
+        "path": "general orderer 1",
+        "layout": "separate",
+        "lifecycle": "wrong-server-name"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-1/general/missing-client-certificate",
+        "path": "general orderer 1",
+        "layout": "separate",
+        "lifecycle": "missing-client-certificate"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-1/general/classical-client-certificate",
+        "path": "general orderer 1",
+        "layout": "separate",
+        "lifecycle": "classical-client-certificate"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-1/cluster/tls12",
+        "path": "cluster orderer 1",
+        "layout": "separate",
+        "lifecycle": "tls12"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-1/cluster/classical-key-exchange",
+        "path": "cluster orderer 1",
+        "layout": "separate",
+        "lifecycle": "classical-key-exchange"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-1/cluster/untrusted-server-root",
+        "path": "cluster orderer 1",
+        "layout": "separate",
+        "lifecycle": "untrusted-server-root"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-1/cluster/wrong-server-name",
+        "path": "cluster orderer 1",
+        "layout": "separate",
+        "lifecycle": "wrong-server-name"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-1/cluster/missing-client-certificate",
+        "path": "cluster orderer 1",
+        "layout": "separate",
+        "lifecycle": "missing-client-certificate"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-1/cluster/classical-client-certificate",
+        "path": "cluster orderer 1",
+        "layout": "separate",
+        "lifecycle": "classical-client-certificate"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-2/general/tls12",
+        "path": "general orderer 2",
+        "layout": "separate",
+        "lifecycle": "tls12"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-2/general/classical-key-exchange",
+        "path": "general orderer 2",
+        "layout": "separate",
+        "lifecycle": "classical-key-exchange"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-2/general/untrusted-server-root",
+        "path": "general orderer 2",
+        "layout": "separate",
+        "lifecycle": "untrusted-server-root"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-2/general/wrong-server-name",
+        "path": "general orderer 2",
+        "layout": "separate",
+        "lifecycle": "wrong-server-name"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-2/general/missing-client-certificate",
+        "path": "general orderer 2",
+        "layout": "separate",
+        "lifecycle": "missing-client-certificate"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-2/general/classical-client-certificate",
+        "path": "general orderer 2",
+        "layout": "separate",
+        "lifecycle": "classical-client-certificate"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-2/cluster/tls12",
+        "path": "cluster orderer 2",
+        "layout": "separate",
+        "lifecycle": "tls12"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-2/cluster/classical-key-exchange",
+        "path": "cluster orderer 2",
+        "layout": "separate",
+        "lifecycle": "classical-key-exchange"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-2/cluster/untrusted-server-root",
+        "path": "cluster orderer 2",
+        "layout": "separate",
+        "lifecycle": "untrusted-server-root"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-2/cluster/wrong-server-name",
+        "path": "cluster orderer 2",
+        "layout": "separate",
+        "lifecycle": "wrong-server-name"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-2/cluster/missing-client-certificate",
+        "path": "cluster orderer 2",
+        "layout": "separate",
+        "lifecycle": "missing-client-certificate"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-2/cluster/classical-client-certificate",
+        "path": "cluster orderer 2",
+        "layout": "separate",
+        "lifecycle": "classical-client-certificate"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-3/general/tls12",
+        "path": "general orderer 3",
+        "layout": "separate",
+        "lifecycle": "tls12"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-3/general/classical-key-exchange",
+        "path": "general orderer 3",
+        "layout": "separate",
+        "lifecycle": "classical-key-exchange"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-3/general/untrusted-server-root",
+        "path": "general orderer 3",
+        "layout": "separate",
+        "lifecycle": "untrusted-server-root"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-3/general/wrong-server-name",
+        "path": "general orderer 3",
+        "layout": "separate",
+        "lifecycle": "wrong-server-name"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-3/general/missing-client-certificate",
+        "path": "general orderer 3",
+        "layout": "separate",
+        "lifecycle": "missing-client-certificate"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-3/general/classical-client-certificate",
+        "path": "general orderer 3",
+        "layout": "separate",
+        "lifecycle": "classical-client-certificate"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-3/cluster/tls12",
+        "path": "cluster orderer 3",
+        "layout": "separate",
+        "lifecycle": "tls12"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-3/cluster/classical-key-exchange",
+        "path": "cluster orderer 3",
+        "layout": "separate",
+        "lifecycle": "classical-key-exchange"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-3/cluster/untrusted-server-root",
+        "path": "cluster orderer 3",
+        "layout": "separate",
+        "lifecycle": "untrusted-server-root"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-3/cluster/wrong-server-name",
+        "path": "cluster orderer 3",
+        "layout": "separate",
+        "lifecycle": "wrong-server-name"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-3/cluster/missing-client-certificate",
+        "path": "cluster orderer 3",
+        "layout": "separate",
+        "lifecycle": "missing-client-certificate"
+      },
+      {
+        "test": "TestPQ43ManagedSeparateTwoOrganizationTransaction/orderer-3/cluster/classical-client-certificate",
+        "path": "cluster orderer 3",
+        "layout": "separate",
+        "lifecycle": "classical-client-certificate"
+      }
+    ]
+  },
+  {
+    "suite": "constructors",
+    "package": "./integration/pq4/feasibility",
+    "timeout": "3m",
+    "cases": [
+      {
+        "test": "TestAuthenticatedPolicyFabricComm",
+        "path": "strict comm constructors",
+        "layout": "shared and separate",
+        "lifecycle": "version, group, endpoint authentication"
+      },
+      {
+        "test": "TestStrictCommClientVerifiesServer",
+        "path": "common outbound TLS",
+        "layout": "all strict clients",
+        "lifecycle": "strict leaf, roots, hostname and key exchange"
+      },
+      {
+        "test": "TestCoordinatedStrictListenerRemovesClientRoot",
+        "path": "strict listener",
+        "layout": "shared",
+        "lifecycle": "retirement and revoked-identity refusal"
+      }
+    ]
+  },
+  {
+    "suite": "standalone",
+    "package": "./internal/peer/node",
+    "timeout": "5m",
+    "cases": [
+      {
+        "test": "TestPQ40B2StandaloneClientTransport",
+        "path": "native peer CLI and discover",
+        "layout": "strict and baseline",
+        "lifecycle": "client compatibility and rejection"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/strict/peer",
+        "path": "native peer client",
+        "layout": "strict and baseline",
+        "lifecycle": "strict"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/strict/orderer",
+        "path": "native orderer client",
+        "layout": "strict and baseline",
+        "lifecycle": "strict"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/strict/discover",
+        "path": "native discover client",
+        "layout": "strict and baseline",
+        "lifecycle": "strict"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/baseline-tls12/peer",
+        "path": "native peer client",
+        "layout": "strict and baseline",
+        "lifecycle": "baseline-tls12"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/baseline-tls12/orderer",
+        "path": "native orderer client",
+        "layout": "strict and baseline",
+        "lifecycle": "baseline-tls12"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/baseline-tls12/discover",
+        "path": "native discover client",
+        "layout": "strict and baseline",
+        "lifecycle": "baseline-tls12"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/tls12/peer",
+        "path": "native peer client",
+        "layout": "strict and baseline",
+        "lifecycle": "tls12"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/tls12/orderer",
+        "path": "native orderer client",
+        "layout": "strict and baseline",
+        "lifecycle": "tls12"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/tls12/discover",
+        "path": "native discover client",
+        "layout": "strict and baseline",
+        "lifecycle": "tls12"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/classical-key-exchange/peer",
+        "path": "native peer client",
+        "layout": "strict and baseline",
+        "lifecycle": "classical-key-exchange"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/classical-key-exchange/orderer",
+        "path": "native orderer client",
+        "layout": "strict and baseline",
+        "lifecycle": "classical-key-exchange"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/classical-key-exchange/discover",
+        "path": "native discover client",
+        "layout": "strict and baseline",
+        "lifecycle": "classical-key-exchange"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/trusted-classical-server-leaf/peer",
+        "path": "native peer client",
+        "layout": "strict and baseline",
+        "lifecycle": "trusted-classical-server-leaf"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/trusted-classical-server-leaf/orderer",
+        "path": "native orderer client",
+        "layout": "strict and baseline",
+        "lifecycle": "trusted-classical-server-leaf"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/trusted-classical-server-leaf/discover",
+        "path": "native discover client",
+        "layout": "strict and baseline",
+        "lifecycle": "trusted-classical-server-leaf"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/classical-client-leaf/peer",
+        "path": "native peer client",
+        "layout": "strict and baseline",
+        "lifecycle": "classical-client-leaf"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/classical-client-leaf/orderer",
+        "path": "native orderer client",
+        "layout": "strict and baseline",
+        "lifecycle": "classical-client-leaf"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/classical-client-leaf/discover",
+        "path": "native discover client",
+        "layout": "strict and baseline",
+        "lifecycle": "classical-client-leaf"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/unknown-root/peer",
+        "path": "native peer client",
+        "layout": "strict and baseline",
+        "lifecycle": "unknown-root"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/unknown-root/orderer",
+        "path": "native orderer client",
+        "layout": "strict and baseline",
+        "lifecycle": "unknown-root"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/unknown-root/discover",
+        "path": "native discover client",
+        "layout": "strict and baseline",
+        "lifecycle": "unknown-root"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/wrong-host/peer",
+        "path": "native peer client",
+        "layout": "strict and baseline",
+        "lifecycle": "wrong-host"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/wrong-host/orderer",
+        "path": "native orderer client",
+        "layout": "strict and baseline",
+        "lifecycle": "wrong-host"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/wrong-host/discover",
+        "path": "native discover client",
+        "layout": "strict and baseline",
+        "lifecycle": "wrong-host"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/expired-server-leaf/peer",
+        "path": "native peer client",
+        "layout": "strict and baseline",
+        "lifecycle": "expired-server-leaf"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/expired-server-leaf/orderer",
+        "path": "native orderer client",
+        "layout": "strict and baseline",
+        "lifecycle": "expired-server-leaf"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/expired-server-leaf/discover",
+        "path": "native discover client",
+        "layout": "strict and baseline",
+        "lifecycle": "expired-server-leaf"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/wrong-server-key-usage/peer",
+        "path": "native peer client",
+        "layout": "strict and baseline",
+        "lifecycle": "wrong-server-key-usage"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/wrong-server-key-usage/orderer",
+        "path": "native orderer client",
+        "layout": "strict and baseline",
+        "lifecycle": "wrong-server-key-usage"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/wrong-server-key-usage/discover",
+        "path": "native discover client",
+        "layout": "strict and baseline",
+        "lifecycle": "wrong-server-key-usage"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/missing-roots/peer",
+        "path": "native peer client",
+        "layout": "strict and baseline",
+        "lifecycle": "missing-roots"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/missing-roots/orderer",
+        "path": "native orderer client",
+        "layout": "strict and baseline",
+        "lifecycle": "missing-roots"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/missing-roots/discover",
+        "path": "native discover client",
+        "layout": "strict and baseline",
+        "lifecycle": "missing-roots"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/plaintext/peer",
+        "path": "native peer client",
+        "layout": "strict and baseline",
+        "lifecycle": "plaintext"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/plaintext/orderer",
+        "path": "native orderer client",
+        "layout": "strict and baseline",
+        "lifecycle": "plaintext"
+      },
+      {
+        "test": "TestPQ40B2StandaloneClientTransport/plaintext/discover",
+        "path": "native discover client",
+        "layout": "strict and baseline",
+        "lifecycle": "plaintext"
+      }
+    ]
+  }
+]

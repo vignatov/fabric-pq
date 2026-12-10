@@ -20,7 +20,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -51,6 +50,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/connectivity"
 	"google.golang.org/grpc/credentials"
+	grpcpeer "google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
@@ -91,6 +91,14 @@ func TestPQ40B2ManagedTwoOrganizationTransaction(t *testing.T) {
 		t.Skip("set PQ40E_MANAGED_PEER to the built peer")
 	}
 	testPQ40B2ManagedThreeOrderers(t, peer, false, false, managedPeerTransaction, "")
+}
+
+func TestPQ43ManagedSeparateTwoOrganizationTransaction(t *testing.T) {
+	peer := os.Getenv("PQ40E_MANAGED_PEER")
+	if peer == "" {
+		t.Skip("set PQ40E_MANAGED_PEER to the built peer")
+	}
+	testPQ40B2ManagedThreeOrderers(t, peer, true, false, managedPeerTransaction, "")
 }
 
 func TestPQ40B2ManagedGossipDialRevocation(t *testing.T) {
@@ -315,6 +323,10 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		next := proto.CloneOf(baselineConfig)
 		setOrgTLSRoots(next, "SampleOrg", baselineNext.CertBytes())
 		baselineUpdate = fixture.UpdateChannelTo(t, mixedBaselineChannel, baselineConfig, next)
+	} else if peerBinary != "" && peerMode == managedPeerTransaction && failedPeerBinary == "" {
+		baselineConfig := managedBaselineConfig(t, base)
+		setChannelTLSRoots(baselineConfig, nil)
+		baselineGenesis = commongenesis.NewFactoryImpl(baselineConfig.GetChannelGroup()).Block(mixedBaselineChannel)
 	}
 	channelHash := sha256.Sum256([]byte(testfixture.ChannelID))
 	write := func(root, name string, data []byte) string {
@@ -466,6 +478,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 				mustManagedKeyPair(t, node.pair).Certificate[0], fixture, genesis, update.GetLastUpdate())
 		}
 		waitActive(node)
+		verifyPQ43FreshEnrollment(t, genesis, node.state)
 	}
 	waitManagedHandshake := func(from *managedNode) {
 		t.Helper()
@@ -524,44 +537,50 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 	require.NoError(t, err)
 	otherRoots := x509.NewCertPool()
 	require.True(t, otherRoots.AppendCertsFromPEM(otherCA.CertBytes()))
-	for _, node := range nodes {
-		for _, tc := range []struct {
-			name       string
-			mutate     func(*tls.Config)
-			clientAuth bool
-		}{
-			{"tls12", func(c *tls.Config) { c.MinVersion, c.MaxVersion = tls.VersionTLS12, tls.VersionTLS12 }, false},
-			{"classical-key-exchange", func(c *tls.Config) { c.CurvePreferences = []tls.CurveID{tls.X25519} }, false},
-			{"untrusted-server-root", func(c *tls.Config) { c.RootCAs = otherRoots }, false},
-			{"wrong-server-name", func(c *tls.Config) { c.ServerName = "wrong.example" }, false},
-			{"missing-client-certificate", func(c *tls.Config) { c.Certificates = nil }, true},
-			{"classical-client-certificate", func(c *tls.Config) {
-				c.Certificates = []tls.Certificate{classical}
-			}, true},
-		} {
-			t.Run(node.raftPort+"/"+tc.name, func(t *testing.T) {
-				cfg := clientTLS.Clone()
-				cfg.NextProtos = []string{"h2"}
-				tc.mutate(cfg)
-				conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", "127.0.0.1:"+node.raftPort, cfg)
-				if conn != nil {
-					defer conn.Close()
-				}
-				if tc.clientAuth && err == nil {
-					require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
-					_, err = conn.Write([]byte("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"))
-					if err == nil {
-						_, err = conn.Read(make([]byte, 1))
+	for i, node := range nodes {
+		listeners := []struct{ role, port string }{{"general", node.port}}
+		if node.raftPort != node.port {
+			listeners = append(listeners, struct{ role, port string }{"cluster", node.raftPort})
+		}
+		for _, listener := range listeners {
+			for _, tc := range []struct {
+				name       string
+				mutate     func(*tls.Config)
+				clientAuth bool
+			}{
+				{"tls12", func(c *tls.Config) { c.MinVersion, c.MaxVersion = tls.VersionTLS12, tls.VersionTLS12 }, false},
+				{"classical-key-exchange", func(c *tls.Config) { c.CurvePreferences = []tls.CurveID{tls.X25519} }, false},
+				{"untrusted-server-root", func(c *tls.Config) { c.RootCAs = otherRoots }, false},
+				{"wrong-server-name", func(c *tls.Config) { c.ServerName = "wrong.example" }, false},
+				{"missing-client-certificate", func(c *tls.Config) { c.Certificates = nil }, true},
+				{"classical-client-certificate", func(c *tls.Config) {
+					c.Certificates = []tls.Certificate{classical}
+				}, true},
+			} {
+				t.Run(fmt.Sprintf("orderer-%d/%s/%s", i+1, listener.role, tc.name), func(t *testing.T) {
+					cfg := clientTLS.Clone()
+					cfg.NextProtos = []string{"h2"}
+					tc.mutate(cfg)
+					conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", "127.0.0.1:"+listener.port, cfg)
+					if conn != nil {
+						defer conn.Close()
 					}
-				}
-				require.Error(t, err, "incompatible TLS must be rejected")
-				if tc.clientAuth {
-					require.Contains(t, strings.ToLower(err.Error()), "certificate", "client-auth rejection must be explicit")
-				}
-				if networkError, ok := errors.AsType[net.Error](err); ok {
-					require.False(t, networkError.Timeout(), "timeout is not rejection evidence")
-				}
-			})
+					if tc.clientAuth && err == nil {
+						require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
+						_, err = conn.Write([]byte("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"))
+						if err == nil {
+							_, err = conn.Read(make([]byte, 1))
+						}
+					}
+					require.Error(t, err, "incompatible TLS must be rejected")
+					if tc.clientAuth {
+						require.Contains(t, strings.ToLower(err.Error()), "certificate", "client-auth rejection must be explicit")
+					}
+					if networkError, ok := errors.AsType[net.Error](err); ok {
+						require.False(t, networkError.Timeout(), "timeout is not rejection evidence")
+					}
+				})
+			}
 		}
 	}
 	broadcastTo := func(node *managedNode, envelope *cb.Envelope) {
@@ -577,6 +596,9 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 		response, err := stream.Recv()
 		require.NoError(t, err)
 		require.Equal(t, cb.Status_SUCCESS, response.GetStatus(), response.GetInfo())
+		remote, ok := grpcpeer.FromContext(stream.Context())
+		require.True(t, ok)
+		verifyManagedRPCTransport(t, "AtomicBroadcast/Broadcast", remote, mustManagedKeyPair(t, node.pair).Certificate[0])
 	}
 	broadcast := func(envelope *cb.Envelope) {
 		t.Helper()
@@ -667,6 +689,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 	broadcastCommitted(updateAfterRestart, 2)
 	checkBlock(2, 2)
 	waitManagedHandshake(nodes[2])
+	verifyPQ43FreshEnrollment(t, genesis, nodes[2].state)
 	t.Log("all three orderers delivered configuration block 2 after the third restarted")
 	identities := make(map[string]*managedNode, len(nodes))
 	for _, node := range nodes {
@@ -917,11 +940,24 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 				})
 			return
 		}
-		baselineConfig := managedBaselineConfig(t, base)
-		setChannelTLSRoots(baselineConfig, nil)
-		baseline := commongenesis.NewFactoryImpl(baselineConfig.GetChannelGroup()).Block(mixedBaselineChannel)
-		for _, peer := range peers {
-			verifyManagedMixedPeer(t, peer, baseline)
+		baseline := baselineGenesis
+		if baseline == nil {
+			baselineConfig := managedBaselineConfig(t, base)
+			setChannelTLSRoots(baselineConfig, nil)
+			baseline = commongenesis.NewFactoryImpl(baselineConfig.GetChannelGroup()).Block(mixedBaselineChannel)
+		}
+		t.Run("mixed-peer-listeners", func(t *testing.T) {
+			for _, peer := range peers {
+				verifyManagedMixedPeer(t, peer, baseline)
+			}
+		})
+		if baselineGenesis != nil {
+			t.Run("mixed-orderer-listeners", func(t *testing.T) {
+				for _, node := range nodes {
+					verifyPQ43MixedOrderer(t, "127.0.0.1:"+node.port, clientTLS, fixture, clientHash[:],
+						mustManagedKeyPair(t, node.pair).Certificate[0], baselineGenesis)
+				}
+			})
 		}
 		if peerMode == managedPeerTopologyRotation || peerMode == managedPeerLeafRotation {
 			waitManagedBilateralGossip(t, peers, 3)
@@ -1046,12 +1082,34 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 				for _, peer := range peers {
 					logs[peer.address] = peer.logPath
 				}
-				verifyManagedLivePeerLeaves(t, peers, ca, fixture, broadcast, rotationNumber+6, ordererDelivery, logs)
+				t.Run("chaincode-events-reload", func(t *testing.T) {
+					verifyManagedLivePeerLeaves(t, peers, ca, fixture, broadcast, rotationNumber+6, ordererDelivery, logs)
+				})
 			}
 			return
 		}
 		waitManagedBilateralGossip(t, peers, 3)
-		exerciseManagedLifecycleTransaction(t, peers, fixture, broadcast, "pq4-transport-proof", "")
+		t.Run("follower-forwarded-submit", func(t *testing.T) {
+			forwarded := func(envelope *cb.Envelope) {
+				t.Helper()
+				var leader uint64
+				require.Eventually(t, func() bool {
+					leader = managedRaftLeader(nodes[0].log.Name())
+					return leader > 0 && leader <= uint64(len(nodes)) &&
+						managedRaftLeader(nodes[1].log.Name()) == leader && managedRaftLeader(nodes[2].log.Name()) == leader
+				}, 10*time.Second, 100*time.Millisecond, "orderers did not agree on the protected Raft leader")
+				receiver := nodes[leader-1]
+				follower := nodes[leader%uint64(len(nodes))]
+				header, err := protoutil.ChannelHeader(envelope)
+				require.NoError(t, err)
+				require.NotEmpty(t, header.GetTxId())
+				broadcastTo(follower, envelope)
+				t.Logf("follower Broadcast accepted txid=%s endpoint=127.0.0.1:%s", header.GetTxId(), follower.port)
+				verifyPQ43RaftSubmit(t, receiver.log.Name(), receiver.raftPort,
+					mustManagedKeyPair(t, follower.pair).Certificate[0], header.GetTxId())
+			}
+			exerciseManagedLifecycleTransaction(t, peers, fixture, forwarded, "pq4-transport-proof", "")
+		})
 		old := gatewayRemoteTransports(t, peers[0], peers[1].address)
 		require.NotEmpty(t, old, "Gateway remote endorsement did not log strict RPC transport")
 
@@ -1080,25 +1138,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 	}
 
 	if rotateLeaderCertificate {
-		leader := func(node *managedNode) uint64 {
-			contents, err := os.ReadFile(node.log.Name())
-			if err != nil {
-				return 0
-			}
-			const marker = "Raft leader changed: "
-			start := strings.LastIndex(string(contents), marker)
-			if start < 0 {
-				return 0
-			}
-			line, _, _ := strings.Cut(string(contents[start:]), "\n")
-			_, number, _ := strings.Cut(line, " -> ")
-			fields := strings.Fields(number)
-			if len(fields) == 0 {
-				return 0
-			}
-			id, _ := strconv.ParseUint(fields[0], 10, 64)
-			return id
-		}
+		leader := func(node *managedNode) uint64 { return managedRaftLeader(node.log.Name()) }
 		var original uint64
 		require.Eventually(t, func() bool {
 			original = leader(nodes[0])

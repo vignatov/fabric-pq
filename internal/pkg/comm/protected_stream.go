@@ -15,14 +15,16 @@ import (
 
 type revocableListener struct {
 	net.Listener
-	mu     sync.Mutex
-	fenced bool
-	conns  map[*revocableConn]struct{}
+	mu         sync.Mutex
+	fenced     bool
+	generation uint64
+	conns      map[*revocableConn]struct{}
 }
 
 type revocableAddr struct {
 	net.Addr
-	abort func()
+	abort      func()
+	generation uint64
 }
 
 type revocableConn struct {
@@ -46,7 +48,7 @@ func (l *revocableListener) Accept() (net.Conn, error) {
 			continue
 		}
 		wrapped := &revocableConn{Conn: conn, listener: l}
-		wrapped.remote = &revocableAddr{Addr: conn.RemoteAddr(), abort: sync.OnceFunc(func() {
+		wrapped.remote = &revocableAddr{Addr: conn.RemoteAddr(), generation: l.generation, abort: sync.OnceFunc(func() {
 			// Drop pending writes and interrupt blocked gRPC sends.
 			if tcp, ok := conn.(*net.TCPConn); ok {
 				_ = tcp.SetLinger(0)
@@ -84,6 +86,7 @@ func (l *revocableListener) FenceAndRetire() (func(), error) {
 		return nil, errors.New("strict listener is already fenced")
 	}
 	l.fenced = true
+	l.generation++
 	connections := make([]*revocableConn, 0, len(l.conns))
 	for conn := range l.conns {
 		connections = append(connections, conn)
@@ -97,6 +100,20 @@ func (l *revocableListener) FenceAndRetire() (func(), error) {
 		l.fenced = false
 		l.mu.Unlock()
 	}), nil
+}
+
+// ServerTransportGeneration returns the generation captured when a managed
+// listener accepted this RPC's connection.
+func ServerTransportGeneration(ctx context.Context) (uint64, bool) {
+	remote, ok := peer.FromContext(ctx)
+	if !ok {
+		return 0, false
+	}
+	address, ok := remote.Addr.(*revocableAddr)
+	if !ok {
+		return 0, false
+	}
+	return address.generation, true
 }
 
 // AbortProtectedConnection interrupts writes on a revocable server connection.
