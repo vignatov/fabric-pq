@@ -221,6 +221,7 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 	var identities []b3CCAASSnapshot
 	var logs []string
 	var stops []func()
+	var operationsClients []*tls.Config
 	for index, peer := range peers {
 		service := &b3CCAAS{address: "127.0.0.1:" + port(), serverDir: b3PrivateDir(t), peerDir: b3PrivateDir(t)}
 		if index == 0 && checkPublication != nil {
@@ -237,11 +238,24 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 			fmt.Sprintf("CORE_CHAINCODE_EXTERNALBUILDERS=[{\"name\":\"b3-ccaas\",\"path\":%q}]", os.Getenv("PQ40B3_BUILDER")),
 			"FABRIC_LOGGING_SPEC=extcc=debug:comm.tls=debug:chaincode=debug:info",
 		}
+		var operationsCA tlsgen.CA
+		var operationsIdentity tls.Certificate
+		if confirmTransaction == nil {
+			var operationsRoot string
+			operationsCA, operationsIdentity, operationsRoot = pq44OperationsIdentity(t)
+			peer.extraEnv = append(peer.extraEnv, "CORE_OPERATIONS_TLS_CLIENTROOTCAS_FILES="+operationsRoot)
+		}
 		peer.start(t, peerBinary, fixture, genesis, ca, transitions)
 		b3WaitLog(t, peer.logPath, "Authenticated managed CCAAS startup policy checkpoint=")
+		operationsClient := peer.clientTLS
+		if operationsCA != nil {
+			operationsClient = pq44OperationsClient(peer.clientTLS, operationsIdentity)
+		}
+		operationsClients = append(operationsClients, operationsClient)
 		if confirmTransaction == nil {
 			t.Run("operations-peer-"+peer.mspID, func(t *testing.T) {
-				pq44VerifyOperations(t, peer.operations, peer.logPath, peer.clientTLS, ca, peer.serverHash)
+				pq44VerifyOperations(t, peer.operations, peer.logPath,
+					operationsClient, operationsCA, &peer.clientTLS.Certificates[0], peer.serverHash)
 			})
 			t.Run("native-registration-"+peer.mspID, func(t *testing.T) {
 				verifyB3NativeRegistrationRejectsCCAAS(t, peer.chaincode, identity.client)
@@ -396,7 +410,7 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 		// The shared strict listener retires accepted sockets before refusing
 		// fresh handshakes. A successful TCP dial distinguishes the fence
 		// from an unavailable port, while operations proves the peer is live.
-		b3VerifyOperations(t, peer.operations, peer.clientTLS)
+		b3VerifyOperations(t, peer.operations, operationsClients[0])
 		conn, err := net.DialTimeout("tcp", peer.address, time.Second)
 		require.NoError(t, err, "the fenced listener must still be reachable")
 		defer conn.Close()

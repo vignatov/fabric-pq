@@ -164,6 +164,14 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 	require.True(t, roots.AppendCertsFromPEM(ca.CertBytes()))
 	clientTLS := &tls.Config{RootCAs: roots, Certificates: []tls.Certificate{clientCert}, MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}}
 	clientHash := sha256.Sum256(clientCert.Certificate[0])
+	var operationsCA tlsgen.CA
+	var operationsRoots string
+	var operationsTLS *tls.Config
+	if peerMode == managedPeerCCAAS {
+		var operationsIdentity tls.Certificate
+		operationsCA, operationsIdentity, operationsRoots = pq44OperationsIdentity(t)
+		operationsTLS = pq44OperationsClient(clientTLS, operationsIdentity)
+	}
 	type managedNode struct {
 		root, state, ledger, port, raftPort, admin, operations string
 		pair                                                   *tlsgen.CertKeyPair
@@ -386,6 +394,9 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			"ORDERER_OPERATIONS_TLS_CERTIFICATE="+certFile, "ORDERER_OPERATIONS_TLS_PRIVATEKEY="+keyFile,
 			"ORDERER_OPERATIONS_TLS_CLIENTAUTHREQUIRED=true", "ORDERER_OPERATIONS_TLS_CLIENTROOTCAS="+caFile,
 			"ORDERER_CONSENSUS_WALDIR="+filepath.Join(node.ledger, "wal"), "ORDERER_CONSENSUS_SNAPDIR="+filepath.Join(node.ledger, "snap"))
+		if operationsCA != nil {
+			node.env = append(node.env, "ORDERER_OPERATIONS_TLS_CLIENTROOTCAS="+operationsRoots)
+		}
 		if executable == replayProbeBinary {
 			node.env = append(node.env, "PQ40B4_REPLAY_PROBE_DIR="+replayProbeDir)
 		}
@@ -857,7 +868,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			t.Run("operations-orderer", func(t *testing.T) {
 				node := nodes[0]
 				pair := mustManagedKeyPair(t, node.pair)
-				pq44VerifyOperations(t, "127.0.0.1:"+node.operations, node.log.Name(), clientTLS, ca, sha256.Sum256(pair.Certificate[0]))
+				pq44VerifyOperations(t, "127.0.0.1:"+node.operations, node.log.Name(), operationsTLS, operationsCA, &clientCert, sha256.Sum256(pair.Certificate[0]))
 			})
 			for i, node := range nodes {
 				address := "127.0.0.1:" + node.admin
@@ -907,7 +918,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 				node.b3Admin.current.checkCLI(t, address)
 				node.b3Admin.current.checkListenerEvidence(t, node.log.Name(), address)
 				node.b3Admin.current.checkRejected(t, address, old.client)
-				b3VerifyOperations(t, "127.0.0.1:"+node.operations, clientTLS)
+				b3VerifyOperations(t, "127.0.0.1:"+node.operations, operationsTLS)
 				number := invoke(fmt.Sprintf("admin-roll-%d", i))
 				for _, member := range nodes {
 					conn, err := grpc.NewClient("127.0.0.1:"+member.port, grpc.WithTransportCredentials(credentials.NewTLS(clientTLS.Clone())))

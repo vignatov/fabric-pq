@@ -290,6 +290,26 @@
       {
         "test": "TestFabricCCAASShimMLDSACompatibility",
         "path": "ordinary TLS-enabled shim compatibility"
+      },
+      {
+        "test": "TestFabricCCAASPlaintextMetadata/plaintext_metadata",
+        "path": "ordinary CCAAS plaintext connection"
+      },
+      {
+        "test": "TestFabricCCAASPlaintextMetadata/plaintext_metadata_with_client_auth_requested",
+        "path": "ordinary CCAAS plaintext metadata compatibility"
+      },
+      {
+        "test": "TestFabricCCAASShimMLDSACompatibility/hybrid_client",
+        "path": "ordinary TLS-enabled shim accepts hybrid exchange"
+      },
+      {
+        "test": "TestFabricCCAASShimMLDSACompatibility/classical-only_client",
+        "path": "ordinary TLS-enabled shim accepts classical exchange"
+      },
+      {
+        "test": "TestFabricCCAASShimMLDSACompatibility/Fabric_external_chaincode_client",
+        "path": "ordinary Fabric external runtime to TLS-enabled shim"
       }
     ]
   },

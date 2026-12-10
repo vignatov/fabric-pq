@@ -127,18 +127,27 @@ func pq44VerifyCCAASStartup(t *testing.T, peer *managedOrgPeer, service *b3CCAAS
 	}
 }
 
+func pq44OperationsIdentity(t *testing.T) (tlsgen.CA, tls.Certificate, string) {
+	t.Helper()
+	ca, err := tlsgen.NewMLDSA65CA()
+	require.NoError(t, err)
+	pair, err := ca.NewClientCertKeyPair()
+	require.NoError(t, err)
+	return ca, mustManagedKeyPair(t, pair), b3Write(t, t.TempDir(), "operations-ca.pem", ca.CertBytes())
+}
+
+func pq44OperationsClient(base *tls.Config, identity tls.Certificate) *tls.Config {
+	config := base.Clone()
+	config.Certificates = []tls.Certificate{identity}
+	return config
+}
+
 // Use one connection per request so the TLS alert and the native listener's
 // diagnostic can be matched by the client's socket address.
-func pq44VerifyOperations(t *testing.T, address, log string, config *tls.Config, ca tlsgen.CA, serverHash [sha256.Size]byte) {
+func pq44VerifyOperations(t *testing.T, address, log string, config *tls.Config, ca tlsgen.CA, foreign *tls.Certificate, serverHash [sha256.Size]byte) {
 	t.Helper()
-	foreignCA, err := tlsgen.NewMLDSA65CA()
-	require.NoError(t, err)
-	foreignPair, err := foreignCA.NewClientCertKeyPair()
-	require.NoError(t, err)
 	classical := newManagedClassicalClientCertificate(t, ca)
-	foreign := mustManagedKeyPair(t, foreignPair)
-
-	probe := func(t *testing.T, cfg *tls.Config) (*http.Response, string, error) {
+	probe := func(t *testing.T, cfg *tls.Config, getVersion bool) (*http.Response, string, error) {
 		t.Helper()
 		raw, err := net.DialTimeout("tcp", address, 3*time.Second)
 		require.NoError(t, err)
@@ -147,6 +156,12 @@ func pq44VerifyOperations(t *testing.T, address, log string, config *tls.Config,
 		require.NoError(t, raw.SetDeadline(time.Now().Add(3*time.Second)))
 		conn := tls.Client(raw, cfg)
 		if err := conn.HandshakeContext(t.Context()); err != nil {
+			return nil, local, err
+		}
+		if !getVersion {
+			// A TLS 1.3 client can finish locally before the server processes
+			// the client certificate. Read its alert before writing HTTP data.
+			_, err := conn.Read(make([]byte, 1))
 			return nil, local, err
 		}
 		_, err = fmt.Fprintf(conn, "GET /version HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", address)
@@ -164,12 +179,13 @@ func pq44VerifyOperations(t *testing.T, address, log string, config *tls.Config,
 		response.TLS = &state
 		return response, local, nil
 	}
-	config = config.Clone()
-	config.ServerName, _, err = net.SplitHostPort(address)
+	serverName, _, err := net.SplitHostPort(address)
 	require.NoError(t, err)
+	config = config.Clone()
+	config.ServerName = serverName
 
 	t.Run("verified-version", func(t *testing.T) {
-		response, _, err := probe(t, config)
+		response, _, err := probe(t, config, true)
 		require.NoError(t, err)
 		require.Equal(t, http.StatusOK, response.StatusCode)
 		verifyManagedTLSState(t, "PQ44 operations GET "+address+"/version", response.TLS, nil)
@@ -185,7 +201,7 @@ func pq44VerifyOperations(t *testing.T, address, log string, config *tls.Config,
 		{"classical-group", "handshake failure", "no key exchanges supported by both client and server", nil},
 		{"missing-client", "certificate required", "client didn't provide a certificate", nil},
 		{"classical-leaf", "bad certificate", "not ML-DSA-65", &classical},
-		{"untrusted-client-root", "unknown certificate authority", "certificate signed by unknown authority", &foreign},
+		{"untrusted-client-root", "unknown certificate authority", "certificate signed by unknown authority", foreign},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := config.Clone()
@@ -204,7 +220,7 @@ func pq44VerifyOperations(t *testing.T, address, log string, config *tls.Config,
 					return tc.leaf, nil
 				}
 			}
-			response, local, err := probe(t, cfg)
+			response, local, err := probe(t, cfg, false)
 			require.Nil(t, response)
 			require.ErrorContains(t, err, "remote error: tls: "+tc.alert)
 			b3WaitLog(t, log, "TLS handshake error from "+local+":", tc.reason)
