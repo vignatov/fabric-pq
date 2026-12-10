@@ -296,3 +296,23 @@ func pq43GatewayPoolGeneration(t *testing.T, peer *managedOrgPeer, link gatewayT
 		"Gateway " + link.kind + " RPC tls ", "endpoint=" + link.endpoint + " ", "local=" + link.local + " ",
 	})
 }
+
+func verifyPQ43GatewayListenerGenerations(t *testing.T, source *managedOrgPeer,
+	links map[gatewayTopologyLink]bool, logs map[string]string,
+) map[string]uint64 {
+	t.Helper()
+	generations := make(map[string]uint64)
+	for link := range links {
+		method := pb.Endorser_ProcessProposal_FullMethodName
+		if link.kind == "submit" {
+			method = ab.AtomicBroadcast_Broadcast_FullMethodName
+		}
+		path := logs[link.endpoint]
+		require.NotEmpty(t, path, "no listener log for %s", link.endpoint)
+		generation := verifyPQ43ResponseGeneration(t, path, method, link.endpoint, link.local, source.clientHash)
+		generations[link.endpoint] = max(generations[link.endpoint], generation)
+		t.Logf("successful Gateway %s caller=%s receiver=%s socket=%s receiver_generation=%d",
+			link.kind, source.mspID, link.endpoint, link.local, generation)
+	}
+	return generations
+}

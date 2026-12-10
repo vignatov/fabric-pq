@@ -27,6 +27,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	grpcpeer "google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 )
 
@@ -230,7 +231,7 @@ func verifyFreshGatewayTopology(t *testing.T, node, remote *managedOrgPeer, befo
 	t.Logf("%s used fresh strict Gateway endorsement and submit sockets: %+v", node.mspID, active)
 }
 
-func holdTopologyOrdererDeliver(t *testing.T, endpoint string, config *tls.Config, fixture testfixture.Fixture, hash []byte, before uint64) func() {
+func holdTopologyOrdererDeliver(t *testing.T, endpoint string, config *tls.Config, fixture testfixture.Fixture, hash []byte, before uint64) (func(), *grpcpeer.Peer) {
 	t.Helper()
 	conn, err := grpc.NewClient(endpoint, grpc.WithTransportCredentials(credentials.NewTLS(config.Clone())))
 	require.NoError(t, err)
@@ -251,6 +252,8 @@ func holdTopologyOrdererDeliver(t *testing.T, endpoint string, config *tls.Confi
 	require.NoError(t, err)
 	require.NotNil(t, first.GetBlock())
 	require.Equal(t, before, first.GetBlock().GetHeader().GetNumber())
+	remote, ok := grpcpeer.FromContext(stream.Context())
+	require.True(t, ok)
 	return func() {
 		t.Helper()
 		for {
@@ -267,7 +270,7 @@ func holdTopologyOrdererDeliver(t *testing.T, endpoint string, config *tls.Confi
 			break
 		}
 		t.Logf("%s retired the held Deliver stream using the removed CA (leaf=%s)", endpoint, hex.EncodeToString(hash))
-	}
+	}, remote
 }
 
 // loopbackTCPLink identifies an IPv4 TCP transport in the shared Linux

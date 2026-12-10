@@ -134,11 +134,13 @@ func testBaselinePeerCapabilityAdmission(t *testing.T, binary string, classicalT
 		require.NoError(t, err)
 		server, err := ca.NewServerCertKeyPair("127.0.0.1")
 		require.NoError(t, err)
-		certFile, keyFile := filepath.Join(root, "tls.crt"), filepath.Join(root, "tls.key")
+		certFile, keyFile, rootFile := filepath.Join(root, "tls.crt"), filepath.Join(root, "tls.key"), filepath.Join(root, "ca.crt")
 		require.NoError(t, os.WriteFile(certFile, server.Cert, 0o600))
 		require.NoError(t, os.WriteFile(keyFile, server.Key, 0o600))
+		require.NoError(t, os.WriteFile(rootFile, ca.CertBytes(), 0o600))
 		env = append(env, "CORE_PEER_TLS_ENABLED=true",
-			"CORE_PEER_TLS_CERT_FILE="+certFile, "CORE_PEER_TLS_KEY_FILE="+keyFile)
+			"CORE_PEER_TLS_CERT_FILE="+certFile, "CORE_PEER_TLS_KEY_FILE="+keyFile,
+			"CORE_PEER_TLS_ROOTCERT_FILE="+rootFile)
 		roots := x509.NewCertPool()
 		require.True(t, roots.AppendCertsFromPEM(ca.CertBytes()))
 		transport = credentials.NewTLS(&tls.Config{

@@ -106,12 +106,12 @@ func (dr *DeliveryRequester) SeekInfoNewestHeader() (*common.Envelope, error) {
 func (dr *DeliveryRequester) Connect(seekInfoEnv *common.Envelope, endpoint *orderers.Endpoint) (orderer.AtomicBroadcast_DeliverClient, func(), error) {
 	var conn *grpc.ClientConn
 	var err error
-	binding := deliveryTLSBinding{hash: dr.tlsCertHash}
+	binding := dr.tlsCertHash
 	release := func() {}
 	if dialer, ok := dr.dialer.(interface {
-		DialWithBinding(string, [][]byte, []byte) (*grpc.ClientConn, deliveryTLSBinding, func(), error)
+		DialWithBinding(string, [][]byte, []byte) (*grpc.ClientConn, []byte, func(), error)
 	}); ok {
-		conn, binding, release, err = dialer.DialWithBinding(endpoint.Address, endpoint.RootCerts, binding.hash)
+		conn, binding, release, err = dialer.DialWithBinding(endpoint.Address, endpoint.RootCerts, binding)
 	} else {
 		conn, err = dr.dialer.Dial(endpoint.Address, endpoint.RootCerts)
 	}
@@ -123,8 +123,8 @@ func (dr *DeliveryRequester) Connect(seekInfoEnv *common.Envelope, endpoint *ord
 		_ = conn.Close()
 		release()
 	}
-	if !bytes.Equal(binding.hash, dr.tlsCertHash) {
-		seekInfoEnv, err = dr.bindSeek(seekInfoEnv, binding.hash)
+	if !bytes.Equal(binding, dr.tlsCertHash) {
+		seekInfoEnv, err = dr.bindSeek(seekInfoEnv, binding)
 		if err != nil {
 			closeConnection()
 			return nil, nil, err
@@ -132,8 +132,12 @@ func (dr *DeliveryRequester) Connect(seekInfoEnv *common.Envelope, endpoint *ord
 	}
 
 	ctx, ctxCancel := context.WithCancel(context.Background())
-	if binding.generation != nil {
-		ctx = comm.WithClientTransportGeneration(ctx, *binding.generation)
+	if dialer, ok := dr.dialer.(interface {
+		clientGeneration(*grpc.ClientConn) (uint64, bool)
+	}); ok {
+		if generation, active := dialer.clientGeneration(conn); active {
+			ctx = comm.WithClientTransportGeneration(ctx, generation)
+		}
 	}
 
 	deliverClient, err := dr.deliverStreamer.Deliver(ctx, conn)

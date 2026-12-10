@@ -987,9 +987,15 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			}
 			const rotationNumber = 9 // Six verified lifecycle transactions follow configuration block 2.
 			ordererDelivery := make(map[string][32]byte)
+			listenerLogs := make(map[string]string, len(nodes)+len(peers))
 			for _, node := range nodes {
 				pair := mustManagedKeyPair(t, node.pair)
-				ordererDelivery["127.0.0.1:"+node.port] = sha256.Sum256(pair.Certificate[0])
+				address := "127.0.0.1:" + node.port
+				ordererDelivery[address] = sha256.Sum256(pair.Certificate[0])
+				listenerLogs[address] = node.log.Name()
+			}
+			for _, peer := range peers {
+				listenerLogs[peer.address] = peer.logPath
 			}
 			previousDelivery := make([]string, len(peers))
 			for i, peer := range peers {
@@ -1002,6 +1008,7 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			raftStreams := make([]ab.Cluster_StepClient, len(nodes))
 			raftHeld := make([]raftTransport, len(nodes))
 			raftBefore := make([]map[raftTransport]bool, len(nodes))
+			oldListenerGenerations := make(map[string]uint64, len(nodes))
 			for i, node := range nodes {
 				raftBefore[i] = make(map[raftTransport]bool)
 				observed, _ := readAcceptedRaft(node, 0)
@@ -1011,7 +1018,20 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 				require.NotEmpty(t, raftBefore[i], "no native Raft traffic before rotation on %s", node.raftPort)
 				raftStreams[i], raftHeld[i] = openRaftProbe(uint64((i+1)%len(nodes)+1), uint64(i+1))
 				raftBefore[i][raftHeld[i]] = true
-				ordererDeliver[i] = holdTopologyOrdererDeliver(t, "127.0.0.1:"+node.port, oldTLS, fixture, oldHash[:], rotationNumber-1)
+				address := "127.0.0.1:" + node.port
+				var transport *grpcpeer.Peer
+				ordererDeliver[i], transport = holdTopologyOrdererDeliver(t, address, oldTLS, fixture, oldHash[:], rotationNumber-1)
+				verifyManagedRPCTransport(t, "held orderer Deliver", transport, mustManagedKeyPair(t, node.pair).Certificate[0])
+				oldListenerGenerations[address] = verifyPQ43ResponseGeneration(t, listenerLogs[address],
+					ab.AtomicBroadcast_Deliver_FullMethodName, address, transport.LocalAddr.String(), oldHash)
+			}
+			oldGatewayGenerations := make([]map[string]uint64, len(peers))
+			for i, peer := range peers {
+				oldGatewayGenerations[i] = verifyPQ43GatewayListenerGenerations(t, peer, gatewayBefore[i].active, listenerLogs)
+				address, local, _ := peerDeliverySocket(t, previousDelivery[i])
+				generation := verifyPQ43ResponseGeneration(t, listenerLogs[address], ab.AtomicBroadcast_Deliver_FullMethodName,
+					address, local, peer.clientHash)
+				require.Equal(t, oldListenerGenerations[address], generation)
 			}
 
 			nativeBefore := make(map[loopbackTCPLink]bool)
@@ -1038,7 +1058,12 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 				require.Equal(t, codes.Unavailable, status.Code(err), "expected closure of authenticated Raft Step at %s: %v", node.raftPort, err)
 				t.Logf("%s closed the held authenticated Raft Step on %s", node.raftPort, raftHeld[i].remote)
 				ordererDeliver[i]()
-				block, _ := checkRotatedManagedDelivery(t, "127.0.0.1:"+node.port, newTLS, fixture, newHash[:], rotationNumber)
+				address := "127.0.0.1:" + node.port
+				block, transport := checkRotatedManagedDelivery(t, address, newTLS, fixture, newHash[:], rotationNumber)
+				verifyManagedRPCTransport(t, "recovered orderer Deliver", transport, mustManagedKeyPair(t, node.pair).Certificate[0])
+				generation := verifyPQ43ResponseGeneration(t, listenerLogs[address], ab.AtomicBroadcast_Deliver_FullMethodName,
+					address, transport.LocalAddr.String(), newHash)
+				require.Greater(t, generation, oldListenerGenerations[address])
 				require.True(t, proto.Equal(rotationUpdate.GetConfig(), testfixture.Config(t, block)))
 				if rotated == nil {
 					rotated = block
@@ -1079,11 +1104,25 @@ func testPQ40B2ManagedThreeOrderers(t *testing.T, peerBinary string, separateClu
 			exerciseManagedLifecycleTransaction(t, reverse, fixture, broadcast, "topology-second-after", "")
 			for i, peer := range peers {
 				verifyFreshGatewayTopology(t, peer, peers[1-i], gatewayBefore[i], gatewayOffsets[i])
+				fresh, _, _, err := readGatewayTopologyLinks(peer, gatewayOffsets[i])
+				require.NoError(t, err)
+				for address, generation := range verifyPQ43GatewayListenerGenerations(t, peer, fresh, listenerLogs) {
+					before, found := oldGatewayGenerations[i][address]
+					if !found {
+						before, found = oldListenerGenerations[address]
+					}
+					require.True(t, found)
+					require.Greater(t, generation, before)
+				}
 			}
 			for i, peer := range peers {
 				t.Logf("checking native block delivery for %s after rotation", peer.mspID)
 				freshDelivery := verifyNativeDeliverTransport(t, peer.logPath, rotationNumber+1, ordererDelivery)
 				require.NotEqual(t, previousDelivery[i], freshDelivery, "%s reused its pre-rotation Deliver connection", peer.mspID)
+				address, local, _ := peerDeliverySocket(t, freshDelivery)
+				generation := verifyPQ43ResponseGeneration(t, listenerLogs[address], ab.AtomicBroadcast_Deliver_FullMethodName,
+					address, local, peer.clientHash)
+				require.Greater(t, generation, oldListenerGenerations[address])
 			}
 			t.Logf("one authenticated rotation at block %d retired listener, gossip, Gateway and Raft transports across the managed topology", rotationNumber)
 			if peerMode == managedPeerLeafRotation {
