@@ -125,7 +125,6 @@ jobs:
     env:
       GOFIPS140: "off"
       GOTOOLCHAIN: local
-      EVIDENCE: ${{ runner.temp }}/pq43-evidence
       REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
     steps:
       - name: Check out the PR merge revision
@@ -135,7 +134,9 @@ jobs:
       - name: Record the ordinary PR check revision
         shell: bash
         run: |
+          EVIDENCE="$RUNNER_TEMP/pq43-evidence"
           mkdir -p "$EVIDENCE"
+          printf 'EVIDENCE=%s\n' "$EVIDENCE" >> "$GITHUB_ENV"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           {
             printf 'workflow=%s\njob=%s\nrun=%s\nattempt=%s\n' "$GITHUB_WORKFLOW" "$GITHUB_JOB" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
@@ -164,7 +165,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: pq43-transport-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ env.EVIDENCE }}
+          path: ${{ runner.temp }}/pq43-evidence
           if-no-files-found: error
 
   pq40b2-transport:
