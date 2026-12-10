@@ -15,6 +15,7 @@ import sys
 import tarfile
 import tempfile
 import zipfile
+import zlib
 
 
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -86,7 +87,11 @@ def authenticate(raw, signature, public_key, fingerprint):
 
 
 def tar_members(raw, expected):
-    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as archive:
+    require(raw[:4] == bytes.fromhex("1f8b0800"), "unexpected CCAAS gzip header")
+    decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    expanded = decoder.decompress(raw, 128 * 1024)
+    require(decoder.eof and not decoder.unused_data, "trailing or oversized CCAAS gzip content")
+    with tarfile.open(fileobj=io.BytesIO(expanded), mode="r:") as archive:
         result = {}
         for member in archive:
             require(member.name in expected and member.name not in result
@@ -94,6 +99,14 @@ def tar_members(raw, expected):
                     "unexpected CCAAS archive entry")
             result[member.name] = archive.extractfile(member).read()
         require(result.keys() == set(expected), "incomplete CCAAS archive")
+    # Match the producer's complete USTAR stream, including headers and padding.
+    canonical = io.BytesIO()
+    with tarfile.open(fileobj=canonical, mode="w:", format=tarfile.USTAR_FORMAT) as archive:
+        for name, contents in result.items():
+            member = tarfile.TarInfo(name)
+            member.size = len(contents)
+            archive.addfile(member, io.BytesIO(contents))
+    require(expanded == canonical.getvalue(), "unexpected CCAAS tar metadata or trailing content")
     return result
 
 
@@ -338,7 +351,7 @@ def main():
         verify(GitHub(policy["repository"]), args.artifacts, manifest, policy, args.commit, args.tree)
         print(f"PQ4.5 evidence verified commit={args.commit} tree={args.tree} manifest_sha256={sha256(raw)}")
     except (ValueError, KeyError, OSError, TypeError, AttributeError, subprocess.CalledProcessError,
-            zipfile.BadZipFile, tarfile.TarError) as exc:
+            zipfile.BadZipFile, tarfile.TarError, zlib.error) as exc:
         print(f"PQ4.5 evidence rejected: {exc}", file=sys.stderr)
         return 1
     return 0

@@ -7,7 +7,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net"
@@ -207,15 +209,21 @@ func pq45Rollout(t *testing.T, nodes []*managedRaftNode, ca tlsgen.CA, client *t
 		config.Members = append(config.Members, rollout.Member{
 			Name: fmt.Sprintf("orderer-%d", i), Node: fmt.Sprintf("proof-orderer-%d", i),
 			Executable: executable(os.Getenv("PQ40E_MANAGED_ORDERER")),
-			Unit: rollout.Unit{Name: node.unit, FragmentPath: node.fragment, FragmentSHA256: pq45HashFile(t, node.fragment),
-				User: pq45Service, Launcher: os.Getenv("PQ45_LAUNCHER"), Enrollment: pq45Enrollment(node.env)},
+			Unit: rollout.Unit{
+				Name: node.unit, FragmentPath: node.fragment, FragmentSHA256: pq45HashFile(t, node.fragment),
+				User: pq45Service, Launcher: os.Getenv("PQ45_LAUNCHER"), Enrollment: pq45Enrollment(node.env),
+			},
 			ServiceCredentials: node.b3Admin.dir, ActiveSnapshot: "snapshot-original", ActiveServerLeaf: b3Leaf(t, current.server),
-			CurrentClient: original, Replacement: rollout.SnapshotPlan{Name: "snapshot-next", Generation: 2,
+			CurrentClient: original, Replacement: rollout.SnapshotPlan{
+				Name: "snapshot-next", Generation: 2,
 				ServerLeaf: b3Leaf(t, next.server), AuthorizedClientLeaves: []string{replacement.ClientLeaf},
-				RevokedClientLeaves: []string{original.ClientLeaf}, ReplacementClient: replacement},
+				RevokedClientLeaves: []string{original.ClientLeaf}, ReplacementClient: replacement,
+			},
 			AdminAddress: "127.0.0.1:" + node.admin, AdminServerName: "127.0.0.1",
-			Delivery: rollout.DeliveryClient{Address: "127.0.0.1:" + node.port, ServerName: "127.0.0.1",
-				ServerLeaf: leaf, TLS: delivery, MSPDir: msp, MSPID: "SampleOrg"},
+			Delivery: rollout.DeliveryClient{
+				Address: "127.0.0.1:" + node.port, ServerName: "127.0.0.1",
+				ServerLeaf: leaf, TLS: delivery, MSPDir: msp, MSPID: "SampleOrg",
+			},
 			Raft: rollout.RaftIdentity{Address: "127.0.0.1:" + node.raftPort, ClientLeaf: leaf, ServerLeaf: leaf},
 		})
 	}
@@ -246,7 +254,7 @@ func pq45Rollout(t *testing.T, nodes []*managedRaftNode, ca tlsgen.CA, client *t
 		require.NoError(t, held.SetReadDeadline(time.Now().Add(3*time.Second)))
 		_, err := held.Read(make([]byte, 1))
 		require.Error(t, err)
-		if timeout, ok := err.(net.Error); ok {
+		if timeout, ok := errors.AsType[net.Error](err); ok {
 			require.False(t, timeout.Timeout(), "retired admin stream timed out")
 		}
 		require.NoError(t, held.Close())
@@ -254,8 +262,11 @@ func pq45Rollout(t *testing.T, nodes []*managedRaftNode, ca tlsgen.CA, client *t
 		block := invoke(fmt.Sprintf("pq45-outage-%d", i))
 		require.Equal(t, "0", pq45Systemctl(t, "show", node.unit, "--property=MainPID", "--value"))
 		require.NoError(t, step.Wait(), "%s", output.String())
-		require.Contains(t, output.String(), "F02 revoked admin client_leaf="+member.CurrentClient.ClientLeaf+
-			" server_leaf="+member.Replacement.ServerLeaf+" result=remote error: tls:")
+		refusal := "F02 revoked admin client_leaf=" + member.CurrentClient.ClientLeaf +
+			" server_leaf=" + member.Replacement.ServerLeaf + " result="
+		require.True(t, slices.ContainsFunc(strings.Split(output.String(), "\n"), func(line string) bool {
+			return strings.HasPrefix(line, refusal) && strings.Contains(line, "remote error: tls:")
+		}), "supervisor did not record a fresh remote TLS refusal for %s", member.Name)
 		node.b3Admin.current = node.b3Admin.next
 		node.b3Admin.current.checkCLI(t, member.AdminAddress)
 		blocks = append(blocks, block)
@@ -278,7 +289,7 @@ func pq45Rollout(t *testing.T, nodes []*managedRaftNode, ca tlsgen.CA, client *t
 		for i := 1; i < len(nodes); i++ {
 			require.True(t, proto.Equal(block, fetch(i, number)), "orderer %d disagrees on block %d", i, number)
 		}
-		hashes = append(hashes, fmt.Sprintf("%x", protoutil.BlockHeaderHash(block.GetHeader())))
+		hashes = append(hashes, hex.EncodeToString(protoutil.BlockHeaderHash(block.GetHeader())))
 	}
 	pq45Record(t, "f02-rejoin", map[string]any{"blocks": blocks, "hashes": hashes, "members": len(nodes)})
 }
@@ -368,7 +379,7 @@ func pq45ExerciseCandidate(t *testing.T, peerBinary string, fixture testfixture.
 		pq45StrictOrderer(t, "127.0.0.1:"+node.port, clientTLS)
 	}
 	pq45Record(t, "fresh-genesis", map[string]any{
-		"block": 0, "block_hash": fmt.Sprintf("%x", protoutil.BlockHeaderHash(genesis.GetHeader())),
+		"block": 0, "block_hash": hex.EncodeToString(protoutil.BlockHeaderHash(genesis.GetHeader())),
 		"capability": "PactwayPQTransportV1", "peer_orgs": 2, "orderers": 3,
 	})
 	commitConfig(update, 1)

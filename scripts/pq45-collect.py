@@ -135,15 +135,20 @@ def lifecycle(output, scratch, status):
     case_root = "TestPQ45CandidateLifecycle"
     case_status = [event["Action"] for event in events if event.get("Test") == case_root
                    and event["Action"] in ("pass", "fail", "skip")]
-    if case_status == ["pass"]:
-        for event in events:
-            match = RECORD.fullmatch(event.get("Output", ""))
-            if match is None or match[1] not in LIFECYCLE:
-                continue
+    milestone_records = {}
+    locations = set()
+    for event in events:
+        output_line = event.get("Output", "")
+        match = RECORD.fullmatch(output_line)
+        if match and match[1] in LIFECYCLE:
             name, raw = match.groups()
             value = json.loads(raw)
-            require(name not in seen and public_values(value), f"invalid public record {name}")
-            seen[name] = value
+            require(name not in milestone_records and public_values(value), f"invalid public record {name}")
+            milestone_records[name] = value
+        if "Error Trace:" in output_line:
+            locations.update(re.findall(r"[A-Za-z0-9_]+_test\.go:\d+", output_line))
+    if case_status == ["pass"]:
+        seen.update(milestone_records)
     for name, test in CONTROLS.items():
         results = [item["Action"] for item in controls if item.get("Test") == test
                    and item["Action"] in ("pass", "fail", "skip")]
@@ -151,7 +156,8 @@ def lifecycle(output, scratch, status):
             seen[name] = {"test": test.replace("/", ":")}
     # No raw diagnostics are retained. These test names and states identify failed attempts.
     write_json(output / "attempt.json", {
-        **locator(), "exit": status,
+        **locator(), "exit": status, "observations": milestone_records,
+        "assertion_locations": sorted(locations),
         "outcomes": [{"test": e["Test"], "status": e["Action"]} for e in events + controls
                      if "Test" in e and e["Action"] in ("pass", "fail", "skip")],
     })

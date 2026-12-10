@@ -134,6 +134,15 @@ class ReleaseGuardTest(unittest.TestCase):
         with self.assertRaisesRegex(guard.Rejected, "unexpected CCAAS connection"):
             guard.inspect_package(package)
 
+    def test_private_data_after_nested_gzip_member(self):
+        code = collect.tar_bytes({"connection.json": b'{"tls_required":true,"client_auth_required":false,"dial_timeout":"3s"}'})
+        package = collect.tar_bytes({
+            "metadata.json": b'{"label":"b3-assets","path":"","type":"ccaas"}',
+            "code.tar.gz": code + b"hidden material",
+        })
+        with self.assertRaisesRegex(guard.Rejected, "trailing or oversized CCAAS gzip"):
+            guard.inspect_package(package)
+
     def test_modified_archive(self):
         with self.archive.open("ab") as output:
             output.write(b"changed")

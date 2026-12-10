@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -371,7 +372,7 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 			for _, peer := range peers {
 				delivered := pq45PeerBlock(t, peer, fixture, block)
 				pq45RequireServingBlock(t, delivered, tx)
-				hashes[peer.mspID] = fmt.Sprintf("%x", protoutil.BlockHeaderHash(delivered.GetHeader()))
+				hashes[peer.mspID] = hex.EncodeToString(protoutil.BlockHeaderHash(delivered.GetHeader()))
 			}
 			require.Equal(t, hashes[peers[0].mspID], hashes[peers[1].mspID])
 			pq45Record(t, key, map[string]any{"txid": txID, "block": block, "peer_hashes": hashes})

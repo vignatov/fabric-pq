@@ -976,7 +976,7 @@ jobs:
           retention-days: 90
           compression-level: 0
       - name: Record PQ45 upload receipt
-        if: ${{ steps.evidence.outputs.artifact-id != '' }}
+        if: ${{ always() && steps.evidence.outputs.artifact-id != '' }}
         env:
           ARTIFACT_ID: ${{ steps.evidence.outputs.artifact-id }}
           ARTIFACT_DIGEST: ${{ steps.evidence.outputs.artifact-digest }}
