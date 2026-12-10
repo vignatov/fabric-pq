@@ -64,4 +64,3 @@ hashes, links to case results, and the disposition of every attempt.
 CCAAS and administration belong to PQ4.4. Protected SmartBFT, production key
 custody, and whole-chain PQ PKI remain outside this acceptance boundary.
 PQ4.4 remains pending independent PQ4.3 review.
-

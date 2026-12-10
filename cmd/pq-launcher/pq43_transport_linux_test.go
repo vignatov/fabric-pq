@@ -205,8 +205,10 @@ func verifyPQ43Event(t *testing.T, stream gp.Gateway_ChaincodeEventsClient, peer
 
 func verifyPQ43ResponseGeneration(t *testing.T, path, method, listener, client string, clientLeaf [32]byte) uint64 {
 	t.Helper()
-	fields := []string{"Managed RPC response transport method=" + method + " ", "local=" + listener + " ",
-		"remote=" + client + " ", fmt.Sprintf("client_leaf=%x", clientLeaf)}
+	fields := []string{
+		"Managed RPC response transport method=" + method + " ", "local=" + listener + " ",
+		"remote=" + client + " ", fmt.Sprintf("client_leaf=%x", clientLeaf),
+	}
 	var generation uint64
 	require.Eventually(t, func() bool {
 		log, err := os.ReadFile(path)
