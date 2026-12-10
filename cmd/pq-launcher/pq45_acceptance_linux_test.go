@@ -38,7 +38,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-const pq45Service = "fabric-pq45"
+const pq45Service = "fabric-pq"
 
 func TestPQ45CandidateLifecycle(t *testing.T) {
 	if os.Getenv("PQ45_VM_ROOT") == "" {

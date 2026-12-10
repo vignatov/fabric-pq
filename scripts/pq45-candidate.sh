@@ -27,7 +27,7 @@ done
 go test -mod=vendor -c -o "$scratch/launcher.test" ./cmd/pq-launcher
 python3 scripts/pq45-collect.py build "$out"
 sudo mkdir -m 0755 "$vm"
-sudo useradd --system --user-group --shell /usr/sbin/nologin fabric-pq45
+sudo useradd --system --user-group --shell /usr/sbin/nologin fabric-pq
 sudo cp -R -- "$out/bin" "$out/builder" "$out/ccaas.tar.gz" "$vm/"
 sudo chmod -R go-w "$vm"
 sudo python3 scripts/pq45-collect.py stage "$out/build.json" "$vm" > "$out/staging.json"
