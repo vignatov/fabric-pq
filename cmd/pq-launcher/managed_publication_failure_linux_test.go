@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"encoding/json"
 	"os"
@@ -67,6 +68,9 @@ func buildManagedPublicationFailurePeer(t *testing.T) string {
 	build.Dir = repo
 	output, err := build.CombinedOutput()
 	require.NoError(t, err, "%s", output)
+	image, err := os.ReadFile(binary)
+	require.NoError(t, err)
+	t.Logf("fault-injection peer executable sha256=%x", sha256.Sum256(image))
 	return binary
 }
 

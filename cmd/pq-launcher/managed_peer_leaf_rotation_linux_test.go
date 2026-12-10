@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/tls"
 	"fmt"
@@ -19,21 +20,40 @@ import (
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport/activation/testfixture"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/status"
 )
 
 func verifyManagedLivePeerLeaves(t *testing.T, peers []*managedOrgPeer, ca tlsgen.CA, fixture testfixture.Fixture,
 	broadcast func(*cb.Envelope), beforeBlock uint64, orderers map[string][32]byte, logs map[string]string,
 ) {
 	t.Helper()
+	eventCtx, cancelEvent := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancelEvent()
+	eventPeer := peers[0]
+	signers := pq43EventSigners(t, peers)
+	oldEvents := openPQ43Events(t, eventCtx, eventPeer.conn, fixture, beforeBlock+1)
+	beforeBlock++
+	firstEvent := submitPQ43Event(t, fixture, signers, broadcast, "before-reload")
+	oldSession := verifyPQ43Event(t, oldEvents, eventPeer, firstEvent, beforeBlock)
+	verifyPQ43PeerAPISession(t, eventPeer, fixture, oldSession, firstEvent.GetTxId(), beforeBlock)
+
 	gossip := captureManagedGossipCache(t, peers)
 	gateway := make([]gatewayTopologySnapshot, len(peers))
 	ordererDelivery := make([]loopbackTCPLink, len(peers))
+	deliveryGeneration := make([]uint64, len(peers))
+	poolGeneration := make([]uint64, len(peers))
 	held := make([]func(), len(peers))
 	for i, peer := range peers {
 		gateway[i] = captureGatewayTopology(t, peer, peers[1-i])
 		held[i] = holdManagedPeerDeliver(t, peer, fixture, testfixture.ChannelID, mixedBaselineChannel)
-		_, _, ordererDelivery[i] = peerDeliverySocket(t, verifyNativeDeliverTransport(t, peer.logPath, beforeBlock, orderers))
+		transport := verifyNativeDeliverTransport(t, peer.logPath, beforeBlock, orderers)
+		_, _, ordererDelivery[i] = peerDeliverySocket(t, transport)
+		deliveryGeneration[i] = pq43DeliveryGeneration(t, peer, beforeBlock, transport)
+		for link := range gateway[i].active {
+			poolGeneration[i] = max(poolGeneration[i], pq43GatewayPoolGeneration(t, peer, link))
+		}
 	}
 	active, err := readEstablishedLoopbackTCP()
 	require.NoError(t, err)
@@ -86,6 +106,11 @@ func verifyManagedLivePeerLeaves(t *testing.T, peers []*managedOrgPeer, ca tlsge
 			return true
 		}, 15*time.Second, 100*time.Millisecond, "%s kept a pre-rotation gossip connection", peer.mspID)
 	}
+	_, err = oldEvents.Recv()
+	require.Equal(t, codes.Unavailable, status.Code(err), "peer reload must terminate the established Gateway event stream")
+	require.NoError(t, eventCtx.Err(), "event stream must terminate before its deadline")
+	t.Logf("retired Gateway event stream socket=%s generation=%d", oldSession.client, oldSession.generation)
+
 	for i, peer := range peers {
 		require.Equal(t, staged[i].pid, peer.process.Pid)
 		require.NoError(t, peer.process.Signal(syscall.Signal(0)))
@@ -113,6 +138,14 @@ func verifyManagedLivePeerLeaves(t *testing.T, peers []*managedOrgPeer, ca tlsge
 		require.NoError(t, old.Close())
 		peer.waitForConfig(t, mixedBaselineChannel, 0)
 	}
+	newEvents := openPQ43Events(t, eventCtx, eventPeer.conn, fixture, beforeBlock+1)
+	secondEvent := submitPQ43Event(t, fixture, signers, broadcast, "after-reload")
+	require.NotEqual(t, firstEvent.GetTxId(), secondEvent.GetTxId())
+	newSession := verifyPQ43Event(t, newEvents, eventPeer, secondEvent, beforeBlock+1)
+	require.Greater(t, newSession.generation, oldSession.generation)
+	require.NotEqual(t, oldSession.client, newSession.client)
+	verifyPQ43PeerAPISession(t, eventPeer, fixture, newSession, secondEvent.GetTxId(), beforeBlock+1)
+
 	waitManagedBilateralGossip(t, peers, beforeBlock+1)
 	for i, peer := range peers {
 		require.Eventually(t, func() bool {
@@ -127,10 +160,13 @@ func verifyManagedLivePeerLeaves(t *testing.T, peers []*managedOrgPeer, ca tlsge
 		links, _, _, err := readGatewayTopologyLinks(peer, gatewayOffsets[i])
 		require.NoError(t, err)
 		for link := range links {
+			require.Greater(t, pq43GatewayPoolGeneration(t, peer, link), poolGeneration[i])
 			verifyIncomingPeerLeaf(t, logs[link.endpoint], link.endpoint, link.local, peer.clientHash)
 		}
-		remote, local, fresh := peerDeliverySocket(t, verifyNativeDeliverTransport(t, peer.logPath, beforeBlock+1, orderers))
+		transport := verifyNativeDeliverTransport(t, peer.logPath, beforeBlock+1, orderers)
+		remote, local, fresh := peerDeliverySocket(t, transport)
 		require.NotEqual(t, ordererDelivery[i], fresh)
+		require.Greater(t, pq43DeliveryGeneration(t, peer, beforeBlock+1, transport), deliveryGeneration[i])
 		verifyIncomingPeerLeaf(t, logs[remote], remote, local, peer.clientHash)
 	}
 }

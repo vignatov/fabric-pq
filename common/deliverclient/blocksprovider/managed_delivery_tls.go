@@ -17,13 +17,13 @@ import (
 type ManagedDeliveryTLS struct {
 	mu          sync.Mutex
 	identity    tls.Certificate
-	connections map[*grpc.ClientConn]struct{}
+	connections map[*grpc.ClientConn]uint64
 	generation  uint64
 	fenced      bool
 }
 
 func NewManagedDeliveryTLS(identity tls.Certificate) *ManagedDeliveryTLS {
-	return &ManagedDeliveryTLS{identity: identity, connections: map[*grpc.ClientConn]struct{}{}}
+	return &ManagedDeliveryTLS{identity: identity, connections: map[*grpc.ClientConn]uint64{}}
 }
 
 func (m *ManagedDeliveryTLS) dial(config comm.ClientConfig, address string) (*grpc.ClientConn, []byte, func(), error) {
@@ -44,7 +44,7 @@ func (m *ManagedDeliveryTLS) dial(config comm.ClientConfig, address string) (*gr
 		_ = conn.Close()
 		return nil, nil, nil, errors.New("managed delivery dial crossed transport publication")
 	}
-	m.connections[conn] = struct{}{}
+	m.connections[conn] = generation
 	m.mu.Unlock()
 	hash := sha256.Sum256(identity.Certificate[0])
 	return conn, hash[:], func() {
@@ -54,12 +54,19 @@ func (m *ManagedDeliveryTLS) dial(config comm.ClientConfig, address string) (*gr
 	}, nil
 }
 
+func (m *ManagedDeliveryTLS) clientGeneration(conn *grpc.ClientConn) (uint64, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	generation, active := m.connections[conn]
+	return generation, active
+}
+
 func (m *ManagedDeliveryTLS) Fence() (func(), error) {
 	m.mu.Lock()
 	m.fenced = true
 	m.generation++
 	retired := m.connections
-	m.connections = map[*grpc.ClientConn]struct{}{}
+	m.connections = map[*grpc.ClientConn]uint64{}
 	m.mu.Unlock()
 	for conn := range retired {
 		_ = conn.Close()

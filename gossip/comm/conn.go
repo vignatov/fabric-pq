@@ -162,6 +162,9 @@ func (cs *connectionStore) getConnection(peer *RemotePeer) (*connection, error) 
 
 	transportLogger.Debugf("Gossip cache dial started endpoint=%s generation=%d", endpoint, generation)
 	createdConnection, err := cs.connFactory.createConnection(endpoint, pkiID)
+	if createdConnection != nil {
+		createdConnection.transportGeneration = generation
+	}
 	if err == nil {
 		cs.logger.Debugf("Created new connection to %s, %s", endpoint, pkiID)
 	}
@@ -344,6 +347,7 @@ func (cs *connectionStore) onConnectedAtGeneration(serverStream proto.Gossip_Gos
 	}
 
 	conn := newConnection(nil, nil, serverStream, metrics, cs.config)
+	conn.transportGeneration = generation
 	conn.pkiID = connInfo.ID
 	conn.info = connInfo
 	conn.logger = cs.logger
@@ -514,7 +518,8 @@ func (b *sharedRecvBudget) release(size int64) {
 }
 
 type connection struct {
-	recvBuffSize int
+	transportGeneration uint64
+	recvBuffSize        int
 	// recvBytesInFlight tracks received bytes not yet consumed downstream, so
 	// a stalled pipeline cannot pin unbounded memory.
 	recvBytesInFlight    atomic.Int64
@@ -581,8 +586,8 @@ func (conn *connection) logStrictTransport(event string) {
 	if state.Version != tls.VersionTLS13 || state.CurveID != tls.X25519MLKEM768 || state.DidResume || pqtransport.CheckIdentity(leaf) != nil {
 		return
 	}
-	transportLogger.Debugf("Gossip transport event=%s local=%v remote=%v leaf=%x verified=ML-DSA-65 version=%#x group=%v resumed=%t",
-		event, remote.LocalAddr, remote.Addr, sha256.Sum256(leaf.Raw), state.Version, state.CurveID, state.DidResume)
+	transportLogger.Debugf("Gossip transport event=%s local=%v remote=%v leaf=%x generation=%d verified=ML-DSA-65 version=%#x group=%v resumed=%t",
+		event, remote.LocalAddr, remote.Addr, sha256.Sum256(leaf.Raw), conn.transportGeneration, state.Version, state.CurveID, state.DidResume)
 }
 
 func (conn *connection) close() {

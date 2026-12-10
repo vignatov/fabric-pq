@@ -35,6 +35,13 @@ func (da DialerAdapter) DialWithBinding(address string, roots [][]byte, fallback
 	return da.ManagedTLS.dial(cc.Clone(), address)
 }
 
+func (da DialerAdapter) clientGeneration(conn *grpc.ClientConn) (uint64, bool) {
+	if da.ManagedTLS == nil {
+		return 0, false
+	}
+	return da.ManagedTLS.clientGeneration(conn)
+}
+
 type DeliverAdapter struct{}
 
 func (DeliverAdapter) Deliver(ctx context.Context, clientConn *grpc.ClientConn) (orderer.AtomicBroadcast_DeliverClient, error) {

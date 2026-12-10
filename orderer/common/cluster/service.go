@@ -15,7 +15,9 @@ import (
 	"github.com/hyperledger/fabric-lib-go/common/flogging"
 	"github.com/hyperledger/fabric-protos-go-apiv2/orderer"
 	"github.com/hyperledger/fabric/common/util"
+	"github.com/hyperledger/fabric/internal/pkg/comm"
 	"github.com/hyperledger/fabric/internal/pkg/pqtransport"
+	"github.com/hyperledger/fabric/protoutil"
 	"github.com/pkg/errors"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
@@ -100,16 +102,16 @@ func (s *Service) handleMessage(stream StepStream, addr string, exp *certificate
 		if err := s.Dispatcher.DispatchConsensus(ctx, consensusReq); err != nil {
 			return err
 		}
-		s.logConsensusTLS(ctx, addr, consensusReq.GetChannel())
+		s.logRaftTLS(ctx, addr, "consensus", consensusReq.GetChannel(), "")
 		return nil
 	}
 
 	return errors.Errorf("message is neither a Submit nor a Consensus request")
 }
 
-// logConsensusTLS ties the negotiated state to a successfully dispatched Raft
-// message without recording its payload.
-func (s *Service) logConsensusTLS(ctx context.Context, addr, channel string) {
+// logRaftTLS ties a successful dispatch to its authenticated listener
+// generation and, for Submit, to the transaction that was forwarded.
+func (s *Service) logRaftTLS(ctx context.Context, addr, kind, channel, txID string) {
 	if !s.StepLogger.IsEnabledFor(zap.DebugLevel) {
 		return
 	}
@@ -125,17 +127,23 @@ func (s *Service) logConsensusTLS(ctx context.Context, addr, channel string) {
 	if pqtransport.CheckIdentity(leaf) != nil {
 		return
 	}
-	s.StepLogger.Debugf("Raft consensus RPC tls channel=%s local=%v remote=%s leaf=%x verified=ML-DSA-65 version=%#x group=%v resumed=%t",
-		channel, remote.LocalAddr, addr, sha256.Sum256(leaf.Raw), info.State.Version, info.State.CurveID, info.State.DidResume)
+	generation, _ := comm.ServerTransportGeneration(ctx)
+	s.StepLogger.Debugf("Raft %s RPC tls channel=%s local=%v remote=%s leaf=%x verified=ML-DSA-65 version=%#x group=%v resumed=%t generation=%d txid=%q",
+		kind, channel, remote.LocalAddr, addr, sha256.Sum256(leaf.Raw), info.State.Version, info.State.CurveID, info.State.DidResume, generation, txID)
 }
 
 func (s *Service) handleSubmit(request *orderer.SubmitRequest, stream StepStream, addr string) error {
-	err := s.Dispatcher.DispatchSubmit(stream.Context(), request)
-	if err != nil {
+	ctx := stream.Context()
+	if err := s.Dispatcher.DispatchSubmit(ctx, request); err != nil {
 		s.Logger.Warningf("Handling of Submit() from %s failed: %v", addr, err)
 		return err
 	}
-	return err
+	if s.StepLogger.IsEnabledFor(zap.DebugLevel) {
+		if header, err := protoutil.ChannelHeader(request.GetPayload()); err == nil && header.GetTxId() != "" {
+			s.logRaftTLS(ctx, addr, "submit", request.GetChannel(), header.GetTxId())
+		}
+	}
+	return nil
 }
 
 func (s *Service) initializeExpirationCheck(stream orderer.Cluster_StepServer, endpoint, nodeName string) *certificateExpirationCheck {

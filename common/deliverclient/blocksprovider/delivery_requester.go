@@ -14,6 +14,7 @@ import (
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric-protos-go-apiv2/orderer"
 	"github.com/hyperledger/fabric/common/deliverclient/orderers"
+	"github.com/hyperledger/fabric/internal/pkg/comm"
 	"github.com/hyperledger/fabric/internal/pkg/identity"
 	"github.com/hyperledger/fabric/protoutil"
 	"github.com/pkg/errors"
@@ -131,6 +132,13 @@ func (dr *DeliveryRequester) Connect(seekInfoEnv *common.Envelope, endpoint *ord
 	}
 
 	ctx, ctxCancel := context.WithCancel(context.Background())
+	if dialer, ok := dr.dialer.(interface {
+		clientGeneration(*grpc.ClientConn) (uint64, bool)
+	}); ok {
+		if generation, active := dialer.clientGeneration(conn); active {
+			ctx = comm.WithClientTransportGeneration(ctx, generation)
+		}
+	}
 
 	deliverClient, err := dr.deliverStreamer.Deliver(ctx, conn)
 	if err != nil {

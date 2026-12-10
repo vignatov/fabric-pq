@@ -294,6 +294,9 @@ func testManagedOrdererRestart(t *testing.T, transportCapability bool) {
 		ordererTransport, ok := grpcpeer.FromContext(deliver.Context())
 		require.True(t, ok)
 		verifyManagedRPCTransport(t, "AtomicBroadcast/Deliver", ordererTransport, ordererServer.Certificate[0])
+		if transportCapability {
+			verifyPQ43FreshEnrollment(t, genesis, state)
+		}
 		baselineStream, baselineBlock := managedDeliver(t, atomicBroadcast, fixture, baseline, uint64(run), clientHash[:])
 		if run == 0 {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -454,7 +457,7 @@ func managedDeliver(t *testing.T, client ab.AtomicBroadcastClient, fixture testf
 	return nil, nil
 }
 
-func verifyManagedPeerDiscoveryAndEvents(t *testing.T, conn *grpc.ClientConn, fixture testfixture.Fixture, creator, clientCertificate, serverCertificate []byte) {
+func verifyManagedPeerDiscoveryAndEvents(t *testing.T, conn *grpc.ClientConn, fixture testfixture.Fixture, creator, clientCertificate, serverCertificate []byte) map[string]*grpcpeer.Peer {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -479,6 +482,7 @@ func verifyManagedPeerDiscoveryAndEvents(t *testing.T, conn *grpc.ClientConn, fi
 	require.Nil(t, response.GetResults()[0].GetError())
 	require.NotEmpty(t, response.GetResults()[0].GetConfigResult().GetMsps())
 	verifyManagedRPCTransport(t, "Discovery", &discoveryTransport, serverCertificate)
+	observed := map[string]*grpcpeer.Peer{discoverypb.Discovery_Discover_FullMethodName: &discoveryTransport}
 
 	genesis := &ab.SeekPosition{Type: &ab.SeekPosition_Specified{Specified: &ab.SeekSpecified{Number: 0}}}
 	seek, err := protoutil.CreateSignedEnvelopeWithTLSBinding(cb.HeaderType_DELIVER_SEEK_INFO, channel, fixture.Fabric,
@@ -516,10 +520,12 @@ func verifyManagedPeerDiscoveryAndEvents(t *testing.T, conn *grpc.ClientConn, fi
 		transport, ok := grpcpeer.FromContext(deliver.Context())
 		require.True(t, ok)
 		verifyManagedRPCTransport(t, test.method, transport, serverCertificate)
+		observed["/protos.Deliver/"+test.method] = transport
 		completion, err := deliver.Recv()
 		require.NoError(t, err)
 		require.Equal(t, cb.Status_SUCCESS, completion.GetStatus())
 	}
+	return observed
 }
 
 func verifyManagedRPCTransport(t *testing.T, method string, transport *grpcpeer.Peer, serverCertificate []byte) {
@@ -857,6 +863,9 @@ func testManagedPeerRestart(t *testing.T, transportCapability bool) {
 			require.Equal(t, uint64(1), info.GetHeight())
 			serverCert := mustManagedKeyPair(t, serverKey)
 			verifyManagedPeerDiscoveryAndEvents(t, conn, fixture, creator, cert.Certificate[0], serverCert.Certificate[0])
+			if transportCapability {
+				verifyPQ43FreshEnrollment(t, genesis, state)
+			}
 			if discover := os.Getenv("PQ40B2_MANAGED_DISCOVER"); transportCapability && discover != "" {
 				ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 				defer cancel()
