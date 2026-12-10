@@ -580,9 +580,13 @@ func managedEvidenceForNode(t *testing.T, root, state, ledger, binary string, ar
 	return managedEvidenceForNodeClassified(t, root, state, ledger, binary, args, fixture, store, node, nil, services...)
 }
 
-func managedEvidenceForNodeClassified(t *testing.T, _ string, state, ledger, binary string, args []string, fixture testfixture.Fixture, store *activation.Store, node string, legacyGenesis *cb.Block, services ...string) []string {
+func managedEvidenceForNodeClassified(t *testing.T, root string, state, ledger, binary string, args []string, fixture testfixture.Fixture, store *activation.Store, node string, legacyGenesis *cb.Block, services ...string) []string {
 	t.Helper()
 	evidenceDir := t.TempDir()
+	if os.Getenv("PQ45_VM_ROOT") != "" {
+		evidenceDir = filepath.Join(root, "enrollment")
+		require.NoError(t, os.Mkdir(evidenceDir, 0o755))
+	}
 	write := func(name string, data []byte) string {
 		path := filepath.Join(evidenceDir, name)
 		require.NoError(t, os.WriteFile(path, data, 0o600))

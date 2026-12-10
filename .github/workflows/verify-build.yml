@@ -27,6 +27,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         name: Install Go
         with:
@@ -54,6 +63,15 @@ jobs:
         name: Checkout Fabric Code
         with:
           persist-credentials: false
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         name: Install Go
         with:
@@ -71,6 +89,15 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           persist-credentials: false
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
           go-version-file: go.mod
@@ -100,6 +127,15 @@ jobs:
         name: Checkout Fabric Code
         with:
           persist-credentials: false
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         name: Install Go
         with:
@@ -131,6 +167,15 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - name: Record the ordinary PR check revision
         shell: bash
         run: |
@@ -147,6 +192,15 @@ jobs:
         with:
           ref: ${{ env.REVIEWED_HEAD }}
           persist-credentials: false
+      - name: Record PQ45 reviewed checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: '1.27.4'
@@ -182,6 +236,15 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - name: Record the ordinary PR check revision
         shell: bash
         run: |
@@ -198,6 +261,15 @@ jobs:
         with:
           ref: ${{ env.REVIEWED_HEAD }}
           persist-credentials: false
+      - name: Record PQ45 reviewed checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: '1.27.4'
@@ -256,6 +328,15 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: 1.27.4
@@ -345,6 +426,15 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: 1.27.4
@@ -404,6 +494,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: 1.27.4
@@ -435,6 +534,15 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
           go-version: 1.27.4
@@ -483,6 +591,15 @@ jobs:
         name: Checkout Fabric Code
         with:
           persist-credentials: false
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         name: Install Go
         with:
@@ -506,6 +623,15 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: 1.27.4
@@ -537,6 +663,15 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: 1.27.4
@@ -597,6 +732,15 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: 1.27.4
@@ -625,6 +769,15 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: 1.27.4
@@ -652,6 +805,15 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: 1.27.4
@@ -698,6 +860,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
         name: Checkout Fabric Code
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         name: Install Go
         with:
@@ -730,6 +901,15 @@ jobs:
         name: Checkout Fabric Code
         with:
           persist-credentials: false
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         name: Install Go
         with:
@@ -738,3 +918,68 @@ jobs:
         name: Install SoftHSM
       - run: make integration-test INTEGRATION_TEST_SUITE="${{matrix.INTEGRATION_TEST_SUITE}}"
         name: Run Integration Tests
+
+  pq45-guard-tests:
+    name: PQ4.5 Release Guard Tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
+      - name: Test release guard with disposable keys
+        run: python3 -B scripts/test-pq45-release-guard.py
+
+  pq45-candidate:
+    name: PQ4.5 Candidate Lifecycle
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version: '1.27.4'
+      - name: Build once and test the staged candidate
+        env:
+          REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/pq45-candidate.sh "$RUNNER_TEMP/pq45-candidate" "$REVIEWED_HEAD"
+      - name: Upload candidate bytes and public evidence
+        id: evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pq45-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pq45-candidate/
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0
+      - name: Record PQ45 upload receipt
+        if: ${{ steps.evidence.outputs.artifact-id != '' }}
+        env:
+          ARTIFACT_ID: ${{ steps.evidence.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.evidence.outputs.artifact-digest }}
+        run: |
+          printf 'PQ45_UPLOAD %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" "$ARTIFACT_ID" "$ARTIFACT_DIGEST"

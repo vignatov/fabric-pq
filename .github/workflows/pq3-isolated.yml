@@ -25,7 +25,15 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-
+      - name: Record PQ45 checkout
+        shell: bash
+        env:
+          PQ45_JOB_ID: ${{ job.check_run_id }}
+        run: |
+          printf 'PQ45_JOB_ID=%s\n' "$PQ45_JOB_ID" >> "$GITHUB_ENV"
+          printf 'PQ45_CHECKOUT %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" \
+            "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_WORKFLOW_SHA"
       - name: Install Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -124,7 +132,11 @@ jobs:
           go version
           uname -a
           printf 'GOFIPS140=%s\n' "$GOFIPS140"
-          go test -mod=vendor -count=1 -timeout 20m -v ./integration/msp -run '^TestMSP$' -args -ginkgo.v -ginkgo.focus='PQ4.0B.1 real capability compatibility'
+          mkdir -p build/pq3/acceptance-evidence
+          report="$RUNNER_TEMP/pq45-compatibility.json"
+          go test -mod=vendor -count=1 -timeout 20m -v ./integration/msp -run '^TestMSP$' \
+            -args -ginkgo.v -ginkgo.focus='PQ4.0B.1 real capability compatibility' -ginkgo.json-report="$report"
+          python3 scripts/pq45-collect.py compatibility build/pq3/acceptance-evidence "$report"
 
       - name: Run temporary-profile PQ3 acceptance
         run: integration/pq3/pq3.sh acceptance
@@ -257,11 +269,23 @@ jobs:
           find build/pq3/acceptance-evidence -name report.md -type f -print0 2>/dev/null |
             sort -z | xargs -0 -r cat >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Record PQ45 compatibility and profile verdicts
+        run: python3 scripts/pq45-collect.py pq3 build/pq3/acceptance-evidence
+
       - name: Upload sanitized PQ3 evidence
+        id: evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: pq3-acceptance-${{ github.run_id }}
+          name: pq3-acceptance-${{ github.run_id }}-${{ github.run_attempt }}
           path: build/pq3/acceptance-evidence/
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 90
+      - name: Record PQ45 upload receipt
+        if: ${{ steps.evidence.outputs.artifact-id != '' }}
+        env:
+          ARTIFACT_ID: ${{ steps.evidence.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.evidence.outputs.artifact-digest }}
+        run: |
+          printf 'PQ45_UPLOAD %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PQ45_JOB_ID" "$ARTIFACT_ID" "$ARTIFACT_DIGEST"
