@@ -347,13 +347,21 @@ func pq45ReloadPeers(t *testing.T, peers []*managedOrgPeer, ca tlsgen.CA, fixtur
 
 func pq45SetPeerTLS(t *testing.T, peer *managedOrgPeer, staged stagedManagedPeerLeaves) {
 	t.Helper()
-	peer.clientTLS = peer.clientTLS.Clone()
-	peer.clientTLS.Certificates = []tls.Certificate{staged.client}
+	config := peer.clientTLS.Clone()
+	config.Certificates = []tls.Certificate{staged.client}
+	probe, err := tls.DialWithDialer(&net.Dialer{Timeout: 2 * time.Second}, "tcp", peer.address, config)
+	require.NoError(t, err, "%s fresh handshake after TLS reload", peer.mspID)
+	state := probe.ConnectionState()
+	require.NoError(t, probe.Close())
+	verifyManagedTLSState(t, peer.mspID+" reloaded listener", &state, nil)
+	require.Equal(t, staged.serverHash, sha256.Sum256(state.VerifiedChains[0][0].Raw),
+		"%s did not present the staged server TLS leaf", peer.mspID)
+
+	peer.clientTLS = config
 	peer.clientHash = staged.clientHash
 	peer.serverHash = staged.serverHash
 	require.NoError(t, peer.conn.Close())
-	var err error
-	peer.conn, err = grpc.NewClient(peer.address, grpc.WithTransportCredentials(credentials.NewTLS(peer.clientTLS.Clone())))
+	peer.conn, err = grpc.NewClient(peer.address, grpc.WithTransportCredentials(credentials.NewTLS(config.Clone())))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = peer.conn.Close() })
 }
