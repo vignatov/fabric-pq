@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -188,6 +189,12 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 ) func(string) uint64 {
 	t.Helper()
 	packageBytes := b3Package(t, []byte(`{"tls_required":true,"client_auth_required":false,"dial_timeout":"3s"}`))
+	pq45 := os.Getenv("PQ45_VM_ROOT") != ""
+	if pq45 {
+		var err error
+		packageBytes, err = os.ReadFile(os.Getenv("PQ45_CCAAS_PACKAGE"))
+		require.NoError(t, err)
+	}
 	packageID := fmt.Sprintf("b3-assets:%x", sha256.Sum256(packageBytes))
 	t.Run("public-package", func(t *testing.T) {
 		pq44CheckPublicPackage(t, packageBytes, packageID)
@@ -319,6 +326,13 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 		require.NoError(t, proto.Unmarshal(res.GetResponse().GetPayload(), result))
 		require.Equal(t, packageID, result.GetPackageId())
 	}
+	if pq45 {
+		pq45Record(t, "package-install", map[string]string{peers[0].mspID: packageID, peers[1].mspID: packageID})
+		for _, peer := range peers {
+			block := pq45PeerBlock(t, peer, fixture, 0)
+			require.Equal(t, protoutil.BlockHeaderHash(genesis.GetHeader()), protoutil.BlockHeaderHash(block.GetHeader()))
+		}
+	}
 	const name = "b3-assets"
 	waitManagedBilateralGossip(t, peers, 3)
 	exerciseManagedLifecycleTransaction(t, peers, fixture, submit, name, packageID)
@@ -353,6 +367,16 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 		if confirmTransaction != nil {
 			confirmTransaction(block, txID, tx)
 		}
+		if pq45 {
+			hashes := make(map[string]string)
+			for _, peer := range peers {
+				delivered := pq45PeerBlock(t, peer, fixture, block)
+				pq45RequireServingBlock(t, delivered, tx)
+				hashes[peer.mspID] = hex.EncodeToString(protoutil.BlockHeaderHash(delivered.GetHeader()))
+			}
+			require.Equal(t, hashes[peers[0].mspID], hashes[peers[1].mspID])
+			pq45Record(t, key, map[string]any{"txid": txID, "block": block, "peer_hashes": hashes})
+		}
 		t.Logf("B3-P03 B3-P04 B3-P05 strict CCAAS transaction tx=%s block=%d", txID, block)
 		return block
 	}
@@ -366,6 +390,10 @@ func exerciseB3CCAAS(t *testing.T, peerBinary string, fixture testfixture.Fixtur
 			t.Logf("B4-P01 CCAAS peer=%s package=%s address=%s server_leaf=%s client_leaf=%s version=0x304 group=X25519MLKEM768 resumed=false",
 				peers[i].mspID, packageID, service.address, b3Leaf(t, identities[i].server), b3Leaf(t, identities[i].client))
 		}
+	}
+	if pq45 {
+		pq45ReloadPeers(t, peers, ca, fixture)
+		invoke("pq45-peer-reload")
 	}
 	first := services[0]
 	next := first.stage(t, "snapshot-next", packageID, additionalPackages...)

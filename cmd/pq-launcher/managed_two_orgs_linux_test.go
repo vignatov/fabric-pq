@@ -202,7 +202,7 @@ func (n *managedOrgPeer) start(t *testing.T, binary string, fixture testfixture.
 	n.launchEnvironment = append(append([]string(nil), env...), managedEvidenceForNode(t, root, state, ledgerRoot, binary, []string{"node", "start"}, fixture, store, n.node, n.serviceCredentials)...)
 	n.launch = func() {
 		t.Helper()
-		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestPQ40EManagedOrdererRestart$")
+		cmd := pq45LaunchCommand(t.Context(), n.launchEnvironment)
 		cmd.Env = n.launchEnvironment
 		log, err := os.CreateTemp(root, "peer-*.log")
 		require.NoError(t, err)

@@ -90,7 +90,11 @@ func b3Leaf(t *testing.T, pair *tlsgen.CertKeyPair) string {
 
 func newB3AdminCredentials(t *testing.T) *b3AdminCredentials {
 	t.Helper()
-	root := b3PrivateDir(t)
+	return newB3AdminCredentialsIn(t, b3PrivateDir(t))
+}
+
+func newB3AdminCredentialsIn(t *testing.T, root string) *b3AdminCredentials {
+	t.Helper()
 	stage := func(name string) *b3AdminSnapshot {
 		ca, err := tlsgen.NewMLDSA65CA()
 		require.NoError(t, err)

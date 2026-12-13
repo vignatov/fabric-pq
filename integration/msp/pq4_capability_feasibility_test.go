@@ -46,17 +46,23 @@ var _ = Describe("PQ4.0B.1 real capability compatibility", func() {
 	for _, candidate := range []struct {
 		name, peer, orderer, peerSHA, ordererSHA, revision string
 	}{
-		{"older Pactway", "PACTWAY_OLDER_PEER", "PACTWAY_OLDER_ORDERER", "PACTWAY_OLDER_PEER_SHA256", "PACTWAY_OLDER_ORDERER_SHA256", "PACTWAY_OLDER_REVISION"},
-		{"upstream Fabric", "PACTWAY_UPSTREAM_PEER", "PACTWAY_UPSTREAM_ORDERER", "PACTWAY_UPSTREAM_PEER_SHA256", "PACTWAY_UPSTREAM_ORDERER_SHA256", "PACTWAY_UPSTREAM_PEER_REVISION"},
+		{"older", "PACTWAY_OLDER_PEER", "PACTWAY_OLDER_ORDERER", "PACTWAY_OLDER_PEER_SHA256", "PACTWAY_OLDER_ORDERER_SHA256", "PACTWAY_OLDER_REVISION"},
+		{"upstream", "PACTWAY_UPSTREAM_PEER", "PACTWAY_UPSTREAM_ORDERER", "PACTWAY_UPSTREAM_PEER_SHA256", "PACTWAY_UPSTREAM_ORDERER_SHA256", "PACTWAY_UPSTREAM_PEER_REVISION"},
 	} {
-		It("rejects the real transport capability on "+candidate.name, func() {
-			peer, orderer := os.Getenv(candidate.peer), os.Getenv(candidate.orderer)
-			if peer == "" && orderer == "" {
-				Skip("compatibility binaries are not configured")
+		It("refuses "+candidate.name+"-peer", func() {
+			peer := os.Getenv(candidate.peer)
+			if peer == "" {
+				Skip("compatibility peer is not configured")
 			}
 			verifyUnsupportedBinary(candidate.name+" peer", peer, candidate.peerSHA, candidate.revision)
-			verifyUnsupportedBinary(candidate.name+" orderer", orderer, candidate.ordererSHA, candidate.revision)
 			expectPQ4CapabilityPeerRejection(peer, "PactwayPQTransportV1")
+		})
+		It("refuses "+candidate.name+"-orderer", func() {
+			orderer := os.Getenv(candidate.orderer)
+			if orderer == "" {
+				Skip("compatibility orderer is not configured")
+			}
+			verifyUnsupportedBinary(candidate.name+" orderer", orderer, candidate.ordererSHA, candidate.revision)
 			expectUnsupportedOrdererToRejectCapability(orderer, "PactwayPQTransportV1")
 		})
 	}
