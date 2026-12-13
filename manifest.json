@@ -1,0 +1,882 @@
+{
+  "artifacts": [
+    {
+      "id": 16688762391,
+      "name": "pq45-candidate-49143468416-1",
+      "sha256": "94a8852591506b0e8b465480256a8f5a5765ac3c04d595b945990f853ee52a0d"
+    },
+    {
+      "id": 16689276175,
+      "name": "pq3-acceptance-49143468426-1",
+      "sha256": "2bee9d5eb8e83c427697fce8251c583005a17de0ee15968da6466ff83c6be82d"
+    }
+  ],
+  "attempt_history": [
+    {
+      "attempt": 1,
+      "conclusion": "success",
+      "disposition": "success. Selected successful jobs credited above.",
+      "run": 49143468416
+    },
+    {
+      "attempt": 1,
+      "conclusion": "success",
+      "disposition": "success. Selected successful jobs credited above.",
+      "run": 49143468426
+    },
+    {
+      "attempt": 1,
+      "conclusion": "success",
+      "disposition": "success. Retained for investigation.",
+      "run": 49143464886
+    },
+    {
+      "attempt": 1,
+      "conclusion": "success",
+      "disposition": "success. Retained for investigation.",
+      "run": 49143465005
+    },
+    {
+      "attempt": 1,
+      "conclusion": "success",
+      "disposition": "success. Retained for investigation.",
+      "run": 48578178533
+    },
+    {
+      "attempt": 1,
+      "conclusion": "success",
+      "disposition": "success. Retained for investigation.",
+      "run": 48578178647
+    },
+    {
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "disposition": "cancelled. Retained for investigation.",
+      "run": 48578166756
+    },
+    {
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "disposition": "cancelled. Retained for investigation.",
+      "run": 48578166719
+    },
+    {
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "disposition": "cancelled. Retained for investigation.",
+      "run": 48575350945
+    },
+    {
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "disposition": "cancelled. Retained for investigation.",
+      "run": 48575350996
+    },
+    {
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "disposition": "cancelled. Retained for investigation.",
+      "run": 48575331881
+    },
+    {
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "disposition": "cancelled. Retained for investigation.",
+      "run": 48575331939
+    },
+    {
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "disposition": "cancelled. Retained for investigation.",
+      "run": 48574701267
+    },
+    {
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "disposition": "cancelled. Retained for investigation.",
+      "run": 48574701272
+    },
+    {
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "disposition": "cancelled. Retained for investigation.",
+      "run": 48574682357
+    },
+    {
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "disposition": "cancelled. Retained for investigation.",
+      "run": 48574682389
+    },
+    {
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "disposition": "cancelled. Retained for investigation.",
+      "run": 48572862122
+    },
+    {
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "disposition": "cancelled. Retained for investigation.",
+      "run": 48572862184
+    },
+    {
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "disposition": "cancelled. Retained for investigation.",
+      "run": 48572784471
+    },
+    {
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "disposition": "cancelled. Retained for investigation.",
+      "run": 48572784339
+    }
+  ],
+  "cases": [
+    {
+      "attempt": 1,
+      "case": "fresh-genesis",
+      "commit": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "details": {
+        "block": 0,
+        "block_hash": "577f4025a919c3e226869d4f24b77dc5593c80e6b61ae75a73f4d2e3859e752b",
+        "capability": "PactwayPQTransportV1",
+        "orderers": 3,
+        "peer_orgs": 2
+      },
+      "job": 151173537753,
+      "run": 49143468416,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "package-install",
+      "commit": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "details": {
+        "SampleOrg": "b3-assets:d9e9c61bff87849b5abd7725c3a4bd3f97e3283aab15a70b895be31a357f491d",
+        "SecondOrg": "b3-assets:d9e9c61bff87849b5abd7725c3a4bd3f97e3283aab15a70b895be31a357f491d"
+      },
+      "job": 151173537753,
+      "run": 49143468416,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "b3-initial-ccaas",
+      "commit": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "details": {
+        "block": 6,
+        "peer_hashes": {
+          "SampleOrg": "6790097c1d462366f38a5db4747e87ec627b9ca896a008568b2b95b416a3ab47",
+          "SecondOrg": "6790097c1d462366f38a5db4747e87ec627b9ca896a008568b2b95b416a3ab47"
+        },
+        "txid": "683978238052ba31bb3c5d2c47f1e854cbd1a16e0cf16a13cf342502ab0f66d6"
+      },
+      "job": 151173537753,
+      "run": 49143468416,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "pq45-peer-reload",
+      "commit": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "details": {
+        "block": 7,
+        "peer_hashes": {
+          "SampleOrg": "889b0872d06f86a133e02ebfbacc6da30773974333d08cec9559302b0406c9e1",
+          "SecondOrg": "889b0872d06f86a133e02ebfbacc6da30773974333d08cec9559302b0406c9e1"
+        },
+        "txid": "c9fa74f3a59d38f136e58e275e205c162b3cc5f06a8dc9e29f755952595bd7c3"
+      },
+      "job": 151173537753,
+      "run": 49143468416,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "b3-rotated-ccaas",
+      "commit": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "details": {
+        "block": 8,
+        "peer_hashes": {
+          "SampleOrg": "0432470b0228e4a00771b8610c29ae3a4525c5bbf8491e31836e566c0e2e9f42",
+          "SecondOrg": "0432470b0228e4a00771b8610c29ae3a4525c5bbf8491e31836e566c0e2e9f42"
+        },
+        "txid": "f15c01abb069af951bb4b2b04038b8e635f43ea6a76c9d78553af6f791e561e5"
+      },
+      "job": 151173537753,
+      "run": 49143468416,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "b3-recovered-ccaas",
+      "commit": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "details": {
+        "block": 10,
+        "peer_hashes": {
+          "SampleOrg": "d9894f14565facdb9ab68a862e9535e69ed518e8960dfd87b956254ff7147bdd",
+          "SecondOrg": "d9894f14565facdb9ab68a862e9535e69ed518e8960dfd87b956254ff7147bdd"
+        },
+        "txid": "d459152507cb8e872c399cfc11af740f4aaf6ead6cfe3589e356ed48f71b6c80"
+      },
+      "job": 151173537753,
+      "run": 49143468416,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "f02-member-0",
+      "commit": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "details": {
+        "block": 17,
+        "quorum": 2,
+        "remote_tls_refusal": true,
+        "replacement_server_leaf": "3a9ffdaba1246f93f46bdc687ca75f87ca35e0e5505c0b352bad073915af6d9a",
+        "retired_admin_leaf": "903b421e483162a73ce0cb2e06aa4ab6eb4f5220ac389cec1e2446ca290ac02f"
+      },
+      "job": 151173537753,
+      "run": 49143468416,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "f02-member-1",
+      "commit": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "details": {
+        "block": 18,
+        "quorum": 2,
+        "remote_tls_refusal": true,
+        "replacement_server_leaf": "19b40fe49c3094a8c53f5dacdbe683b3d84e3629fa6a3d39043a233fb59c4a35",
+        "retired_admin_leaf": "cf51c4881aac9d98bb24f2bbf10ba4603eba96661a98d60aece5dbf913e78b97"
+      },
+      "job": 151173537753,
+      "run": 49143468416,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "f02-member-2",
+      "commit": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "details": {
+        "block": 19,
+        "quorum": 2,
+        "remote_tls_refusal": true,
+        "replacement_server_leaf": "55e6712757a95d20a01a34708a6128b511543761da81fe979e3688f68ecbadec",
+        "retired_admin_leaf": "9663d63d6b453c36eaf025f75fbfb4c1858882abf32b633c11faaa3d3bc5a143"
+      },
+      "job": 151173537753,
+      "run": 49143468416,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "pq45-outage-0",
+      "commit": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "details": {
+        "block": 17,
+        "peer_hashes": {
+          "SampleOrg": "748b998e2110d4cf1f1f110ad2920df210ddf62c83d5c93ee8684b6d44e52d1d",
+          "SecondOrg": "748b998e2110d4cf1f1f110ad2920df210ddf62c83d5c93ee8684b6d44e52d1d"
+        },
+        "txid": "97795afb8d7d720f8844fe0282f49b92f8beae62dcdde0f2c190be47d2ce2215"
+      },
+      "job": 151173537753,
+      "run": 49143468416,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "pq45-outage-1",
+      "commit": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "details": {
+        "block": 18,
+        "peer_hashes": {
+          "SampleOrg": "fe80dcf6c6433b4e87c08c9c27d5fbb404c4415ff3eb7ebdf56ad2771e036e07",
+          "SecondOrg": "fe80dcf6c6433b4e87c08c9c27d5fbb404c4415ff3eb7ebdf56ad2771e036e07"
+        },
+        "txid": "a10d885f1a6d991845a43c541d9b2a234ce2a2a44ad927d0561e7438be8bab24"
+      },
+      "job": 151173537753,
+      "run": 49143468416,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "pq45-outage-2",
+      "commit": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "details": {
+        "block": 19,
+        "peer_hashes": {
+          "SampleOrg": "ad5e9bef1f9cbd6d1b47cf52d8883fcf763722d38897f394ad0bc81220b9c677",
+          "SecondOrg": "ad5e9bef1f9cbd6d1b47cf52d8883fcf763722d38897f394ad0bc81220b9c677"
+        },
+        "txid": "17c5b00adfab3fc00488d6ba61211aaa064ba45860c8af832171cb0d4aad874b"
+      },
+      "job": 151173537753,
+      "run": 49143468416,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "pq45-after-rollout",
+      "commit": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "details": {
+        "block": 20,
+        "peer_hashes": {
+          "SampleOrg": "33b58510bbe2dfb96ac0541afebaa6243720b696167e73f87b0e8d9070612dc6",
+          "SecondOrg": "33b58510bbe2dfb96ac0541afebaa6243720b696167e73f87b0e8d9070612dc6"
+        },
+        "txid": "8773fe992dd68548a4eb7285f453aaf3b7cf66df61e2c1e4a58bcbfe1831a05a"
+      },
+      "job": 151173537753,
+      "run": 49143468416,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "f02-rejoin",
+      "commit": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "details": {
+        "blocks": [
+          17,
+          18,
+          19,
+          20
+        ],
+        "hashes": [
+          "748b998e2110d4cf1f1f110ad2920df210ddf62c83d5c93ee8684b6d44e52d1d",
+          "fe80dcf6c6433b4e87c08c9c27d5fbb404c4415ff3eb7ebdf56ad2771e036e07",
+          "ad5e9bef1f9cbd6d1b47cf52d8883fcf763722d38897f394ad0bc81220b9c677",
+          "33b58510bbe2dfb96ac0541afebaa6243720b696167e73f87b0e8d9070612dc6"
+        ],
+        "members": 3
+      },
+      "job": 151173537753,
+      "run": 49143468416,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "mixed-peer-listeners",
+      "commit": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "details": {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction:mixed-peer-listeners"
+      },
+      "job": 151173537753,
+      "run": 49143468416,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "mixed-orderer-listeners",
+      "commit": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "details": {
+        "test": "TestPQ40B2ManagedTwoOrganizationTransaction:mixed-orderer-listeners"
+      },
+      "job": 151173537753,
+      "run": 49143468416,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "baseline-peer-classical",
+      "commit": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "details": {
+        "test": "TestPQ40B2BaselineListenerRejectsCapabilityChannels:peer-classical-tls"
+      },
+      "job": 151173537753,
+      "run": 49143468416,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "baseline-orderer-classical",
+      "commit": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "details": {
+        "test": "TestPQ40B2BaselineListenerRejectsCapabilityChannels:orderer"
+      },
+      "job": 151173537753,
+      "run": 49143468416,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "older-orderer",
+      "commit": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "details": {
+        "capability": "PactwayPQTransportV1",
+        "revision": "45fd1e34520b8be6cd2a23897649209eb566ae1b",
+        "sha256": "deee54e6916bc135ca0157cf2a3c7dbd61a19e2183c1293d118c7847cb9b9ea3"
+      },
+      "job": 151173537161,
+      "run": 49143468426,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "older-peer",
+      "commit": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "details": {
+        "capability": "PactwayPQTransportV1",
+        "revision": "45fd1e34520b8be6cd2a23897649209eb566ae1b",
+        "sha256": "bcbdff617c038df14738cbd352c86cfafe27ffedb22b645758789d87dfab06f7"
+      },
+      "job": 151173537161,
+      "run": 49143468426,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "upstream-orderer",
+      "commit": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "details": {
+        "capability": "PactwayPQTransportV1",
+        "revision": "86c1172bec37e6590c6b1ae6f847833df48d65fc",
+        "sha256": "2cf1adf009a23ff310370dfdea86e8f5559efb7f06e7d968a47d5b486b06d4b5"
+      },
+      "job": 151173537161,
+      "run": 49143468426,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "upstream-peer",
+      "commit": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "details": {
+        "capability": "PactwayPQTransportV1",
+        "revision": "86c1172bec37e6590c6b1ae6f847833df48d65fc",
+        "sha256": "5188252bbf314b333a176c71a5bc2b139ffba904ed37d0c53c73f235e4078fb9"
+      },
+      "job": 151173537161,
+      "run": 49143468426,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "pq3-temporary",
+      "commit": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "details": {
+        "profile": "rfc5612-test-only-v1",
+        "report": "temporary-profile/acceptance-20261213T175653Z-16128/report.md",
+        "sha256": "5b9353d09740fb5c443abc73507bc4b28e3427d16a90a02276c35f7453b1ff7f"
+      },
+      "job": 151173537161,
+      "run": 49143468426,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    },
+    {
+      "attempt": 1,
+      "case": "pq3-permanent",
+      "commit": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "details": {
+        "profile": "pactway-hybrid-certificate-v1",
+        "report": "permanent-profile/acceptance-20261213T180533Z-56351/report.md",
+        "sha256": "a878c5cd643a5d824952b92dd0205937a3db808893d2853299b783c8005e832e"
+      },
+      "job": 151173537161,
+      "run": 49143468426,
+      "status": "pass",
+      "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+    }
+  ],
+  "commit": "785b8e2f8659208edf917d55ad961d87411de96d",
+  "environment": {
+    "dependencies": {
+      "ccaas_builder/go.mod": "310154c5e1171385c3a55b5b5d7902bfd1d7b7e3d42535c66b7ae0a8d8dc4390",
+      "ccaas_builder/go.sum": "ee7c0d1de7c937f5ab6dbe67d36c6c8f05d38712c7d2a62e76b6cc86804a1d5c",
+      "go.mod": "a5073295bd4f5ce1fb3c4db3db5a789d1fb499089ee2713848d8ec5355597228",
+      "go.sum": "0b980ebed0767e1c99b48624f8073b2d6245386a2039527e5b8684bb0fb2afd1",
+      "vendor/modules.txt": "aa72cdf0bf68aab491c2116f1c3b36f998d137247aea09ef513b0f57567b3dbb"
+    },
+    "flags": {
+      "builder": [
+        "-mod=readonly",
+        "-trimpath"
+      ],
+      "fabric": [
+        "-mod=vendor",
+        "-trimpath"
+      ]
+    },
+    "go": {
+      "CGO_ENABLED": "1",
+      "GOARCH": "amd64",
+      "GOFIPS140": "off",
+      "GOFLAGS": "",
+      "GOOS": "linux",
+      "GOTOOLCHAIN": "local",
+      "GOVERSION": "go1.27.4"
+    },
+    "kernel": "7.0.0-1020-azure",
+    "os_release": "Ubuntu 24.04.5 LTS",
+    "runner_image": "20261129.29.1"
+  },
+  "files": {
+    "bin/ccaas": "d19865bd9672ca927f3f191438994eaf7270293406b9d6ae70c723647aecf5a1",
+    "bin/orderer": "65c4636ecc3dc5e48af3f94690c338eabd61102b2117ec3fc9848fb33cca1058",
+    "bin/osnadmin": "a25ca5fe49f6354e8ae9190b5e0c7b5ae0ca9dac65d4e208b1877ab99955a451",
+    "bin/peer": "cff9a83f5764549c1cb8f0676a6c34784a1e6c30fb19a68c23b92ee4b9e96d0f",
+    "bin/pq-launcher": "f976ea9005e1d962a458629a4dbb3a344a230b2a244ea925fc9b62c835616b83",
+    "bin/pq-rollout-supervisor": "d35bc878438ae31a5380ede81b1ddee6ab0882bf75c0080e09c10ccebdcd14ab",
+    "builder/bin/build": "c308b63b4289940774472fa89dffe60f7742ee7ec08eb8b0bc0bdcbc73f77f2a",
+    "builder/bin/detect": "8fbe55fa11773538becd16a0cefc949739b7bb0c443c97596ae84d888afd6b4a",
+    "builder/bin/release": "d383942e4ce60d0fa3f7411b1378e4d2b48fd8ee7e3b7d2c210c616ae4fa4bd5",
+    "ccaas.tar.gz": "d9e9c61bff87849b5abd7725c3a4bd3f97e3283aab15a70b895be31a357f491d"
+  },
+  "installed": {
+    "SampleOrg": "b3-assets:d9e9c61bff87849b5abd7725c3a4bd3f97e3283aab15a70b895be31a357f491d",
+    "SecondOrg": "b3-assets:d9e9c61bff87849b5abd7725c3a4bd3f97e3283aab15a70b895be31a357f491d"
+  },
+  "jobs": [
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151173537597,
+      "key": "basic-checks",
+      "name": "Basic Checks",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151173537729,
+      "key": "pq4-feasibility",
+      "name": "PQ4.0 Feasibility",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151173537577,
+      "key": "pq40b1-capability",
+      "name": "PQ4.0B.1 Capability Checks (gate incomplete)",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151173537524,
+      "key": "pq40b-component",
+      "name": "PQ4.0B Component Checks (gate incomplete)",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "class": "source-regression",
+      "id": 151173537644,
+      "key": "pq43-fabric-transport",
+      "name": "PQ4.3 Fabric Transport Evidence",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "class": "source-regression",
+      "id": 151173537266,
+      "key": "pq44-fabric-transport",
+      "name": "PQ4.4 Service Transport Evidence",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151173537730,
+      "key": "pq40b2-transport",
+      "name": "PQ4.0B.2 Transport Lifecycle (gate incomplete)",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151173537539,
+      "key": "pq40b3-service-transport",
+      "name": "PQ4.0B.3 CCAAS and Admin Transport (gate incomplete)",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151173538455,
+      "key": "pq40b4-acceptance",
+      "name": "PQ4.0B.4 Cross-Milestone Validation (gate incomplete)",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151173537920,
+      "key": "pq40b4-f02-rollout",
+      "name": "PQ4.0B.4 F02 Trusted Rollout (gate incomplete)",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151173537720,
+      "key": "pq40c-activation",
+      "name": "PQ4.0C Activation Proof",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151173537829,
+      "key": "pq40d-raft-quarantine",
+      "name": "PQ4.0D Raft Quarantine and Replay",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151173537835,
+      "key": "pq40e-bootstrap-admission",
+      "name": "PQ4.0E Bootstrap and Admission (incomplete)",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151173537769,
+      "key": "pq40e1-provenance-acceptance",
+      "name": "PQ4.0E.1 Fabric Provenance and Join Approval",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151173537752,
+      "key": "pq40e2-snapshot-acceptance",
+      "name": "PQ4.0E.2 Trusted Snapshot Evidence",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151173537917,
+      "key": "pq40e3-provisioning-gate",
+      "name": "PQ4.0E.3 Independent Provisioning Boundary",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151174530781,
+      "key": "unit-tests",
+      "name": "Unit Tests",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151173537876,
+      "key": "pq45-guard-tests",
+      "name": "PQ4.5 Release Guard Tests",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151174530969,
+      "key": "integration:raft",
+      "name": "Integration Tests (raft)",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151174531002,
+      "key": "integration:pvtdata",
+      "name": "Integration Tests (pvtdata)",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151174531019,
+      "key": "integration:pvtdatapurge e2e",
+      "name": "Integration Tests (pvtdatapurge e2e)",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151174531032,
+      "key": "integration:ledger",
+      "name": "Integration Tests (ledger)",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151174530985,
+      "key": "integration:lifecycle",
+      "name": "Integration Tests (lifecycle)",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151174531022,
+      "key": "integration:smartbft",
+      "name": "Integration Tests (smartbft)",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151174530959,
+      "key": "integration:discovery gossip devmode pluggable",
+      "name": "Integration Tests (discovery gossip devmode pluggable)",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151174531017,
+      "key": "integration:gateway idemix pkcs11 configtx configtxlator",
+      "name": "Integration Tests (gateway idemix pkcs11 configtx configtxlator)",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": null,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151174530991,
+      "key": "integration:sbe nwo msp",
+      "name": "Integration Tests (sbe nwo msp)",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": 16688762391,
+      "attempt": 1,
+      "checkout": "785b8e2f8659208edf917d55ad961d87411de96d",
+      "class": "candidate-bytes",
+      "id": 151173537753,
+      "key": "candidate",
+      "name": "PQ4.5 Candidate Lifecycle",
+      "run": 49143468416,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    },
+    {
+      "artifact": 16689276175,
+      "attempt": 1,
+      "checkout": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+      "class": "source-regression",
+      "id": 151173537161,
+      "key": "pq3",
+      "name": "PQ3 isolated acceptance",
+      "run": 49143468426,
+      "workflow_revision": "c260720d3f4247195cd37e4848ec19c0a20b259e"
+    }
+  ],
+  "merge": {
+    "commit": "c260720d3f4247195cd37e4848ec19c0a20b259e",
+    "tree": "2c61713c6e6a923860b14767c422b77f6d633683"
+  },
+  "tree": "2c61713c6e6a923860b14767c422b77f6d633683",
+  "version": 1
+}
