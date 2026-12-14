@@ -17,6 +17,34 @@ from pathlib import Path
 
 
 STARTING_IDS = {"7d4958e842da4a758f6c1cdc7b36dcc5", "39f53479d3a045ac8e11786248231fbf"}
+SHA256 = re.compile(r"[a-f0-9]{64}")
+OUTAGE_CAP_SECONDS = 720
+
+
+def compare_block_receipts(result, roles, numbers, expected=None):
+    numbers = set(numbers)
+    if expected is not None and not numbers.issubset(expected):
+        raise RuntimeError("missing saved outage block receipt")
+    pending = {(role, number) for role in roles for number in numbers}
+    stored = {} if expected is None else expected.copy()
+    for receipt in result.get("blocks", []):
+        role, number = receipt["role"], receipt["block"]
+        if (role, number) not in pending:
+            raise RuntimeError(f"unexpected or duplicate block receipt: {role} block {number}")
+        header = receipt.get("header_sha256")
+        transactions = receipt.get("ordered_envelope_sha256")
+        if (not isinstance(header, str) or not SHA256.fullmatch(header)
+                or not isinstance(transactions, list)
+                or not all(isinstance(digest, str) and SHA256.fullmatch(digest) for digest in transactions)):
+            raise RuntimeError(f"missing or malformed block digests: {role} block {number}")
+        content = {"header_sha256": header, "ordered_envelope_sha256": transactions}
+        if number in stored and stored[number] != content:
+            raise RuntimeError(f"{role} block {number} differs from the saved outage receipt")
+        stored[number] = content
+        pending.remove((role, number))
+    if pending:
+        raise RuntimeError(f"missing direct block receipts: {sorted(pending)}")
+    return stored
 
 
 class Rehearsal:
@@ -101,7 +129,7 @@ class Rehearsal:
 
     def batch(self, phase, count, cutoff=None, finish=None, survivors=None, absence_ns=None, watch_errors=None):
         rows = []
-        outage_blocks = set()
+        outage_blocks = {}
         for index in range(1, count + 1):
             if watch_errors:
                 raise RuntimeError("the absence monitor detected a failed check") from watch_errors[0]
@@ -119,18 +147,45 @@ class Rehearsal:
                         raise RuntimeError("invalid monotonic clock reading for first outage commit")
                     self.log("leader_loss_to_valid", elapsed_ns=commit_ns - absence_ns)
                 if survivors and row["block"] not in outage_blocks:
-                    self.command("blocks", min(15, finish - time.monotonic()),
-                                 roles=survivors, numbers=row["block"])
-                    outage_blocks.add(row["block"])
+                    number = row["block"]
+                    result = self.command("blocks", min(15, finish - time.monotonic()),
+                                          roles=",".join(survivors), numbers=number)
+                    receipts = compare_block_receipts(result, survivors, [number])
+                    outage_blocks[number] = receipts[number]
+                    self.log("outage_block_reference", block=number, survivors=survivors, **receipts[number])
             except (RuntimeError, TimeoutError, subprocess.TimeoutExpired) as exc:
                 self.log("settlement_or_block_error", phase=phase, logical_id=logical_id,
                          timeout=isinstance(exc, (TimeoutError, subprocess.TimeoutExpired)), error=str(exc))
                 raise
-        return rows
+        return rows, outage_blocks
 
-    def state(self, role):
-        raw = self.unit(role, "show", "--property=MainPID,ActiveState,ControlGroup,InvocationID")
+    def state(self, role, timeout=6):
+        raw = self.unit(role, "show", "--property=MainPID,ActiveState,ControlGroup,InvocationID", timeout=timeout)
         return dict(line.split("=", 1) for line in raw.splitlines() if "=" in line)
+
+    def wait_restored(self, role, group, original_invocation, armed_at):
+        deadline = armed_at + OUTAGE_CAP_SECONDS
+        while (remaining := deadline - time.monotonic()) > 0:
+            try:
+                state = self.state(role, timeout=min(6, remaining))
+                pid = state.get("MainPID", "")
+                invocation = state.get("InvocationID")
+                remaining = deadline - time.monotonic()
+                if (remaining > 0 and state.get("ActiveState") == "active" and state.get("ControlGroup") == group
+                        and re.fullmatch(r"[1-9][0-9]*", pid) and invocation and invocation != original_invocation):
+                    members = self.ssh(role, "cat", "--", "/sys/fs/cgroup" + group + "/cgroup.procs",
+                                       privileged=False, timeout=min(6, remaining))
+                    observed_ns = time.monotonic_ns()
+                    if pid in members.splitlines() and observed_ns / 1e9 <= deadline:
+                        self.log("process_restored", role=role, state=state, cgroup=group,
+                                 original_invocation=original_invocation, outage_deadline_monotonic=deadline,
+                                 observed_monotonic_ns=observed_ns,
+                                 elapsed_ns=observed_ns - round(armed_at * 1e9))
+                        return
+            except (RuntimeError, subprocess.TimeoutExpired) as exc:
+                self.log("restoration_probe_error", role=role, error=str(exc))
+            time.sleep(min(1, max(0, deadline - time.monotonic())))
+        raise TimeoutError("no live orderer MainPID in a new service invocation by the 12-minute outage deadline")
 
     def absent(self, role, group):
         state = self.state(role)
@@ -165,7 +220,11 @@ class Rehearsal:
         if leader != self.args.expected_leader:
             raise RuntimeError(f"Raft leader is {leader}; compare strict metrics before approving a new target")
         unit = self.orderers[leader]["unit"]
-        group = self.state(leader).get("ControlGroup", "")
+        original = self.state(leader)
+        original_invocation = original.get("InvocationID")
+        if not original_invocation or original.get("ActiveState") != "active":
+            raise RuntimeError("missing active original leader invocation")
+        group = original.get("ControlGroup", "")
         if not re.fullmatch(r"/[a-zA-Z0-9_./\\:-]+", group) or ".." in group.split("/"):
             raise RuntimeError("the leader has no trusted systemd control group")
         cursor = self.service_journal(leader)[0]["__CURSOR"]
@@ -186,14 +245,14 @@ class Rehearsal:
             watcher.start()
             survivors = [role for role in self.orderers if role != leader]
             self.leader(survivors, min(t0 + 570, absence_ns / 1e9 + 60), retired=leader)
-            outage = self.batch("outage", 10, t0 + 570, t0 + 630, ",".join(survivors),
+            outage, references = self.batch("outage", 10, t0 + 570, t0 + 630, survivors,
                                 absence_ns=absence_ns, watch_errors=errors)
             self.absent(leader, group)
             trace = self.service_journal(leader, cursor)
             self.log("outage_service_journal", role=leader, entries=trace)
             if errors or any(
                 row.get("MESSAGE_ID") in STARTING_IDS
-                or row.get("_SYSTEMD_INVOCATION_ID", self.original_invocation) != self.original_invocation
+                or row.get("_SYSTEMD_INVOCATION_ID", original_invocation) != original_invocation
                 for row in trace
             ):
                 raise RuntimeError("the orderer's continuous process absence is unproven")
@@ -208,34 +267,37 @@ class Rehearsal:
                 finally:
                     self.unit(leader, "start", "--no-block")
                 self.log("start_accepted", role=leader)
+                self.wait_restored(leader, group, original_invocation, t0)
             finally:
                 if watcher:
                     watcher.join(15)
-        if errors or time.monotonic() > t0 + 720:
-            raise RuntimeError("outage interval exceeded its cap or process absence was unproven")
-        last = outage[-1]["block"]
+        if errors:
+            raise RuntimeError("the orderer's continuous process absence is unproven")
+        self.wait_caught_up(leader, outage[-1]["block"], references, start_ns)
+        result = self.command("blocks", 60, roles=self.roles, numbers=",".join(map(str, sorted(references))))
+        compare_block_receipts(result, self.orderers, references, references)
+
+    def wait_caught_up(self, leader, last, references, start_ns):
         deadline = start_ns / 1e9 + 300
-        while True:
+        while (remaining := deadline - time.monotonic()) > 0.25:
             try:
-                self.command("blocks", min(8, deadline - time.monotonic()), roles=leader, numbers=last)
-                break
+                checkpoint = self.command("blocks", min(8, remaining), roles=leader, numbers=last)
             except (RuntimeError, subprocess.TimeoutExpired) as exc:
                 self.log("catch_up_probe_error", role=leader, error=str(exc))
-                if time.monotonic() >= deadline:
-                    raise TimeoutError("returning orderer failed to serve the outage checkpoint in five minutes") from exc
                 time.sleep(min(1, max(0, deadline - time.monotonic())))
-        if time.monotonic() > deadline:
-            raise TimeoutError("returning orderer served the outage checkpoint after five minutes")
-        self.log("catch_up", role=leader, block=last, elapsed_ns=time.monotonic_ns() - start_ns)
-        self.command("blocks", 60, roles=self.roles, numbers=",".join(map(str, sorted({r["block"] for r in outage}))))
+                continue
+            compare_block_receipts(checkpoint, [leader], [last], references)
+            verified_ns = time.monotonic_ns()
+            if verified_ns / 1e9 > deadline:
+                break
+            self.log("catch_up", role=leader, block=last, elapsed_ns=verified_ns - start_ns, **references[last])
+            return
+        raise TimeoutError("returning orderer failed to serve the saved outage checkpoint in five minutes")
 
     def run(self):
         self.batch("baseline", 30)
-        self.original_invocation = self.state(self.args.expected_leader).get("InvocationID")
-        if not self.original_invocation:
-            raise RuntimeError("missing original service invocation ID")
         self.outage()
-        final = self.batch("post-rejoin", 10)
+        final, _ = self.batch("post-rejoin", 10)
         self.command("blocks", 60, roles=self.roles, numbers=final[-1]["block"])
 
     def report(self):
@@ -270,6 +332,8 @@ class Rehearsal:
         for row in ops_rows:
             if row["event"] in {"leader_loss_to_valid", "catch_up"}:
                 report[row["event"] + "_ms"] = row["elapsed_ns"] / 1e6
+            elif row["event"] == "process_restored":
+                report["outage_arm_to_live_process_ms"] = row["elapsed_ns"] / 1e6
         (self.args.output / "summary.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 
@@ -306,7 +370,7 @@ def main():
     args.output.mkdir(mode=0o700)
     run = Rehearsal(args, json.loads(args.inventory.read_text()), json.loads(args.operations.read_text()))
     run.log("deadlines_frozen", leader_seconds=60, settlement_seconds=60, outage_new_start_cutoff_seconds=570,
-            outage_collection_cutoff_seconds=630, watchdog_seconds=660, outage_cap_seconds=720,
+            outage_collection_cutoff_seconds=630, watchdog_seconds=660, outage_cap_seconds=OUTAGE_CAP_SECONDS,
             catch_up_seconds=300)
     try:
         run.run()

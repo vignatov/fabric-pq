@@ -67,8 +67,8 @@ unzip -q "$BUNDLE/artifacts/16688762391.zip" 'bin/*' 'builder/bin/*' 'ccaas.tar.
 ~~~
 
 [Maintainer verification inputs](https://github.com/vignatov/fabric-pq/pull/29#issuecomment-7679523696)
-· [Candidate archive](https://github.com/vignatov/fabric-pq/actions/runs/49143468416/artifacts/16688762391)
-· [PQ3 and compatibility archive](https://github.com/vignatov/fabric-pq/actions/runs/49143468426/artifacts/16689276175)
+Ã‚Â· [Candidate archive](https://github.com/vignatov/fabric-pq/actions/runs/49143468416/artifacts/16688762391)
+Ã‚Â· [PQ3 and compatibility archive](https://github.com/vignatov/fabric-pq/actions/runs/49143468426/artifacts/16689276175)
 
 ## Provision and start
 
@@ -296,17 +296,23 @@ python3 -B "$HANDOFF_SOURCE/scripts/pq45-staging-rehearsal.py" \
   journal, inactive state, MainPID and cgroup population. Require agreement
   on a surviving leader within 60 seconds. Stop starting settlements at
   T+9m30s and finish outage block collection at T+10m30s. Fetch each outage
-  block from both survivors as it commits. Any incomplete batch fails
-  Quorum. A managed start is requested on completion, abort or timeout.
+  block from both survivors as it commits. Save the agreed header hash and
+  ordered transaction digests before requesting restoration. Any incomplete
+  batch fails Quorum. Request a managed start on completion, abort or timeout.
   If the controller disconnects, the armed timer requests restoration.
   The named operator checks the timer and original unit and immediately
   requests a managed start if it is still inactive at the watchdog deadline.
-  Keep the 12-minute outage cap, original state and interrupted evidence.
-- Within five minutes of the start request, fetch the last outage block
-  directly from the returning member. Compare all outage blocks across the
-  three individual endpoints. Repeat that comparison for the final
-  post-rejoin checkpoint. Require matching Fabric block header hashes and
-  exact ordered transaction bytes. [Raft recovery fixture](https://github.com/vignatov/fabric-pq/blob/785b8e2f8659208edf917d55ad961d87411de96d/cmd/pq-launcher/pq45_acceptance_linux_test.go#L285)
+  By T+12m, require the unit to be active with a positive MainPID present in
+  its service cgroup and a new systemd invocation ID. Save the request and
+  the live-process receipts separately. Keep the original state and
+  interrupted evidence.
+- Within five minutes of the managed start request, fetch the last outage
+  block directly from the returning member and match its header hash and
+  ordered transaction digests to the saved survivor receipt. Compare every
+  outage block across all three endpoints and verify each result against
+  that block's saved receipt. For the final post-rejoin checkpoint, require
+  that all three orderers serve matching Fabric header hashes and exact
+  ordered transaction bytes. [Raft recovery fixture](https://github.com/vignatov/fabric-pq/blob/785b8e2f8659208edf917d55ad961d87411de96d/cmd/pq-launcher/pq45_acceptance_linux_test.go#L285)
 
 ## Review and handoff
 
@@ -321,8 +327,8 @@ receipt in restricted storage. Sanitize copies before linking them in the
 draft PR. Report sample count, nearest-rank p50 and p95, maximum, errors,
 retries and timeouts by batch. Measure first Gateway Submit to the later
 peer VALID receipt. Also report confirmed process absence to first
-dual-peer VALID and managed start request to verified catch-up. Apply
-the frozen deadlines for pass/fail and treat percentiles as serial
+dual-peer VALID, watchdog arming to verified live process, and managed
+start request to verified catch-up. Apply the frozen deadlines for pass/fail and treat percentiles as serial
 observations. Record the sanitized topology, transaction IDs, block IDs
 and digests, and failed attempts alongside the six gate decisions.
 

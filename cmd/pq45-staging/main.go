@@ -590,27 +590,28 @@ func verifyGenesis(block *cb.Block, channel string) error {
 	return nil
 }
 
-func (c *controller) compareBlocks(ctx context.Context, roles, numbers string) error {
+func (c *controller) compareBlocks(ctx context.Context, roles, numbers string) ([]record, error) {
+	var receipts []record
 	for _, n := range strings.Split(numbers, ",") {
 		number, err := strconv.ParseUint(n, 10, 64)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		var first *cb.Block
 		seen := map[string]bool{}
 		for _, role := range strings.Split(roles, ",") {
 			host, ok := c.endpoints[role]
 			if !ok || seen[role] {
-				return fmt.Errorf("target %q is unknown or repeated", role)
+				return nil, fmt.Errorf("target %q is unknown or repeated", role)
 			}
 			seen[role] = true
 			b, err := c.block(ctx, host, number)
 			if err != nil {
-				return fmt.Errorf("%s block %d: %w", role, number, err)
+				return nil, fmt.Errorf("%s block %d: %w", role, number, err)
 			}
 			if number == 0 {
 				if err := verifyGenesis(b, c.Channel); err != nil {
-					return err
+					return nil, err
 				}
 			}
 			hash := protoutil.BlockHeaderHash(b.GetHeader())
@@ -621,18 +622,19 @@ func (c *controller) compareBlocks(ctx context.Context, roles, numbers string) e
 			entry := host.receipt("block")
 			entry["block"], entry["header_sha256"], entry["ordered_envelope_sha256"] = number, hex.EncodeToString(hash), hashes
 			if err := c.log.write(entry); err != nil {
-				return err
+				return nil, err
 			}
+			receipts = append(receipts, entry)
 			if first == nil {
 				first = b
 				continue
 			}
 			if !bytes.Equal(protoutil.BlockHeaderHash(first.GetHeader()), hash) || !proto.Equal(first.GetData(), b.GetData()) {
-				return fmt.Errorf("%s block %d differs in header or ordered transaction data", role, number)
+				return nil, fmt.Errorf("%s block %d differs in header or ordered transaction data", role, number)
 			}
 		}
 	}
-	return nil
+	return receipts, nil
 }
 
 func run(args []string) error {
@@ -681,7 +683,11 @@ func run(args []string) error {
 		result = record{"event": "block_check", "roles": *roles, "numbers": *numbers}
 		if err == nil {
 			defer c.close()
-			err = c.compareBlocks(ctx, *roles, *numbers)
+			var receipts []record
+			receipts, err = c.compareBlocks(ctx, *roles, *numbers)
+			if err == nil {
+				result["blocks"] = receipts
+			}
 		}
 	}
 	result["status"] = "PASS"

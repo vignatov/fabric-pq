@@ -11,7 +11,7 @@ the clean deployment replay.
 | Fresh deployment | **not run** | Record fresh state, managed readiness, five block-zero receipts, strict TLS including both CCAAS links, and second-operator replay. |
 | Settlement | **not run** | Record both endorsements, direct dual-peer VALID and Get receipts, block numbers and hashes, and every transaction attempt. |
 | Quorum during outage | **not run** | Record the leader change, process absence and the exact blocks served by both surviving members for all ten settlements. |
-| Catch-up and recovery | **not run** | Record the returning orderer's direct receipt, all three orderers' outage and checkpoint comparisons, and the final ten settlements. |
+| Catch-up and recovery | **not run** | Record a live MainPID in a new service invocation by T+12m. Within five minutes of the managed start request, match the returning orderer's direct receipt to the survivors' saved receipt. Record the pinned three-way outage comparisons, final checkpoint and last ten settlements. |
 | Timing and evidence | **not run** | No staging samples or attempts. Record the three distributions, all retries and timeouts, first outage commit and catch-up time. |
 
 ## Controller preflight receipts
@@ -32,7 +32,7 @@ the clean deployment replay.
   for PQ3 and compatibility. The guard verified both archives and checked
   the retained executable bytes and the expected package ID for both peers.
   [Candidate archive](https://github.com/vignatov/fabric-pq/actions/runs/49143468416/artifacts/16688762391)
-  · [PQ3 and compatibility archive](https://github.com/vignatov/fabric-pq/actions/runs/49143468426/artifacts/16689276175)
+  Â· [PQ3 and compatibility archive](https://github.com/vignatov/fabric-pq/actions/runs/49143468426/artifacts/16689276175)
 
 ## Governance and partner pilot
 
